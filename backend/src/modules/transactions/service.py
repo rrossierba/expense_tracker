@@ -208,7 +208,7 @@ class TransactionService:
             tx.tags = list(tag_res.scalars().all())
 
         await db.commit()
-        await db.refresh(tx, attribute_names=["tags"])
+        await db.refresh(tx)
         return tx
 
     @classmethod
