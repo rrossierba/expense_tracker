@@ -62,3 +62,16 @@ def test_debug_is_refused_in_production() -> None:
 def test_api_docs_are_disabled_in_production() -> None:
     assert Settings(_env_file=None, ENVIRONMENT="development").API_DOCS_ENABLED
     assert not Settings(_env_file=None, ENVIRONMENT="production").API_DOCS_ENABLED
+
+
+def test_validation_errors_do_not_echo_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.core.config import settings
+
+    with pytest.raises(ValidationError) as error:
+        Settings(
+            _env_file=None,
+            SECRET_KEY=settings.SECRET_KEY,
+            ENVIRONMENT="production",
+            DEBUG=True,
+        )
+    assert settings.SECRET_KEY not in str(error.value)

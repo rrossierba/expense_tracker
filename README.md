@@ -264,3 +264,4 @@ Use the example environment files as a starting point. Do not commit local
 `.env` files or production credentials. `SECRET_KEY` is required and has no
 default: generate a unique value for every environment. The key that was
 previously committed to this repository is rejected at startup.
+Configuration errors never print the values received.
