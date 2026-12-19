@@ -68,7 +68,7 @@ class AuthService:
         return TokenResponse(
             access_token=create_access_token(subject=sub),
             refresh_token=create_refresh_token(subject=sub),
-            token_type="bearer",
+            token_type="bearer",  # OAuth2 token type, not a password # nosec B106
         )
 
     @classmethod

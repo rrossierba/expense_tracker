@@ -44,7 +44,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "src.main:app",
-        host="0.0.0.0",
+        host="0.0.0.0",  # dev entrypoint, must be reachable from Docker # nosec B104
         port=8000,
         reload=settings.DEBUG,
         log_level="debug" if settings.DEBUG else "info",

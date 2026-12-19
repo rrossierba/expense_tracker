@@ -102,6 +102,44 @@ uv run pytest
 uv run alembic upgrade head
 ```
 
+## Security tools
+
+All security checks run with one command from the repository root:
+
+```bash
+./scripts/security-scan.sh
+```
+
+It prints a PASS/FAIL summary and exits with a non-zero status if any check
+reports a problem. `semgrep` and `gitleaks` are installed separately:
+
+```bash
+brew install semgrep gitleaks
+```
+
+| Tool | Type | Scope | Installed as | Configuration |
+|---|---|---|---|---|
+| [bandit](https://bandit.readthedocs.io/) | SAST | Python code in `backend/src` | backend dev dependency | `[tool.bandit]` in `backend/pyproject.toml` |
+| [pip-audit](https://github.com/pypa/pip-audit) | Dependency audit | Python dependencies (`uv.lock`) | backend dev dependency | none |
+| [eslint-plugin-security](https://github.com/eslint-community/eslint-plugin-security) | SAST | TypeScript/React code, part of `npm run lint` | frontend dev dependency | `frontend/eslint.config.mjs` |
+| [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | Dependency audit | npm dependencies (`package-lock.json`) | built into npm | none |
+| [Semgrep](https://semgrep.dev/) | SAST | whole repo: Python, TypeScript, React, Next.js, OWASP Top 10, Dockerfiles | Homebrew | rule packs listed in `scripts/security-scan.sh` |
+| [gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning | git history and uncommitted changes | Homebrew | `.gitleaksignore` |
+
+Semgrep runs with `--metrics=off`: it downloads the rule packs from the
+Semgrep registry but does not send the code or usage metrics.
+
+### Handling findings
+
+- Fix real problems in the code or by upgrading the dependency.
+- Suppress confirmed false positives where they occur, always with a comment
+  explaining why: `# nosec <ID>` (bandit), `eslint-disable-next-line <rule>`
+  (ESLint), `# nosemgrep: <rule-id>` (Semgrep), a fingerprint in
+  `.gitleaksignore` (gitleaks).
+- A secret found by gitleaks must be rotated before it is added to
+  `.gitleaksignore`: removing it from the code does not remove it from the git
+  history.
+
 ## API contract types
 
 The backend's FastAPI OpenAPI schema is the source of truth for frontend API

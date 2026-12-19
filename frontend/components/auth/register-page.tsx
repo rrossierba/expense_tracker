@@ -33,6 +33,8 @@ export default function RegisterPage() {
       return;
     }
 
+    // Client-side check of two form fields, not a secret comparison.
+    // eslint-disable-next-line security/detect-possible-timing-attacks
     if (password !== confirmPassword) {
       setError("Le password non coincidono");
       return;

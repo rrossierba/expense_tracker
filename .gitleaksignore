@@ -1,0 +1,10 @@
+# Findings reviewed and accepted. See the "Security tools" section of README.md.
+#
+# The old SECRET_KEY committed in backend/.env.example. It was rotated on
+# 2026-12-19 and is rejected at startup by src/core/config.py
+# (_LEAKED_SECRET_KEYS), so it can no longer sign valid tokens.
+a0f7491cf8722de51e88b0991e76cf2cf123fbc6:backend/.env.example:generic-api-key:21
+# Same value in local Claude Code checkpoint refs (refs/agents/*), not on main.
+772eaad0540694fb3cc141ab04b5a43475958346:backend/.env.example:generic-api-key:21
+7d09bb0ecdf71d0210485697eba4ada7a6601b4f:backend/.env.example:generic-api-key:21
+e64dad72b2a6da0e178efd2cd0c5ba3cebe9f136:backend/.env.example:generic-api-key:21

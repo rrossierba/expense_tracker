@@ -42,7 +42,7 @@ def create_access_token(
 ) -> str:
     """Create an access token with short-lived expiration."""
     delta = expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    return create_jwt_token(subject=subject, expires_delta=delta, token_type="access")
+    return create_jwt_token(subject=subject, expires_delta=delta, token_type="access")  # token type, not a password # nosec B106
 
 
 def create_refresh_token(
@@ -51,7 +51,7 @@ def create_refresh_token(
 ) -> str:
     """Create a refresh token with long-lived expiration."""
     delta = expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    return create_jwt_token(subject=subject, expires_delta=delta, token_type="refresh")
+    return create_jwt_token(subject=subject, expires_delta=delta, token_type="refresh")  # token type, not a password # nosec B106
 
 
 def decode_token(token: str) -> dict[str, Any]:

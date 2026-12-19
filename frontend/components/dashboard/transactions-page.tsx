@@ -390,6 +390,8 @@ export default function TransactionsPage() {
                       : "border-gray-200 text-gray-500 hover:bg-gray-50"
                   }`}
                 >
+                  {/* `item` comes from a fixed list of transaction types. */}
+                  {/* eslint-disable-next-line security/detect-object-injection */}
                   {typeLabels[item]}
                 </button>
               ))}
