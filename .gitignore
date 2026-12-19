@@ -14,3 +14,6 @@ graphify-out/*
 
 # claude code - local only
 .claude/
+
+# IDE
+.vscode/
