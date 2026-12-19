@@ -6,10 +6,16 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+# Import all models so that SQLAlchemy metadata is fully populated for autogenerate
+# (imported for their side effect of registering the tables: keep the noqa)
+import src.modules.accounts.models  # noqa: F401
+import src.modules.auth.models  # noqa: F401
+import src.modules.budgets.models  # noqa: F401
+import src.modules.categories.models  # noqa: F401
+import src.modules.exchange_rates.models  # noqa: F401
+import src.modules.transactions.models  # noqa: F401
 from src.core.config import settings
 from src.core.database import Base
-
-# Import all models so that SQLAlchemy metadata is fully populated for autogenerate
 
 # Alembic Config object
 config = context.config
