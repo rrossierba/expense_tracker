@@ -1,5 +1,6 @@
-from typing import Sequence
 import uuid
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Query, status
 
 from src.core.dependencies import CurrentUser, DBSession

@@ -1,9 +1,10 @@
-from typing import Sequence
 import uuid
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Query, status
 
 from src.core.dependencies import CurrentUser, DBSession
-from src.modules.categories.models import CategoryType
+from src.modules.categories.models import Category, CategoryType, Tag
 from src.modules.categories.schemas import (
     CategoryCreate,
     CategoryResponse,
@@ -30,7 +31,7 @@ async def create_category(
     category_in: CategoryCreate,
     current_user: CurrentUser,
     db: DBSession,
-) -> CategoryResponse:
+) -> Category:
     return await category_service.create_category(
         db=db,
         user_id=current_user.id,
@@ -58,7 +59,7 @@ async def list_categories(
         default=False,
         description="Include archived categories",
     ),
-) -> Sequence[CategoryResponse]:
+) -> Sequence[Category]:
     return await category_service.get_categories(
         db=db,
         user_id=current_user.id,
@@ -77,7 +78,7 @@ async def get_category(
     category_id: uuid.UUID,
     current_user: CurrentUser,
     db: DBSession,
-) -> CategoryResponse:
+) -> Category:
     return await category_service.get_category_by_id(
         db=db,
         category_id=category_id,
@@ -95,7 +96,7 @@ async def update_category(
     category_in: CategoryUpdate,
     current_user: CurrentUser,
     db: DBSession,
-) -> CategoryResponse:
+) -> Category:
     return await category_service.update_category(
         db=db,
         category_id=category_id,
@@ -113,7 +114,7 @@ async def delete_category(
     category_id: uuid.UUID,
     current_user: CurrentUser,
     db: DBSession,
-) -> CategoryResponse:
+) -> Category:
     return await category_service.archive_category(
         db=db,
         category_id=category_id,
@@ -134,7 +135,7 @@ async def create_tag(
     tag_in: TagCreate,
     current_user: CurrentUser,
     db: DBSession,
-) -> TagResponse:
+) -> Tag:
     return await tag_service.create_tag(
         db=db,
         user_id=current_user.id,
@@ -150,7 +151,7 @@ async def create_tag(
 async def list_tags(
     current_user: CurrentUser,
     db: DBSession,
-) -> Sequence[TagResponse]:
+) -> Sequence[Tag]:
     return await tag_service.get_tags(
         db=db,
         user_id=current_user.id,
@@ -166,7 +167,7 @@ async def get_tag(
     tag_id: uuid.UUID,
     current_user: CurrentUser,
     db: DBSession,
-) -> TagResponse:
+) -> Tag:
     return await tag_service.get_tag_by_id(
         db=db,
         tag_id=tag_id,
@@ -184,7 +185,7 @@ async def update_tag(
     tag_in: TagUpdate,
     current_user: CurrentUser,
     db: DBSession,
-) -> TagResponse:
+) -> Tag:
     return await tag_service.update_tag(
         db=db,
         tag_id=tag_id,

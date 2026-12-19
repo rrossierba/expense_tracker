@@ -9,6 +9,8 @@ frontend, and PostgreSQL for persistence.
 - `frontend/` - Next.js application
 - `compose.yaml` - development stack: PostgreSQL, backend and frontend with hot reload
 - `compose.prod.yaml` - production stack (see [Production](#production))
+- `scripts/` - security scan and API types check, also run by CI
+- `.github/workflows/ci.yml` - CI: tests, linters, type checks, build, security scan
 
 ## Prerequisites
 
@@ -99,8 +101,20 @@ Backend:
 ```bash
 cd backend
 uv run pytest
+uv run ruff check      # lint (add --fix to apply safe fixes)
+uv run mypy            # type check
 uv run alembic upgrade head
 ```
+
+From the repository root:
+
+```bash
+./scripts/check-api-types.sh   # fails if frontend/types/generated.ts is stale
+./scripts/security-scan.sh     # see Security tools
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every push to `main`
+and on pull requests.
 
 ### Backend tests
 
@@ -127,7 +141,9 @@ All security checks run with one command from the repository root:
 ```
 
 It prints a PASS/FAIL summary and exits with a non-zero status if any check
-reports a problem. `semgrep` and `gitleaks` are installed separately:
+reports a problem. CI runs it on every push and pull request, with pinned
+versions of semgrep and gitleaks. Locally, `semgrep` and `gitleaks` are
+installed separately:
 
 ```bash
 brew install semgrep gitleaks
@@ -141,6 +157,7 @@ brew install semgrep gitleaks
 | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | Dependency audit | npm dependencies (`package-lock.json`) | built into npm | none |
 | [Semgrep](https://semgrep.dev/) | SAST | whole repo: Python, TypeScript, React, Next.js, OWASP Top 10, Dockerfiles | Homebrew | rule packs listed in `scripts/security-scan.sh` |
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning | git history and uncommitted changes | Homebrew | `.gitleaksignore` |
+| [Ruff](https://docs.astral.sh/ruff/) `S` rules | SAST (flake8-bandit) | Python code, part of `uv run ruff check` | backend dev dependency | `[tool.ruff]` in `backend/pyproject.toml` |
 
 Semgrep runs with `--metrics=off`: it downloads the rule packs from the
 Semgrep registry but does not send the code or usage metrics.
@@ -188,13 +205,15 @@ Deployment note: the frontend and the API must be on the same site (for example
 ## API contract types
 
 The backend's FastAPI OpenAPI schema is the source of truth for frontend API
-types. Start the backend, then regenerate the TypeScript contract types when
-backend routes or Pydantic schemas change:
+types. Regenerate the TypeScript contract types when backend routes or Pydantic
+schemas change; no running server is needed:
 
 ```bash
-cd frontend
-npm run generate:api
+./scripts/check-api-types.sh --write
 ```
+
+(`npm run generate:api` in `frontend/` does the same from a running backend.)
+CI fails when the committed file is out of date.
 
 This updates `frontend/types/generated.ts`. The domain types in
 `frontend/types/` are aliases over the generated schemas, so API shape changes

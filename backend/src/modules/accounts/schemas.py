@@ -1,6 +1,7 @@
+import uuid
 from datetime import datetime
 from decimal import Decimal
-import uuid
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.modules.accounts.models import AccountType
