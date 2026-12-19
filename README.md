@@ -40,6 +40,14 @@ The services are available at:
 
 The backend runs database migrations automatically when it starts.
 
+Both containers run as unprivileged users (`app` for the backend, `node` for
+the frontend). If containers created before this change are still around,
+recreate their anonymous volumes once so they are not owned by root:
+
+```bash
+docker compose up --build --renew-anon-volumes
+```
+
 To stop the services:
 
 ```bash
