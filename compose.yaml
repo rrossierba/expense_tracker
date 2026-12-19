@@ -39,6 +39,8 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
       - POSTGRES_DB=${POSTGRES_DB:-expense_tracker}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is not set. Copy .env.example to .env in the repository root and generate a key}
+      # Optional in development: without it two-factor authentication cannot be enabled
+      - TOTP_ENCRYPTION_KEY=${TOTP_ENCRYPTION_KEY:-}
       - BACKEND_CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
       # Local development runs over plain HTTP: Secure cookies would not be stored by every browser
       - COOKIE_SECURE=false

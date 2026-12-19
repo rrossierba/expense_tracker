@@ -7,6 +7,10 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789abcdef"
 # Tests never download the ECB exchange rates
 os.environ["EXCHANGE_RATES_ECB_ENABLED"] = "false"
 os.environ["RECURRING_TRANSACTIONS_ENABLED"] = "false"
+# A fresh key per run for the 2FA secrets (never a fixed value in the repository)
+from cryptography.fernet import Fernet  # noqa: E402
+
+os.environ["TOTP_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 
 import secrets  # noqa: E402
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator  # noqa: E402

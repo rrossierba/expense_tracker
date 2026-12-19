@@ -8,3 +8,7 @@ export type RegisterPayload = Omit<
 > &
   Partial<Pick<components["schemas"]["UserCreate"], "base_currency" | "timezone">>;
 export type UserUpdatePayload = components["schemas"]["UserUpdate"];
+export type TwoFactorChallenge = components["schemas"]["TwoFactorChallengeResponse"];
+export type TwoFactorStatus = components["schemas"]["TwoFactorStatusResponse"];
+export type TwoFactorSetup = components["schemas"]["TwoFactorSetupResponse"];
+export type RecoveryCodes = components["schemas"]["RecoveryCodesResponse"];

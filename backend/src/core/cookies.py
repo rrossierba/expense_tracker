@@ -46,6 +46,26 @@ def set_session_cookies(response: Response, access_token: str, refresh_token: st
     )
 
 
+def _two_factor_cookie_path() -> str:
+    # Sent only to /auth/login/2fa (and /auth/login, which ignores it)
+    return f"{settings.API_V1_PREFIX}/auth/login"
+
+
+def set_two_factor_cookie(response: Response, ticket: str) -> None:
+    """Short-lived proof that the password was right, until the code is entered."""
+    _set(
+        response,
+        settings.TWO_FACTOR_COOKIE_NAME,
+        ticket,
+        max_age=settings.TWO_FACTOR_LOGIN_TICKET_MINUTES * 60,
+        path=_two_factor_cookie_path(),
+    )
+
+
+def clear_two_factor_cookie(response: Response) -> None:
+    _delete(response, settings.TWO_FACTOR_COOKIE_NAME, path=_two_factor_cookie_path())
+
+
 def clear_session_cookies(response: Response) -> None:
     _delete(response, settings.ACCESS_COOKIE_NAME, path="/")
     _delete(response, settings.REFRESH_COOKIE_NAME, path=settings.REFRESH_COOKIE_PATH)

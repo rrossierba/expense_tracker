@@ -10,6 +10,7 @@ import { useAuth } from "../providers/auth-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
+import { TwoFactorSettings } from "./two-factor-settings";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -96,7 +97,7 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Account"
         title="Impostazioni"
-        description="Valuta di riferimento, fuso orario e tassi di cambio usati per i totali."
+        description="Valuta di riferimento, fuso orario, sicurezza dell'accesso e tassi di cambio usati per i totali."
       />
 
       {user && (
@@ -113,6 +114,8 @@ export default function SettingsPage() {
           }}
         />
       )}
+
+      <TwoFactorSettings />
 
       <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
         <h2 className="text-lg font-bold text-gray-900">Tassi in uso oggi</h2>

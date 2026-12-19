@@ -32,6 +32,7 @@ UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 TOKEN_EXEMPT_PATHS = frozenset(
     {
         f"{settings.API_V1_PREFIX}/auth/login",
+        f"{settings.API_V1_PREFIX}/auth/login/2fa",
         f"{settings.API_V1_PREFIX}/auth/register",
     }
 )

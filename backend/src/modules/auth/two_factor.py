@@ -1,0 +1,303 @@
+"""Two-factor authentication with time-based one-time passwords (TOTP, RFC 6238).
+
+- The TOTP secret is stored encrypted with TOTP_ENCRYPTION_KEY (Fernet), a key
+  separate from SECRET_KEY: reading the database is not enough to generate codes.
+- A code is accepted once: the time step of the last accepted code is stored
+  and older or equal steps are refused (no replay within the 30 s window).
+- Recovery codes are random, shown once and stored only as Argon2 hashes; each
+  works one time.
+- Wrong passwords and codes count against a per-user rate limit.
+"""
+
+import hmac
+import logging
+import secrets
+import time
+import uuid
+from datetime import UTC, datetime
+from typing import NamedTuple
+
+import pyotp
+import segno
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import status
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.exceptions import AppException, BadRequestException, ConflictException
+from src.core.rate_limit import rate_limiter
+from src.core.security import get_password_hash, verify_password
+from src.modules.auth.models import RecoveryCode, RefreshToken, User
+
+logger = logging.getLogger(__name__)
+
+RECOVERY_CODE_COUNT = 10
+RECOVERY_CODE_LENGTH = 10
+# No 0/o, 1/l/i: easy to copy by hand
+_RECOVERY_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+# Codes from the previous and next 30 s step are accepted (clock drift)
+_TOTP_VALID_WINDOW = 1
+
+
+class TwoFactorUnavailableException(AppException):
+    def __init__(self, detail: str) -> None:
+        super().__init__(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
+
+
+class TwoFactorSetup(NamedTuple):
+    secret: str
+    otpauth_uri: str
+    qr_code_svg: str
+
+
+# ------------------------------------------------------------------------------
+# Secret encryption
+# ------------------------------------------------------------------------------
+def _fernet() -> Fernet:
+    key = settings.TOTP_ENCRYPTION_KEY
+    if key is None:
+        raise TwoFactorUnavailableException(
+            "Two-factor authentication is not configured on this server"
+        )
+    return Fernet(key.get_secret_value().encode())
+
+
+def _encrypt_secret(secret: str) -> str:
+    return _fernet().encrypt(secret.encode()).decode()
+
+
+def _decrypt_secret(encrypted: str) -> str:
+    try:
+        return _fernet().decrypt(encrypted.encode()).decode()
+    except InvalidToken:
+        logger.error("A TOTP secret cannot be decrypted: TOTP_ENCRYPTION_KEY has changed")
+        raise TwoFactorUnavailableException(
+            "Two-factor authentication is temporarily unavailable"
+        ) from None
+
+
+# ------------------------------------------------------------------------------
+# Codes
+# ------------------------------------------------------------------------------
+def _normalize(code: str) -> str:
+    return "".join(code.split()).replace("-", "").lower()
+
+
+def _is_totp_code(code: str) -> bool:
+    return len(code) == 6 and code.isdigit()
+
+
+def _new_recovery_code() -> str:
+    raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(RECOVERY_CODE_LENGTH))
+    return f"{raw[:5]}-{raw[5:]}"
+
+
+def _qr_code_svg(uri: str) -> str:
+    """The provisioning URI as an SVG QR code, in a data URI for an <img>."""
+    return segno.make(uri, error="m").svg_data_uri(scale=5, border=2)
+
+
+def _rate_limit_key(user_id: uuid.UUID) -> str:
+    return f"2fa:user:{user_id}"
+
+
+def _check_rate_limit(user: User) -> None:
+    rate_limiter.check(
+        _rate_limit_key(user.id),
+        settings.TWO_FACTOR_MAX_FAILURES,
+        settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS,
+    )
+
+
+def _record_failure(user: User) -> None:
+    rate_limiter.hit(_rate_limit_key(user.id), settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS)
+
+
+class TwoFactorService:
+    @staticmethod
+    def _verify_totp(user: User, secret: str, code: str) -> bool:
+        """Accept a code once; remember its time step so it cannot be replayed."""
+        totp = pyotp.TOTP(secret)
+        current_step = int(time.time()) // totp.interval
+        for step in range(current_step - _TOTP_VALID_WINDOW, current_step + _TOTP_VALID_WINDOW + 1):
+            if user.two_factor_last_step is not None and step <= user.two_factor_last_step:
+                continue
+            if hmac.compare_digest(totp.generate_otp(step), code):
+                user.two_factor_last_step = step
+                return True
+        return False
+
+    @staticmethod
+    async def _use_recovery_code(db: AsyncSession, user: User, code: str) -> bool:
+        if len(code) != RECOVERY_CODE_LENGTH:
+            return False
+        result = await db.execute(
+            select(RecoveryCode)
+            .where(RecoveryCode.user_id == user.id, RecoveryCode.used_at.is_(None))
+            .with_for_update()
+        )
+        for recovery_code in result.scalars():
+            if verify_password(code, recovery_code.code_hash):
+                recovery_code.used_at = datetime.now(UTC)
+                return True
+        return False
+
+    @classmethod
+    async def _check_code(
+        cls, db: AsyncSession, user: User, code: str, allow_recovery: bool
+    ) -> bool:
+        if user.two_factor_secret is None:
+            return False
+        # Lock the user row: two requests with the same code cannot both pass
+        await db.refresh(user, with_for_update=True)
+        normalized = _normalize(code)
+        if _is_totp_code(normalized):
+            return cls._verify_totp(user, _decrypt_secret(user.two_factor_secret), normalized)
+        if allow_recovery:
+            return await cls._use_recovery_code(db, user, normalized)
+        return False
+
+    @classmethod
+    async def verify_second_factor(cls, db: AsyncSession, user: User, code: str) -> bool:
+        """Check a TOTP or recovery code of a user with 2FA enabled (rate limited).
+
+        The caller commits, so a used recovery code or TOTP step is saved.
+        """
+        _check_rate_limit(user)
+        if not user.two_factor_enabled:
+            return False
+        if await cls._check_code(db, user, code, allow_recovery=True):
+            rate_limiter.reset(_rate_limit_key(user.id))
+            return True
+        _record_failure(user)
+        return False
+
+    @classmethod
+    def _require_password(cls, user: User, password: str) -> None:
+        _check_rate_limit(user)
+        if not verify_password(password, user.password_hash):
+            _record_failure(user)
+            raise BadRequestException("Incorrect password")
+
+    @classmethod
+    async def _require_password_and_code(
+        cls, db: AsyncSession, user: User, password: str, code: str
+    ) -> None:
+        if not user.two_factor_enabled:
+            raise BadRequestException("Two-factor authentication is not enabled")
+        cls._require_password(user, password)
+        if not await cls.verify_second_factor(db, user, code):
+            raise BadRequestException("Invalid authentication code")
+
+    # --------------------------------------------------------------------------
+    # Recovery codes and other sessions
+    # --------------------------------------------------------------------------
+    @staticmethod
+    async def _replace_recovery_codes(db: AsyncSession, user: User) -> list[str]:
+        await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+        codes = [_new_recovery_code() for _ in range(RECOVERY_CODE_COUNT)]
+        for code in codes:
+            db.add(RecoveryCode(user_id=user.id, code_hash=get_password_hash(_normalize(code))))
+        return codes
+
+    @staticmethod
+    async def _revoke_other_sessions(
+        db: AsyncSession, user: User, keep_family: str | None
+    ) -> None:
+        """Log out every other session: their refresh tokens stop working.
+
+        Their access tokens stay valid until they expire
+        (ACCESS_TOKEN_EXPIRE_MINUTES), as after a logout.
+        """
+        stmt = update(RefreshToken).where(
+            RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
+        )
+        if keep_family:
+            try:
+                stmt = stmt.where(RefreshToken.family_id != uuid.UUID(keep_family))
+            except ValueError:
+                pass
+        await db.execute(
+            stmt.values(revoked_at=datetime.now(UTC), revoked_reason="two_factor")
+        )
+
+    @staticmethod
+    async def remaining_recovery_codes(db: AsyncSession, user: User) -> int:
+        result = await db.execute(
+            select(func.count())
+            .select_from(RecoveryCode)
+            .where(RecoveryCode.user_id == user.id, RecoveryCode.used_at.is_(None))
+        )
+        return int(result.scalar_one())
+
+    # --------------------------------------------------------------------------
+    # Enable, disable, regenerate
+    # --------------------------------------------------------------------------
+    @classmethod
+    async def begin_setup(cls, db: AsyncSession, user: User, password: str) -> TwoFactorSetup:
+        """Create a new secret; 2FA is enabled only after a code confirms it."""
+        if user.two_factor_enabled:
+            raise ConflictException("Two-factor authentication is already enabled")
+        _fernet()  # fail early if the server has no encryption key
+        cls._require_password(user, password)
+
+        secret = pyotp.random_base32()
+        user.two_factor_secret = _encrypt_secret(secret)
+        user.two_factor_last_step = None
+        await db.commit()
+
+        uri = pyotp.TOTP(secret).provisioning_uri(
+            name=user.email, issuer_name=settings.TOTP_ISSUER
+        )
+        return TwoFactorSetup(secret=secret, otpauth_uri=uri, qr_code_svg=_qr_code_svg(uri))
+
+    @classmethod
+    async def enable(
+        cls, db: AsyncSession, user: User, code: str, current_family: str | None
+    ) -> list[str]:
+        if user.two_factor_enabled:
+            raise ConflictException("Two-factor authentication is already enabled")
+        if user.two_factor_secret is None:
+            raise BadRequestException("Start the two-factor setup first")
+
+        _check_rate_limit(user)
+        if not await cls._check_code(db, user, code, allow_recovery=False):
+            _record_failure(user)
+            raise BadRequestException("Invalid authentication code")
+        rate_limiter.reset(_rate_limit_key(user.id))
+
+        user.two_factor_enabled_at = datetime.now(UTC)
+        codes = await cls._replace_recovery_codes(db, user)
+        await cls._revoke_other_sessions(db, user, keep_family=current_family)
+        await db.commit()
+        return codes
+
+    @classmethod
+    async def disable(
+        cls,
+        db: AsyncSession,
+        user: User,
+        password: str,
+        code: str,
+        current_family: str | None,
+    ) -> None:
+        await cls._require_password_and_code(db, user, password, code)
+        user.two_factor_secret = None
+        user.two_factor_enabled_at = None
+        user.two_factor_last_step = None
+        await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+        await cls._revoke_other_sessions(db, user, keep_family=current_family)
+        await db.commit()
+
+    @classmethod
+    async def regenerate_recovery_codes(
+        cls, db: AsyncSession, user: User, password: str, code: str
+    ) -> list[str]:
+        await cls._require_password_and_code(db, user, password, code)
+        codes = await cls._replace_recovery_codes(db, user)
+        await db.commit()
+        return codes
+
+
+two_factor_service = TwoFactorService()

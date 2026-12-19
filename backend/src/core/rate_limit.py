@@ -57,6 +57,7 @@ class SlidingWindowRateLimiter:
             window,
             settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
             settings.REGISTER_RATE_LIMIT_WINDOW_SECONDS,
+            settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS,
         )
         for key in [k for k, hits in self._hits.items() if not hits or hits[-1] <= cutoff]:
             del self._hits[key]

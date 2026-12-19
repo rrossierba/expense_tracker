@@ -1,31 +1,54 @@
+import uuid
 from typing import Annotated
 
+import jwt
 from fastapi import APIRouter, Cookie, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from src.core.config import settings
-from src.core.cookies import clear_session_cookies, set_session_cookies
+from src.core.cookies import (
+    clear_session_cookies,
+    clear_two_factor_cookie,
+    set_session_cookies,
+    set_two_factor_cookie,
+)
 from src.core.csrf import (
     CSRF_HEADER_NAME,
     csrf_token_for_family,
     session_family_from_cookies,
 )
-from src.core.dependencies import CurrentUser, DBSession
+from src.core.dependencies import CurrentUser, DBSession, SessionFamily
 from src.core.exceptions import UnauthorizedException
 from src.core.rate_limit import client_ip, rate_limiter
+from src.core.security import (
+    TWO_FACTOR_TICKET_TYPE,
+    create_two_factor_ticket,
+    decode_token,
+)
 from src.modules.auth.schemas import (
     CsrfTokenResponse,
+    PasswordAndCode,
+    PasswordConfirmation,
+    RecoveryCodesResponse,
+    TwoFactorChallengeResponse,
+    TwoFactorCode,
+    TwoFactorSetupResponse,
+    TwoFactorStatusResponse,
     UserCreate,
     UserLogin,
     UserResponse,
     UserUpdate,
 )
 from src.modules.auth.service import auth_service
+from src.modules.auth.two_factor import two_factor_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 RefreshCookie = Annotated[
     str | None, Cookie(alias=settings.REFRESH_COOKIE_NAME, include_in_schema=False)
+]
+TwoFactorCookie = Annotated[
+    str | None, Cookie(alias=settings.TWO_FACTOR_COOKIE_NAME, include_in_schema=False)
 ]
 
 
@@ -54,18 +77,28 @@ async def register(
     "/login",
     response_model=UserResponse,
     summary="Authenticate and start a session",
-    responses={429: {"description": "Too many login attempts"}},
+    responses={
+        202: {
+            "model": TwoFactorChallengeResponse,
+            "description": "Password accepted; send the 2FA code to /auth/login/2fa",
+        },
+        429: {"description": "Too many login attempts"},
+    },
 )
 async def login(
     credentials: UserLogin,
     request: Request,
     response: Response,
     db: DBSession,
-) -> UserResponse:
+) -> UserResponse | JSONResponse:
     """Check email and password and set the session cookies.
 
     The tokens are only sent as HttpOnly cookies, never in the response body,
     so scripts running in the page cannot read them.
+
+    With two-factor authentication enabled no session starts yet: the response
+    is 202 with a short-lived HttpOnly ticket cookie, and the session starts
+    once POST /auth/login/2fa receives a valid code.
     """
     window = settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
     ip_key = f"login:ip:{client_ip(request)}"
@@ -85,8 +118,64 @@ async def login(
         raise
     rate_limiter.reset(email_key)
 
+    if user.two_factor_enabled:
+        challenge = JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED,
+            content=TwoFactorChallengeResponse().model_dump(),
+        )
+        set_two_factor_cookie(challenge, create_two_factor_ticket(str(user.id)))
+        return challenge
+
     tokens = await auth_service.start_session(db, user)
     set_session_cookies(response, tokens.access_token, tokens.refresh_token)
+    response.headers[CSRF_HEADER_NAME] = csrf_token_for_family(tokens.family_id)
+    return UserResponse.model_validate(user)
+
+
+@router.post(
+    "/login/2fa",
+    response_model=UserResponse,
+    summary="Complete a login with the two-factor code",
+    responses={
+        401: {"description": "Wrong code, or the login ticket is missing or expired"},
+        429: {"description": "Too many wrong codes"},
+    },
+)
+async def login_two_factor(
+    body: TwoFactorCode,
+    request: Request,
+    response: Response,
+    db: DBSession,
+    ticket: TwoFactorCookie = None,
+) -> UserResponse:
+    """Check the authenticator or recovery code and start the session."""
+    ip_key = f"login:ip:{client_ip(request)}"
+    window = settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
+    rate_limiter.check(ip_key, settings.LOGIN_MAX_ATTEMPTS_PER_IP, window)
+    rate_limiter.hit(ip_key, window)
+
+    expired = UnauthorizedException("Login expired, sign in again")
+    if not ticket:
+        raise expired
+    try:
+        payload = decode_token(ticket)
+        user_id = uuid.UUID(payload["sub"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        raise expired from None
+    if payload.get("type") != TWO_FACTOR_TICKET_TYPE:
+        raise expired
+
+    user = await auth_service.get_by_id(db, user_id)
+    if user is None or not user.is_active or not user.two_factor_enabled:
+        raise expired
+
+    if not await two_factor_service.verify_second_factor(db, user, body.code):
+        raise UnauthorizedException("Invalid authentication code")
+
+    tokens = await auth_service.start_session(db, user)  # also saves the used code
+    await db.refresh(user)  # updated_at was set by the database
+    set_session_cookies(response, tokens.access_token, tokens.refresh_token)
+    clear_two_factor_cookie(response)
     response.headers[CSRF_HEADER_NAME] = csrf_token_for_family(tokens.family_id)
     return UserResponse.model_validate(user)
 
@@ -184,3 +273,103 @@ async def update_current_user_profile(
 ) -> UserResponse:
     user = await auth_service.update_profile(db, current_user, user_in)
     return UserResponse.model_validate(user)
+
+
+# ------------------------------------------------------------------------------
+# Two-factor authentication management
+# ------------------------------------------------------------------------------
+@router.get(
+    "/2fa",
+    response_model=TwoFactorStatusResponse,
+    summary="Two-factor authentication status",
+)
+async def get_two_factor_status(
+    current_user: CurrentUser, db: DBSession
+) -> TwoFactorStatusResponse:
+    remaining = (
+        await two_factor_service.remaining_recovery_codes(db, current_user)
+        if current_user.two_factor_enabled
+        else 0
+    )
+    return TwoFactorStatusResponse(
+        enabled=current_user.two_factor_enabled, recovery_codes_remaining=remaining
+    )
+
+
+@router.post(
+    "/2fa/setup",
+    response_model=TwoFactorSetupResponse,
+    summary="Start enabling two-factor authentication",
+    responses={
+        400: {"description": "Incorrect password"},
+        409: {"description": "Already enabled"},
+        503: {"description": "2FA is not configured on the server"},
+    },
+)
+async def setup_two_factor(
+    body: PasswordConfirmation, current_user: CurrentUser, db: DBSession
+) -> TwoFactorSetupResponse:
+    """Create a new secret to add to an authenticator app (QR code or manual key).
+
+    2FA is not active until /auth/2fa/enable receives a code generated with it.
+    """
+    setup = await two_factor_service.begin_setup(db, current_user, body.password)
+    return TwoFactorSetupResponse(**setup._asdict())
+
+
+@router.post(
+    "/2fa/enable",
+    response_model=RecoveryCodesResponse,
+    summary="Confirm the first code and enable two-factor authentication",
+    responses={400: {"description": "Invalid code, or setup not started"}},
+)
+async def enable_two_factor(
+    body: TwoFactorCode,
+    current_user: CurrentUser,
+    session_family: SessionFamily,
+    db: DBSession,
+) -> RecoveryCodesResponse:
+    """Enable 2FA and return the recovery codes (shown only now).
+
+    Every other session of the user is logged out.
+    """
+    codes = await two_factor_service.enable(db, current_user, body.code, session_family)
+    return RecoveryCodesResponse(recovery_codes=codes)
+
+
+@router.post(
+    "/2fa/disable",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Disable two-factor authentication",
+    responses={400: {"description": "Incorrect password or code"}},
+)
+async def disable_two_factor(
+    body: PasswordAndCode,
+    current_user: CurrentUser,
+    session_family: SessionFamily,
+    db: DBSession,
+) -> Response:
+    """Needs the password and a current code (or a recovery code).
+
+    Every other session of the user is logged out.
+    """
+    await two_factor_service.disable(
+        db, current_user, body.password, body.code, session_family
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/2fa/recovery-codes",
+    response_model=RecoveryCodesResponse,
+    summary="Replace the recovery codes",
+    responses={400: {"description": "Incorrect password or code"}},
+)
+async def regenerate_recovery_codes(
+    body: PasswordAndCode, current_user: CurrentUser, db: DBSession
+) -> RecoveryCodesResponse:
+    """The previous codes stop working; the new ones are shown only now."""
+    codes = await two_factor_service.regenerate_recovery_codes(
+        db, current_user, body.password, body.code
+    )
+    return RecoveryCodesResponse(recovery_codes=codes)

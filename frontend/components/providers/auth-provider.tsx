@@ -3,13 +3,22 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, clearCsrfToken } from "../../lib/api-client";
-import { LoginCredentials, RegisterPayload, User } from "../../types/auth";
+import {
+  LoginCredentials,
+  RegisterPayload,
+  TwoFactorChallenge,
+  User,
+} from "../../types/auth";
+
+// "two_factor": the password was right, the code from the authenticator app is needed
+export type LoginResult = "signed_in" | "two_factor";
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (credentials: LoginCredentials) => Promise<void>;
+  login: (credentials: LoginCredentials) => Promise<LoginResult>;
+  verifyTwoFactor: (code: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
@@ -55,18 +64,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("auth:expired", handleExpiredSession);
   }, []);
 
-  const login = async (credentials: LoginCredentials) => {
+  const login = async (credentials: LoginCredentials): Promise<LoginResult> => {
     setIsLoading(true);
     try {
-      // The backend sets the session cookies and returns the user profile
-      const userData = await api.post<User>("/auth/login", credentials, {
+      // The backend sets the session cookies and returns the user profile, or
+      // (202) asks for the second factor before starting the session
+      const data = await api.post<User | TwoFactorChallenge>("/auth/login", credentials, {
         skipAuth: true,
       });
-      setUser(userData);
+      if ("two_factor_required" in data) {
+        return "two_factor";
+      }
+      setUser(data);
       router.push("/");
+      return "signed_in";
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const verifyTwoFactor = async (code: string) => {
+    // The short-lived login ticket travels in an HttpOnly cookie
+    const userData = await api.post<User>("/auth/login/2fa", { code }, { skipAuth: true });
+    setUser(userData);
+    router.push("/");
   };
 
   const register = async (payload: RegisterPayload) => {
@@ -110,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         isAuthenticated: !!user,
         login,
+        verifyTwoFactor,
         register,
         logout,
         refreshUserProfile,

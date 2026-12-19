@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import Cookie, Depends
+from fastapi import Cookie, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,7 @@ AccessCookie = Annotated[
 
 
 async def get_current_user(
+    request: Request,
     db: DBSession,
     bearer: BearerDep = None,
     access_cookie: AccessCookie = None,
@@ -63,9 +64,26 @@ async def get_current_user(
     if not user.is_active:
         raise ForbiddenException("Account is inactive")
 
+    # Login session of this request, e.g. to keep it when others are revoked
+    request.state.session_family = payload["fam"]
     return user
 
 
-CurrentUser = Annotated[User, Depends(get_current_user)]
+def get_session_family(
+    request: Request, _user: Annotated[User, Depends(get_current_user)]
+) -> str | None:
+    """Family id (`fam` claim) of the current login session."""
+    family = getattr(request.state, "session_family", None)
+    return family if isinstance(family, str) else None
 
-__all__ = ["get_db", "DBSession", "get_current_user", "CurrentUser"]
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+SessionFamily = Annotated[str | None, Depends(get_session_family)]
+
+__all__ = [
+    "get_db",
+    "DBSession",
+    "get_current_user",
+    "CurrentUser",
+    "SessionFamily",
+]

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,6 +48,17 @@ class User(Base, TimestampMixin):
     two_factor_secret: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
+        comment="TOTP secret encrypted with TOTP_ENCRYPTION_KEY (Fernet)",
+    )
+    two_factor_enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Set once the user confirmed a first code; NULL while setup is pending",
+    )
+    two_factor_last_step: Mapped[int | None] = mapped_column(
+        BigInteger,
+        nullable=True,
+        comment="TOTP time step of the last accepted code, so a code works only once",
     )
 
     accounts: Mapped[list["Account"]] = relationship(
@@ -55,6 +66,10 @@ class User(Base, TimestampMixin):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def two_factor_enabled(self) -> bool:
+        return self.two_factor_enabled_at is not None
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email}>"
@@ -97,3 +112,32 @@ class RefreshToken(Base, TimestampMixin):
 
     def __repr__(self) -> str:
         return f"<RefreshToken id={self.id} family={self.family_id}>"
+
+
+class RecoveryCode(Base, TimestampMixin):
+    """One-time codes that replace the authenticator app when it is lost.
+
+    Only an Argon2 hash is stored; the codes are shown once, when generated.
+    """
+
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<RecoveryCode id={self.id} user={self.user_id}>"

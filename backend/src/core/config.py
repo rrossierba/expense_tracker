@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, computed_field, field_validator, model_validator
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Keys that were committed to the repository: anyone can sign tokens with them.
@@ -173,6 +174,54 @@ class Settings(BaseSettings):
         default=10, gt=0, description="Registrations per client IP per window"
     )
     REGISTER_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=3600, gt=0)
+
+    # Two-factor authentication (TOTP)
+    TOTP_ENCRYPTION_KEY: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Fernet key that encrypts the users' TOTP secrets in the database. Separate "
+            "from SECRET_KEY and required in production; without it 2FA cannot be set "
+            "up. Generate one with `python -c \"from cryptography.fernet import Fernet; "
+            'print(Fernet.generate_key().decode())"`. Losing or changing it locks out '
+            "every user who has 2FA enabled"
+        ),
+    )
+    TOTP_ISSUER: str = Field(
+        default="Expense Tracker",
+        description="Name shown in authenticator apps next to the account email",
+    )
+    TWO_FACTOR_COOKIE_NAME: str = Field(default="et_2fa")
+    TWO_FACTOR_LOGIN_TICKET_MINUTES: int = Field(
+        default=5,
+        gt=0,
+        description="Time to enter the code after the password was accepted",
+    )
+    TWO_FACTOR_MAX_FAILURES: int = Field(
+        default=5, gt=0, description="Wrong 2FA codes per user per window"
+    )
+    TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
+
+    @field_validator("TOTP_ENCRYPTION_KEY")
+    @classmethod
+    def check_totp_encryption_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value():
+            return None
+        key = value.get_secret_value()
+        if "CHANGE_ME" in key.upper():
+            raise ValueError("TOTP_ENCRYPTION_KEY is still the placeholder; generate a key")
+        try:
+            Fernet(key.encode())
+        except ValueError:
+            raise ValueError(
+                "TOTP_ENCRYPTION_KEY must be a Fernet key (32 url-safe base64-encoded bytes)"
+            ) from None
+        return value
+
+    @model_validator(mode="after")
+    def require_totp_key_in_production(self) -> "Settings":
+        if self.ENVIRONMENT == "production" and self.TOTP_ENCRYPTION_KEY is None:
+            raise ValueError("TOTP_ENCRYPTION_KEY is required when ENVIRONMENT is production")
+        return self
 
     @property
     def REFRESH_COOKIE_PATH(self) -> str:

@@ -28,7 +28,15 @@ cp .env.example .env
 python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Paste the generated value after `SECRET_KEY=` in `.env`, then start the services:
+Paste the generated value after `SECRET_KEY=` in `.env`. To try two-factor
+authentication locally, also set `TOTP_ENCRYPTION_KEY` (optional in
+development):
+
+```bash
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Then start the services:
 
 ```bash
 docker compose up --build
@@ -198,6 +206,29 @@ Other protections:
 - `COOKIE_SECURE` must stay `true` wherever the API is served over HTTPS; the
   development setup sets it to `false` because it runs on plain HTTP.
 
+### Two-factor authentication
+
+Users can enable TOTP codes (RFC 6238, any authenticator app) from Settings:
+
+1. `POST /auth/2fa/setup` (password required) returns a new secret as a QR
+   code and as text; `POST /auth/2fa/enable` with a first code activates it
+   and returns 10 one-time recovery codes, shown only then.
+2. With 2FA enabled, `POST /auth/login` answers `202` and sets only `et_2fa`,
+   a 5-minute HttpOnly ticket scoped to `/api/v1/auth/login`. The session
+   cookies are set by `POST /auth/login/2fa` once it receives a valid app or
+   recovery code.
+3. `POST /auth/2fa/disable` and `POST /auth/2fa/recovery-codes` need the
+   password and a current code. Enabling or disabling 2FA logs out the
+   user's other sessions (their access tokens expire within
+   `ACCESS_TOKEN_EXPIRE_MINUTES`).
+
+Secrets are encrypted with `TOTP_ENCRYPTION_KEY` (Fernet), separate from
+`SECRET_KEY`; recovery codes are stored as Argon2 hashes. Each app code is
+accepted once, and wrong passwords or codes are limited per user
+(`TWO_FACTOR_MAX_FAILURES` per `TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS`).
+`TOTP_ENCRYPTION_KEY` is required in production: back it up, because losing or
+changing it locks out every user with 2FA enabled.
+
 Deployment note: the frontend and the API must be on the same site (for example
 `app.example.com` and `api.example.com`), otherwise browsers do not send
 `SameSite=Lax` cookies with API requests.
@@ -264,4 +295,5 @@ Use the example environment files as a starting point. Do not commit local
 `.env` files or production credentials. `SECRET_KEY` is required and has no
 default: generate a unique value for every environment. The key that was
 previously committed to this repository is rejected at startup.
-Configuration errors never print the values received.
+`TOTP_ENCRYPTION_KEY` is required in production (see Two-factor
+authentication). Configuration errors never print the values received.

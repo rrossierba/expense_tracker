@@ -69,6 +69,18 @@ def create_refresh_token(
     return create_jwt_token(subject=subject, expires_delta=delta, token_type="refresh", extra_claims=claims)  # token type, not a password # noqa: S106 # nosec B106
 
 
+TWO_FACTOR_TICKET_TYPE = "two_factor"  # token type, not a password # noqa: S105 # nosec B105
+
+
+def create_two_factor_ticket(subject: str) -> str:
+    """Proves that the password was checked; useless without the second factor."""
+    return create_jwt_token(
+        subject=subject,
+        expires_delta=timedelta(minutes=settings.TWO_FACTOR_LOGIN_TICKET_MINUTES),
+        token_type=TWO_FACTOR_TICKET_TYPE,
+    )
+
+
 def decode_token(token: str) -> dict[str, Any]:
     """Decode and validate signature and expiration of a JWT token."""
     return jwt.decode(

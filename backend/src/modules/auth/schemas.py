@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -52,6 +53,7 @@ class UserUpdate(BaseModel):
 class UserResponse(UserBase):
     id: uuid.UUID
     is_active: bool
+    two_factor_enabled: bool
     created_at: datetime
     updated_at: datetime
 
@@ -71,3 +73,44 @@ class TokenPayload(BaseModel):
 
 class CsrfTokenResponse(BaseModel):
     csrf_token: str
+
+
+# ------------------------------------------------------------------------------
+# Two-factor authentication
+# ------------------------------------------------------------------------------
+class TwoFactorChallengeResponse(BaseModel):
+    """Password accepted; the session starts after POST /auth/login/2fa."""
+
+    two_factor_required: Literal[True] = True
+
+
+class TwoFactorCode(BaseModel):
+    code: str = Field(
+        ...,
+        min_length=6,
+        max_length=32,
+        description="6-digit code from the authenticator app, or a recovery code",
+    )
+
+
+class PasswordConfirmation(BaseModel):
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class PasswordAndCode(PasswordConfirmation, TwoFactorCode):
+    pass
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str = Field(description="Base32 secret, for manual entry in the app")
+    otpauth_uri: str
+    qr_code_svg: str = Field(description="The otpauth URI as an SVG QR code (data URI)")
+
+
+class RecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str] = Field(description="Shown only once: store them safely")
+
+
+class TwoFactorStatusResponse(BaseModel):
+    enabled: bool
+    recovery_codes_remaining: int

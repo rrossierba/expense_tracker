@@ -64,6 +64,48 @@ def test_api_docs_are_disabled_in_production() -> None:
     assert not Settings(_env_file=None, ENVIRONMENT="production").API_DOCS_ENABLED
 
 
+# ------------------------------------------------------------------------------
+# TOTP_ENCRYPTION_KEY
+# ------------------------------------------------------------------------------
+def _base_settings(**overrides: object) -> Settings:
+    from src.core.config import settings
+
+    return Settings(
+        _env_file=None,
+        SECRET_KEY=settings.SECRET_KEY,
+        **overrides,  # type: ignore[arg-type]
+    )
+
+
+def test_totp_key_is_optional_outside_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TOTP_ENCRYPTION_KEY", raising=False)
+    assert _base_settings().TOTP_ENCRYPTION_KEY is None
+    assert _base_settings(TOTP_ENCRYPTION_KEY="").TOTP_ENCRYPTION_KEY is None
+
+
+def test_totp_key_is_required_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TOTP_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(ValidationError, match="TOTP_ENCRYPTION_KEY is required"):
+        _base_settings(ENVIRONMENT="production")
+
+
+def test_totp_key_rejects_placeholder_and_invalid_values() -> None:
+    with pytest.raises(ValidationError, match="placeholder"):
+        _base_settings(TOTP_ENCRYPTION_KEY="CHANGE_ME")
+    with pytest.raises(ValidationError, match="Fernet key"):
+        _base_settings(TOTP_ENCRYPTION_KEY="not-a-fernet-key")
+
+
+def test_totp_key_accepts_a_fernet_key() -> None:
+    from cryptography.fernet import Fernet
+
+    key = Fernet.generate_key().decode()
+    loaded = _base_settings(TOTP_ENCRYPTION_KEY=key).TOTP_ENCRYPTION_KEY
+    assert loaded is not None
+    assert loaded.get_secret_value() == key
+    assert key not in repr(loaded)  # SecretStr keeps it out of logs
+
+
 def test_validation_errors_do_not_echo_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.core.config import settings
 

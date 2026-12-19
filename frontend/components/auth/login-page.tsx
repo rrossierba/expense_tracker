@@ -4,10 +4,20 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../providers/auth-provider";
-import { Wallet, Lock, Mail, Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
+import { isLoginExpired, twoFactorErrorMessage } from "../../lib/two-factor";
+import {
+  Wallet,
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  Loader2,
+  AlertCircle,
+  ShieldCheck,
+} from "lucide-react";
 
 export default function LoginPage() {
-  const { login, isAuthenticated, isLoading } = useAuth();
+  const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -15,6 +25,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Second step, when the account has two-factor authentication enabled
+  const [step, setStep] = useState<"credentials" | "code">("credentials");
+  const [code, setCode] = useState("");
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -28,13 +42,136 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login({ email, password });
+      const result = await login({ email, password });
+      if (result === "two_factor") {
+        setPassword("");
+        setCode("");
+        setStep("code");
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Credenziali non valide. Riprova.");
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const handleCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      await verifyTwoFactor(code);
+    } catch (err: unknown) {
+      setError(twoFactorErrorMessage(err));
+      setCode("");
+      if (isLoginExpired(err)) {
+        setStep("credentials");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const backToCredentials = () => {
+    setError(null);
+    setCode("");
+    setUseRecoveryCode(false);
+    setStep("credentials");
+  };
+
+  if (step === "code") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
+        <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-xl border border-gray-100">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
+              <ShieldCheck className="h-7 w-7" />
+            </div>
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">
+              Verifica in due passaggi
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              {useRecoveryCode
+                ? "Inserisci uno dei codici di recupero che hai salvato. Ogni codice vale una sola volta."
+                : "Inserisci il codice a 6 cifre generato dalla tua app di autenticazione."}
+            </p>
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700 border border-red-200">
+              <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form className="mt-6 space-y-4" onSubmit={handleCode}>
+            <div>
+              <label
+                htmlFor="two-factor-code"
+                className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              >
+                {useRecoveryCode ? "Codice di recupero" : "Codice"}
+              </label>
+              <input
+                id="two-factor-code"
+                name="code"
+                type="text"
+                required
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode={useRecoveryCode ? "text" : "numeric"}
+                pattern={useRecoveryCode ? undefined : "[0-9 ]{6,7}"}
+                maxLength={useRecoveryCode ? 32 : 7}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder={useRecoveryCode ? "xxxxx-xxxxx" : "123456"}
+                className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3 py-2.5 text-center font-mono text-lg tracking-widest text-gray-900 placeholder-gray-300 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-200 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-60 transition"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Verifica in corso...
+                </>
+              ) : (
+                "Verifica"
+              )}
+            </button>
+          </form>
+
+          <div className="flex flex-col items-center gap-2 text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setCode("");
+                setUseRecoveryCode(!useRecoveryCode);
+              }}
+              className="font-semibold text-emerald-600 hover:text-emerald-700 transition"
+            >
+              {useRecoveryCode
+                ? "Usa il codice dell'app"
+                : "Non hai l'app? Usa un codice di recupero"}
+            </button>
+            <button
+              type="button"
+              onClick={backToCredentials}
+              className="text-gray-500 hover:text-gray-700 transition"
+            >
+              Torna all&apos;accesso
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">

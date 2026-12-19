@@ -9,6 +9,7 @@ const API_BASE_URL =
 // expired access token: never try to refresh for them.
 const NO_REFRESH_ENDPOINTS = [
   "/auth/login",
+  "/auth/login/2fa",
   "/auth/register",
   "/auth/refresh",
   "/auth/logout",
