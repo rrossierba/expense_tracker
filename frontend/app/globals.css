@@ -8,14 +8,14 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Inter", "Avenir Next", "Segoe UI", sans-serif;
+  --font-sans: var(--font-inter), "Avenir Next", "Segoe UI", sans-serif;
   --font-mono: "SFMono-Regular", Consolas, monospace;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: "Inter", "Avenir Next", "Segoe UI", Arial, sans-serif;
+  font-family: var(--font-inter), "Avenir Next", "Segoe UI", Arial, sans-serif;
 }
 
 button,

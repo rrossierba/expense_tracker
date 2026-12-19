@@ -1,7 +1,17 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { QueryProvider } from "../components/providers/query-provider";
 import { AuthProvider } from "../components/providers/auth-provider";
+
+// Downloaded at build time and served by the app itself: browsers never
+// contact Google, and every user sees the same font regardless of what is
+// installed on their machine.
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-inter",
+});
 
 export const metadata: Metadata = {
   title: "Expense Tracker | Gestione Finanziaria Personale",
@@ -14,7 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="it" className="h-full antialiased">
+    <html lang="it" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-gray-50 text-gray-900">
         <QueryProvider>
           <AuthProvider>{children}</AuthProvider>
