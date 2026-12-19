@@ -7,7 +7,6 @@ frontend, and PostgreSQL for persistence.
 
 - `backend/` - FastAPI application, domain modules, and Alembic migrations
 - `frontend/` - Next.js application
-- `docs/` - requirements and engineering documentation
 - `compose.yaml` - local PostgreSQL, backend, and frontend services
 
 ## Prerequisites
