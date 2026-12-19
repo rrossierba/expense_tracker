@@ -99,6 +99,7 @@ class RefreshToken(Base, TimestampMixin):
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
+        index=True,  # used by the daily cleanup of expired tokens
     )
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

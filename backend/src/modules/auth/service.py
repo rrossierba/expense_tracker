@@ -1,9 +1,11 @@
+import asyncio
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 import jwt
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -21,6 +23,14 @@ from src.core.security import (
 )
 from src.modules.auth.models import RefreshToken, User
 from src.modules.auth.schemas import UserCreate, UserUpdate
+
+logger = logging.getLogger(__name__)
+
+# Expired refresh tokens are kept this long before being deleted. They are
+# useless once expired (the JWT itself is refused), the margin only absorbs
+# clock differences.
+EXPIRED_REFRESH_TOKEN_RETENTION = timedelta(days=1)
+REFRESH_TOKEN_CLEANUP_INTERVAL_SECONDS = 24 * 3600
 
 # Verified when the email does not exist, so a failed login takes the same time
 # whether or not the account exists (no user enumeration by timing).
@@ -206,3 +216,33 @@ class AuthService:
 
 
 auth_service = AuthService()
+
+
+async def purge_expired_refresh_tokens(db: AsyncSession, now: datetime | None = None) -> int:
+    """Delete refresh tokens that expired more than a day ago; return how many.
+
+    A stored token is needed only while it could still be presented, to detect
+    the reuse of a rotated token. After it expires, decoding the JWT already
+    fails, so the row has no use left.
+    """
+    cutoff = (now or datetime.now(UTC)) - EXPIRED_REFRESH_TOKEN_RETENTION
+    result = await db.execute(delete(RefreshToken).where(RefreshToken.expires_at < cutoff))
+    await db.commit()
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+async def run_refresh_token_cleanup() -> None:
+    """Background task: purge expired refresh tokens now and once a day."""
+    from src.core.database import async_session_maker
+
+    while True:
+        try:
+            async with async_session_maker() as db:
+                deleted = await purge_expired_refresh_tokens(db)
+            if deleted:
+                logger.info("Deleted %d expired refresh tokens", deleted)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Could not delete expired refresh tokens")
+        await asyncio.sleep(REFRESH_TOKEN_CLEANUP_INTERVAL_SECONDS)

@@ -190,6 +190,8 @@ page can never read the tokens:
 - `et_refresh`: refresh token, sent only to `/api/v1/auth/*`. It is rotated at
   every `/auth/refresh`; reusing an already rotated token revokes the whole
   session. `/auth/logout` revokes it server-side and clears both cookies.
+  Stored tokens are deleted a day after they expire, by a job that runs at
+  startup and daily (`REFRESH_TOKEN_CLEANUP_ENABLED`).
 
 Other protections:
 

@@ -233,6 +233,10 @@ class Settings(BaseSettings):
         default=True,
         description="Create due recurring transactions (auto_create) every hour",
     )
+    REFRESH_TOKEN_CLEANUP_ENABLED: bool = Field(
+        default=True,
+        description="Delete expired refresh tokens at startup and once a day",
+    )
 
     # 6. Exchange rates
     EXCHANGE_RATES_ECB_ENABLED: bool = Field(

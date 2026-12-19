@@ -11,6 +11,7 @@ from src.core.csrf import CSRF_HEADER_NAME, csrf_failure
 from src.modules.accounts.router import router as accounts_router
 from src.modules.analytics.router import router as analytics_router
 from src.modules.auth.router import router as auth_router
+from src.modules.auth.service import run_refresh_token_cleanup
 from src.modules.budgets.router import router as budgets_router
 from src.modules.categories.router import router as categories_router
 from src.modules.exchange_rates.router import router as exchange_rates_router
@@ -26,6 +27,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         background.append(asyncio.create_task(run_ecb_updater()))
     if settings.RECURRING_TRANSACTIONS_ENABLED:
         background.append(asyncio.create_task(run_recurring_scheduler()))
+    if settings.REFRESH_TOKEN_CLEANUP_ENABLED:
+        background.append(asyncio.create_task(run_refresh_token_cleanup()))
     try:
         yield
     finally:
