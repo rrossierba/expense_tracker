@@ -1,6 +1,7 @@
+import uuid
 from datetime import datetime
 from decimal import Decimal
-import uuid
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.modules.budgets.models import BudgetPeriod
@@ -11,7 +12,9 @@ class BudgetBase(BaseModel):
         default=None,
         description="Target category (NULL means global budget for all expenses)",
     )
-    amount_limit: Decimal = Field(..., gt=0, decimal_places=2)
+    amount_limit: Decimal = Field(
+        ..., gt=0, decimal_places=2, description="Limit in the user's base currency"
+    )
     period: BudgetPeriod = Field(default=BudgetPeriod.MONTHLY)
     notify_threshold: int = Field(
         default=80,

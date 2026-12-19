@@ -51,3 +51,12 @@ export function formatDateTime(
   }).format(date);
 }
 
+
+// Today's date (YYYY-MM-DD) in the given IANA time zone
+export function todayIn(timeZone: string = "UTC"): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}

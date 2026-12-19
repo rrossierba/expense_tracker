@@ -73,6 +73,7 @@ export default function TransactionsPage() {
   const [date, setDate] = useState(localDateTimeValue);
   const [payee, setPayee] = useState("");
   const [description, setDescription] = useState("");
+  const [exchangeRate, setExchangeRate] = useState("1");
 
   const transactionsQuery = useQuery<Transaction[]>({
     queryKey: ["transactions", typeFilter],
@@ -159,11 +160,23 @@ export default function TransactionsPage() {
     (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
   );
 
+  // A transfer between accounts in different currencies needs the rate:
+  // the destination receives amount × exchange rate.
+  const sourceCurrency = accountsById.get(accountId)?.currency;
+  const destinationCurrency = accountsById.get(destinationAccountId)?.currency;
+  const needsExchangeRate =
+    type === "TRANSFER" &&
+    !!sourceCurrency &&
+    !!destinationCurrency &&
+    sourceCurrency !== destinationCurrency;
+  const receivedAmount = Number(amount) * Number(exchangeRate);
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const payload: TransactionUpdatePayload = {
       account_id: accountId,
       destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
+      exchange_rate: needsExchangeRate ? Number(exchangeRate) : 1,
       category_id: type === "TRANSFER" || !categoryId ? null : categoryId,
       amount: Number(amount),
       type,
@@ -186,6 +199,7 @@ export default function TransactionsPage() {
     setDestinationAccountId("");
     setCategoryId("");
     setAmount("");
+    setExchangeRate("1");
     setDate(localDateTimeValue());
     setPayee("");
     setDescription("");
@@ -199,6 +213,7 @@ export default function TransactionsPage() {
     setDestinationAccountId(transaction.destination_account_id ?? "");
     setCategoryId(transaction.category_id ?? "");
     setAmount(String(transaction.amount));
+    setExchangeRate(String(transaction.exchange_rate ?? 1));
     setDate(dateToLocalInput(transaction.date));
     setPayee(transaction.payee ?? "");
     setDescription(transaction.description ?? "");
@@ -456,6 +471,28 @@ export default function TransactionsPage() {
                     </option>
                   ))}
                 </SelectInput>
+              </Field>
+            )}
+            {needsExchangeRate && (
+              <Field
+                label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
+                htmlFor="transaction-exchange-rate"
+                hint={
+                  Number.isFinite(receivedAmount) && receivedAmount > 0
+                    ? `Il conto di destinazione riceverà ${formatCurrency(receivedAmount, destinationCurrency)}`
+                    : undefined
+                }
+              >
+                <TextInput
+                  id="transaction-exchange-rate"
+                  required
+                  type="number"
+                  inputMode="decimal"
+                  min="0.000001"
+                  step="0.000001"
+                  value={exchangeRate}
+                  onChange={(event) => setExchangeRate(event.target.value)}
+                />
               </Field>
             )}
             <Field label="Data e ora" htmlFor="transaction-date">

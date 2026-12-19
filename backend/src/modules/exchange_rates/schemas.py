@@ -1,0 +1,55 @@
+import uuid
+from datetime import date
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from src.modules.exchange_rates.models import RateSource
+
+
+def _currency(value: str) -> str:
+    code = value.upper()
+    if not (len(code) == 3 and code.isascii() and code.isalpha()):
+        raise ValueError("Currency must be an ISO 4217 code such as EUR or USD")
+    return code
+
+
+class ManualRateCreate(BaseModel):
+    """1 `base_currency` = `rate` `quote_currency`, valid from `rate_date`."""
+
+    base_currency: str = Field(min_length=3, max_length=3)
+    quote_currency: str = Field(min_length=3, max_length=3)
+    rate: Decimal = Field(gt=0, max_digits=20, decimal_places=10)
+    rate_date: date
+
+    _base = field_validator("base_currency")(_currency)
+    _quote = field_validator("quote_currency")(_currency)
+
+    @model_validator(mode="after")
+    def different_currencies(self) -> "ManualRateCreate":
+        if self.base_currency == self.quote_currency:
+            raise ValueError("base_currency and quote_currency must be different")
+        return self
+
+
+class ExchangeRateResponse(BaseModel):
+    id: uuid.UUID
+    base_currency: str
+    quote_currency: str
+    rate: Decimal
+    rate_date: date
+    source: RateSource
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ConversionRateResponse(BaseModel):
+    """Rate used today to convert `currency` into the user's base currency."""
+
+    currency: str
+    base_currency: str
+    rate: Decimal | None = Field(
+        description="1 `currency` = `rate` base currency; null if no rate is known"
+    )
+    rate_date: date | None
+    source: RateSource | None

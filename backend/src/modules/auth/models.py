@@ -1,6 +1,8 @@
-from typing import TYPE_CHECKING
 import uuid
-from sqlalchemy import Boolean, String
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -58,3 +60,40 @@ class User(Base, TimestampMixin):
         return f"<User id={self.id} email={self.email}>"
 
 
+class RefreshToken(Base, TimestampMixin):
+    """Issued refresh tokens, so they can be rotated and revoked.
+
+    `id` is the token's `jti` claim. All tokens issued from one login share a
+    `family_id`: reusing a rotated token revokes the whole family.
+    """
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    family_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        index=True,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    revoked_reason: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+        comment="rotated, logout or reuse",
+    )
+
+    def __repr__(self) -> str:
+        return f"<RefreshToken id={self.id} family={self.family_id}>"

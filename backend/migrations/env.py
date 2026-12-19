@@ -1,21 +1,15 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
-
-from alembic import context
 
 from src.core.config import settings
 from src.core.database import Base
 
 # Import all models so that SQLAlchemy metadata is fully populated for autogenerate
-from src.modules.auth.models import User
-from src.modules.accounts.models import Account
-from src.modules.categories.models import Category, Tag
-from src.modules.transactions.models import Transaction, RecurringTransaction, transaction_tags
-from src.modules.budgets.models import Budget, SavingsGoal
 
 # Alembic Config object
 config = context.config

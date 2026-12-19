@@ -101,6 +101,22 @@ uv run pytest
 uv run alembic upgrade head
 ```
 
+### Backend tests
+
+`uv run pytest` runs unit tests and integration tests. Integration tests
+(`backend/tests/integration/`) call the API against a real PostgreSQL database:
+by default they start a throwaway `postgres:16-alpine` container with
+[testcontainers](https://testcontainers.com/), so Docker must be running. To
+use an existing database instead (e.g. in CI), set `TEST_DATABASE_URL`:
+
+```bash
+TEST_DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/test_db uv run pytest
+```
+
+Alembic migrations are applied once per run and every test runs inside a
+transaction that is rolled back, so tests never leave data behind. Without
+Docker or `TEST_DATABASE_URL` the integration tests are skipped.
+
 ## Security tools
 
 All security checks run with one command from the repository root:
@@ -139,6 +155,35 @@ Semgrep registry but does not send the code or usage metrics.
   `.gitleaksignore`: removing it from the code does not remove it from the git
   history.
 
+## Authentication
+
+The session lives in two HttpOnly cookies set by the backend, so scripts in the
+page can never read the tokens:
+
+- `et_access`: short-lived access token, sent to every API route.
+- `et_refresh`: refresh token, sent only to `/api/v1/auth/*`. It is rotated at
+  every `/auth/refresh`; reusing an already rotated token revokes the whole
+  session. `/auth/logout` revokes it server-side and clears both cookies.
+
+Other protections:
+
+- CSRF: every POST, PUT, PATCH and DELETE that carries the session cookies
+  must have an `Origin` header listed in `BACKEND_CORS_ORIGINS` and an
+  `X-CSRF-Token` header with the session's token (on top of `SameSite=Lax`).
+  The token is an HMAC of the session id, returned in the `X-CSRF-Token`
+  response header of login and refresh and by `GET /api/v1/auth/csrf`; the
+  frontend keeps it in memory only. Clients that authenticate with an
+  `Authorization: Bearer` header and send no cookies are not checked.
+- Login is limited per IP and per email (failed attempts), registration per IP;
+  over the limit the API answers `429` with `Retry-After`. Counters are kept in
+  memory, per process.
+- `COOKIE_SECURE` must stay `true` wherever the API is served over HTTPS; the
+  development setup sets it to `false` because it runs on plain HTTP.
+
+Deployment note: the frontend and the API must be on the same site (for example
+`app.example.com` and `api.example.com`), otherwise browsers do not send
+`SameSite=Lax` cookies with API requests.
+
 ## API contract types
 
 The backend's FastAPI OpenAPI schema is the source of truth for frontend API
@@ -153,6 +198,27 @@ npm run generate:api
 This updates `frontend/types/generated.ts`. The domain types in
 `frontend/types/` are aliases over the generated schemas, so API shape changes
 surface as frontend type-checking errors.
+
+## Money, periods and recurring transactions
+
+- **Currencies.** Every account has its own currency; totals, budgets and
+  charts are converted into the user's base currency. Rates come from the ECB
+  euro reference rates, downloaded at startup and every 6 hours
+  (`EXCHANGE_RATES_ECB_ENABLED`), and from manual rates entered in *Settings*,
+  which take precedence. Income and expenses of a period use the rate of the
+  period's last day, balances today's rate. A currency without any rate is
+  left out of the totals and listed in `unconverted_currencies`.
+- **Transfers across currencies** carry an `exchange_rate`: the destination
+  account receives `amount × exchange_rate`. Between accounts in the same
+  currency, and for income and expenses, the rate must be 1.
+- **Periods** (current month, budget month or year, monthly trend) start at
+  midnight in the user's time zone, set in *Settings*.
+- **Subcategories** count towards their parent category in budgets, in the
+  category breakdown and when filtering transactions.
+- **Recurring transactions** with `auto_create` are created by a background job
+  every hour (`RECURRING_TRANSACTIONS_ENABLED`), catching up missed
+  occurrences; the others wait in *Recurring* for the user to confirm or skip
+  them. Monthly items keep their day (31 January, 28 February, 31 March).
 
 ## Configuration
 

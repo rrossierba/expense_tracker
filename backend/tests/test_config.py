@@ -48,3 +48,17 @@ def test_database_url_is_built_from_postgres_settings() -> None:
     assert settings.ASYNC_DATABASE_URL == (
         "postgresql+asyncpg://test_user:test_password@test_db:5433/test_database"
     )
+
+
+def test_debug_is_off_by_default() -> None:
+    assert Settings(_env_file=None).DEBUG is False
+
+
+def test_debug_is_refused_in_production() -> None:
+    with pytest.raises(ValidationError, match="DEBUG must be False"):
+        Settings(_env_file=None, ENVIRONMENT="production", DEBUG=True)
+
+
+def test_api_docs_are_disabled_in_production() -> None:
+    assert Settings(_env_file=None, ENVIRONMENT="development").API_DOCS_ENABLED
+    assert not Settings(_env_file=None, ENVIRONMENT="production").API_DOCS_ENABLED

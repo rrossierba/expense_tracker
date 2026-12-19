@@ -1,4 +1,5 @@
 from typing import Any
+
 from fastapi import HTTPException, status
 
 
@@ -40,3 +41,12 @@ class ConflictException(AppException):
     def __init__(self, detail: str = "Resource already exists"):
         super().__init__(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
+
+
+class TooManyRequestsException(AppException):
+    def __init__(self, retry_after: int, detail: str = "Too many attempts, try again later"):
+        super().__init__(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=detail,
+            headers={"Retry-After": str(retry_after)},
+        )

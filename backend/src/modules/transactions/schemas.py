@@ -1,7 +1,8 @@
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
-from pydantic import BaseModel, ConfigDict, Field
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.modules.categories.schemas import TagResponse
 from src.modules.transactions.models import RecurrenceFrequency, TransactionType
@@ -58,16 +59,36 @@ class RecurringTransactionBase(BaseModel):
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
     amount: Decimal = Field(..., gt=0, decimal_places=2)
+    exchange_rate: Decimal = Field(default=Decimal("1.000000"), gt=0)
+    payee: str | None = Field(default=None, max_length=150)
+    description: str | None = None
     type: TransactionType
     frequency: RecurrenceFrequency
     start_date: date
-    next_execution_date: date
     end_date: date | None = None
-    auto_create: bool = False
+    auto_create: bool = Field(
+        default=False,
+        description=(
+            "true: the transaction is created automatically when due; "
+            "false: it waits for the user to confirm or skip it"
+        ),
+    )
 
 
 class RecurringTransactionCreate(RecurringTransactionBase):
-    pass
+    next_execution_date: date | None = Field(
+        default=None, description="Defaults to start_date"
+    )
+
+    @model_validator(mode="after")
+    def check_dates(self) -> "RecurringTransactionCreate":
+        if self.next_execution_date is None:
+            self.next_execution_date = self.start_date
+        elif self.next_execution_date < self.start_date:
+            raise ValueError("next_execution_date cannot be before start_date")
+        if self.end_date is not None and self.end_date < self.start_date:
+            raise ValueError("end_date cannot be before start_date")
+        return self
 
 
 class RecurringTransactionUpdate(BaseModel):
@@ -75,6 +96,9 @@ class RecurringTransactionUpdate(BaseModel):
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
     amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    exchange_rate: Decimal | None = Field(default=None, gt=0)
+    payee: str | None = Field(default=None, max_length=150)
+    description: str | None = None
     type: TransactionType | None = None
     frequency: RecurrenceFrequency | None = None
     next_execution_date: date | None = None
@@ -84,6 +108,7 @@ class RecurringTransactionUpdate(BaseModel):
 
 
 class RecurringTransactionResponse(RecurringTransactionBase):
+    next_execution_date: date
     id: uuid.UUID
     user_id: uuid.UUID
     is_active: bool

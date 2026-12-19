@@ -34,8 +34,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Authenticate user and obtain JWT tokens
-         * @description Authenticate with email and password to receive access and refresh tokens.
+         * Authenticate and start a session
+         * @description Check email and password and set the session cookies.
+         *
+         *     The tokens are only sent as HttpOnly cookies, never in the response body,
+         *     so scripts running in the page cannot read them.
          */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
@@ -54,10 +57,55 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Refresh access token
-         * @description Provide a valid refresh token to obtain a new pair of tokens.
+         * Rotate the session cookies
+         * @description Exchange the refresh cookie for a new pair of session cookies.
          */
-        post: operations["refresh_token_api_v1_auth_refresh_post"];
+        post: operations["refresh_session_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the CSRF token of the current session
+         * @description Token to send in the X-CSRF-Token header of state-changing requests.
+         *
+         *     Login and refresh already return it in the X-CSRF-Token response header;
+         *     this endpoint lets the client recover it, e.g. after a page reload.
+         */
+        get: operations["get_csrf_token_api_v1_auth_csrf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the session
+         * @description Revoke the session's refresh tokens and clear the cookies.
+         *
+         *     Works without a valid access token, so an expired session can still log out.
+         */
+        post: operations["logout_api_v1_auth_logout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -81,7 +129,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update the current user's preferences (base currency, time zone) */
+        patch: operations["update_current_user_profile_api_v1_auth_me_patch"];
         trace?: never;
     };
     "/api/v1/accounts": {
@@ -284,6 +333,40 @@ export interface paths {
         patch: operations["update_recurring_transaction_api_v1_recurring_transactions__recurring_id__patch"];
         trace?: never;
     };
+    "/api/v1/recurring-transactions/{recurring_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create the transaction of the due occurrence and move to the next one */
+        post: operations["confirm_recurring_occurrence_api_v1_recurring_transactions__recurring_id__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-transactions/{recurring_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip the due occurrence without creating a transaction */
+        post: operations["skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budgets": {
         parameters: {
             query?: never;
@@ -442,6 +525,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exchange-rates/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rates used today to convert each account currency into the base currency */
+        get: operations["get_current_rates_api_v1_exchange_rates_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchange-rates/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the manual exchange rates of the current user */
+        get: operations["list_manual_rates_api_v1_exchange_rates_manual_get"];
+        put?: never;
+        /** Add a manual exchange rate (replaces one for the same pair and date) */
+        post: operations["save_manual_rate_api_v1_exchange_rates_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exchange-rates/manual/{rate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a manual exchange rate */
+        delete: operations["delete_manual_rate_api_v1_exchange_rates_manual__rate_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -478,6 +613,11 @@ export interface components {
             initial_balance: string;
             /** Current Balance */
             current_balance: string;
+            /**
+             * Current Balance Base
+             * @description current_balance in the user's base currency; null if no rate is known
+             */
+            current_balance_base?: string | null;
         };
         /** AccountCreate */
         AccountCreate: {
@@ -596,7 +736,10 @@ export interface components {
              * @description Target category (NULL means global budget for all expenses)
              */
             category_id?: string | null;
-            /** Amount Limit */
+            /**
+             * Amount Limit
+             * @description Limit in the user's base currency
+             */
             amount_limit: number | string;
             /** @default MONTHLY */
             period: components["schemas"]["BudgetPeriod"];
@@ -619,7 +762,10 @@ export interface components {
              * @description Target category (NULL means global budget for all expenses)
              */
             category_id?: string | null;
-            /** Amount Limit */
+            /**
+             * Amount Limit
+             * @description Limit in the user's base currency
+             */
             amount_limit: string;
             /** @default MONTHLY */
             period: components["schemas"]["BudgetPeriod"];
@@ -686,6 +832,13 @@ export interface components {
         };
         /** CategoryBreakdownResponse */
         CategoryBreakdownResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
             /**
              * Period Start
              * Format: date-time
@@ -757,11 +910,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /**
-             * Subcategories
-             * @default []
-             */
-            subcategories: components["schemas"]["CategoryResponse"][];
+            /** Subcategories */
+            subcategories?: components["schemas"]["CategoryResponse"][];
         };
         /**
          * CategoryType
@@ -782,8 +932,38 @@ export interface components {
             /** Is Archived */
             is_archived?: boolean | null;
         };
+        /**
+         * ConversionRateResponse
+         * @description Rate used today to convert `currency` into the user's base currency.
+         */
+        ConversionRateResponse: {
+            /** Currency */
+            currency: string;
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Rate
+             * @description 1 `currency` = `rate` base currency; null if no rate is known
+             */
+            rate: string | null;
+            /** Rate Date */
+            rate_date: string | null;
+            source: components["schemas"]["RateSource"] | null;
+        };
+        /** CsrfTokenResponse */
+        CsrfTokenResponse: {
+            /** Csrf Token */
+            csrf_token: string;
+        };
         /** DashboardSummaryResponse */
         DashboardSummaryResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
             /**
              * Period Start
              * Format: date-time
@@ -820,10 +1000,47 @@ export interface components {
              */
             account_balances: components["schemas"]["AccountBalance"][];
         };
+        /** ExchangeRateResponse */
+        ExchangeRateResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /** Rate */
+            rate: string;
+            /**
+             * Rate Date
+             * Format: date
+             */
+            rate_date: string;
+            source: components["schemas"]["RateSource"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * ManualRateCreate
+         * @description 1 `base_currency` = `rate` `quote_currency`, valid from `rate_date`.
+         */
+        ManualRateCreate: {
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /** Rate */
+            rate: number | string;
+            /**
+             * Rate Date
+             * Format: date
+             */
+            rate_date: string;
         };
         /** MonthlyTrend */
         MonthlyTrend: {
@@ -849,6 +1066,13 @@ export interface components {
         };
         /** MonthlyTrendResponse */
         MonthlyTrendResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
             /**
              * Months
              * @description Number of months included in the trend
@@ -861,10 +1085,15 @@ export interface components {
             data: components["schemas"]["MonthlyTrend"][];
         };
         /**
+         * RateSource
+         * @enum {string}
+         */
+        RateSource: "ECB" | "MANUAL";
+        /**
          * RecurrenceFrequency
          * @enum {string}
          */
-        RecurrenceFrequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | "CUSTOM";
+        RecurrenceFrequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
         /** RecurringTransactionCreate */
         RecurringTransactionCreate: {
             /**
@@ -878,6 +1107,15 @@ export interface components {
             category_id?: string | null;
             /** Amount */
             amount: number | string;
+            /**
+             * Exchange Rate
+             * @default 1.000000
+             */
+            exchange_rate: number | string;
+            /** Payee */
+            payee?: string | null;
+            /** Description */
+            description?: string | null;
             type: components["schemas"]["TransactionType"];
             frequency: components["schemas"]["RecurrenceFrequency"];
             /**
@@ -885,18 +1123,19 @@ export interface components {
              * Format: date
              */
             start_date: string;
-            /**
-             * Next Execution Date
-             * Format: date
-             */
-            next_execution_date: string;
             /** End Date */
             end_date?: string | null;
             /**
              * Auto Create
+             * @description true: the transaction is created automatically when due; false: it waits for the user to confirm or skip it
              * @default false
              */
             auto_create: boolean;
+            /**
+             * Next Execution Date
+             * @description Defaults to start_date
+             */
+            next_execution_date?: string | null;
         };
         /** RecurringTransactionResponse */
         RecurringTransactionResponse: {
@@ -911,6 +1150,15 @@ export interface components {
             category_id?: string | null;
             /** Amount */
             amount: string;
+            /**
+             * Exchange Rate
+             * @default 1.000000
+             */
+            exchange_rate: string;
+            /** Payee */
+            payee?: string | null;
+            /** Description */
+            description?: string | null;
             type: components["schemas"]["TransactionType"];
             frequency: components["schemas"]["RecurrenceFrequency"];
             /**
@@ -918,18 +1166,19 @@ export interface components {
              * Format: date
              */
             start_date: string;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Auto Create
+             * @description true: the transaction is created automatically when due; false: it waits for the user to confirm or skip it
+             * @default false
+             */
+            auto_create: boolean;
             /**
              * Next Execution Date
              * Format: date
              */
             next_execution_date: string;
-            /** End Date */
-            end_date?: string | null;
-            /**
-             * Auto Create
-             * @default false
-             */
-            auto_create: boolean;
             /**
              * Id
              * Format: uuid
@@ -963,6 +1212,12 @@ export interface components {
             category_id?: string | null;
             /** Amount */
             amount?: number | string | null;
+            /** Exchange Rate */
+            exchange_rate?: number | string | null;
+            /** Payee */
+            payee?: string | null;
+            /** Description */
+            description?: string | null;
             type?: components["schemas"]["TransactionType"] | null;
             frequency?: components["schemas"]["RecurrenceFrequency"] | null;
             /** Next Execution Date */
@@ -1083,23 +1338,6 @@ export interface components {
             name?: string | null;
             /** Color */
             color?: string | null;
-        };
-        /** TokenRefreshRequest */
-        TokenRefreshRequest: {
-            /** Refresh Token */
-            refresh_token: string;
-        };
-        /** TokenResponse */
-        TokenResponse: {
-            /** Access Token */
-            access_token: string;
-            /** Refresh Token */
-            refresh_token: string;
-            /**
-             * Token Type
-             * @default bearer
-             */
-            token_type: string;
         };
         /** TransactionCreate */
         TransactionCreate: {
@@ -1310,6 +1548,16 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * UserUpdate
+         * @description Profile preferences. The password is not changed here.
+         */
+        UserUpdate: {
+            /** Base Currency */
+            base_currency?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1384,8 +1632,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenResponse"];
+                    "application/json": components["schemas"]["UserResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many login attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    refresh_session_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, expired or revoked refresh token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1398,18 +1687,14 @@ export interface operations {
             };
         };
     };
-    refresh_token_api_v1_auth_refresh_post: {
+    get_csrf_token_api_v1_auth_csrf_get: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TokenRefreshRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -1417,8 +1702,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenResponse"];
+                    "application/json": components["schemas"]["CsrfTokenResponse"];
                 };
+            };
+            /** @description No valid session cookie */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1447,6 +1757,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_current_user_profile_api_v1_auth_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1797,6 +2149,15 @@ export interface operations {
                     "application/json": components["schemas"]["TagResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_tag_api_v1_tags_post: {
@@ -2112,6 +2473,15 @@ export interface operations {
                     "application/json": components["schemas"]["RecurringTransactionResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_recurring_transaction_api_v1_recurring_transactions_post: {
@@ -2242,6 +2612,68 @@ export interface operations {
             };
         };
     };
+    confirm_recurring_occurrence_api_v1_recurring_transactions__recurring_id__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurring_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recurring_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringTransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_budgets_api_v1_budgets_get: {
         parameters: {
             query?: never;
@@ -2258,6 +2690,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BudgetResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2375,6 +2816,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavingsGoalResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2663,6 +3113,126 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MonthlyTrendResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_rates_api_v1_exchange_rates_current_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversionRateResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_manual_rates_api_v1_exchange_rates_manual_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRateResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_manual_rate_api_v1_exchange_rates_manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_manual_rate_api_v1_exchange_rates_manual__rate_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

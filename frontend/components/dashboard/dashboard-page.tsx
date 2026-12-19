@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
 import { useAuth } from "../../components/providers/auth-provider";
-import { formatCurrency, formatDate } from "../../lib/utils";
+import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
 import {
   DashboardSummary,
   CategoryBreakdownResponse,
 } from "../../types/analytics";
-import { Transaction } from "../../types/transaction";
+import { RecurringTransaction, Transaction } from "../../types/transaction";
 import {
   Landmark,
   TrendingUp,
@@ -38,6 +38,21 @@ export default function DashboardPage() {
     queryFn: () => api.get<DashboardSummary>("/analytics/summary"),
   });
 
+  const accountCurrencies = new Map(
+    (summary?.account_balances ?? []).map((acc) => [acc.account_id, acc.currency])
+  );
+  const unconvertedCurrencies = summary?.unconverted_currencies ?? [];
+
+  // Recurring items waiting for the user's confirmation
+  const { data: recurringItems } = useQuery<RecurringTransaction[]>({
+    queryKey: ["recurring"],
+    queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
+  });
+  const today = todayIn(user?.timezone);
+  const dueRecurring = (recurringItems ?? []).filter(
+    (item) => item.is_active && !item.auto_create && item.next_execution_date <= today
+  ).length;
+
   // Fetch Category Breakdown for current month
   const { data: categoryData, isLoading: isCategoriesLoading } =
     useQuery<CategoryBreakdownResponse>({
@@ -55,6 +70,25 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
+      {dueRecurring > 0 && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {dueRecurring === 1
+            ? "Hai 1 movimento ricorrente da confermare."
+            : `Hai ${dueRecurring} movimenti ricorrenti da confermare.`}{" "}
+          <Link href="/recurring" className="font-semibold underline">
+            Vai ai ricorrenti
+          </Link>
+        </div>
+      )}
+      {unconvertedCurrencies.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Manca il tasso di cambio per {unconvertedCurrencies.join(", ")}: questi importi
+          non sono inclusi nei totali in {baseCurrency}.{" "}
+          <Link href="/settings" className="font-semibold underline">
+            Aggiungi un tasso nelle impostazioni
+          </Link>
+        </div>
+      )}
       {/* Welcome & Action Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -230,8 +264,15 @@ export default function DashboardPage() {
                         {acc.account_name}
                       </span>
                     </div>
-                    <span className="text-sm font-bold text-gray-900">
-                      {formatCurrency(acc.current_balance, acc.currency)}
+                    <span className="text-right">
+                      <span className="block text-sm font-bold text-gray-900">
+                        {formatCurrency(acc.current_balance, acc.currency)}
+                      </span>
+                      {acc.currency !== baseCurrency && acc.current_balance_base != null && (
+                        <span className="block text-xs text-gray-400">
+                          ≈ {formatCurrency(acc.current_balance_base, baseCurrency)}
+                        </span>
+                      )}
                     </span>
                   </div>
                 ))}
@@ -403,7 +444,10 @@ export default function DashboardPage() {
                             }`}
                           >
                             {isIncome ? "+" : isTransfer ? "" : "-"}
-                            {formatCurrency(tx.amount, baseCurrency)}
+                            {formatCurrency(
+                              tx.amount,
+                              accountCurrencies.get(tx.account_id) ?? baseCurrency
+                            )}
                           </td>
                         </tr>
                       );

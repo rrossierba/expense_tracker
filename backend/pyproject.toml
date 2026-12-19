@@ -7,7 +7,9 @@ requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.0",
     "asyncpg>=0.32.0",
+    "defusedxml>=0.7.1",
     "fastapi[standard]>=0.142.2",
+    "httpx>=0.28.1",
     "pwdlib[argon2]>=0.3.1",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
@@ -20,13 +22,49 @@ dependencies = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [dependency-groups]
 dev = [
     "bandit>=1.9.4",
+    "mypy>=2.5.0",
     "pip-audit>=2.10.1",
     "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.bandit]
 exclude_dirs = ["tests", ".venv", "migrations"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle errors, isort, bugbear, pyupgrade, bandit-like checks
+select = ["F", "E", "I", "B", "UP", "S", "ASYNC"]
+ignore = [
+    "E501",  # long lines are left to the formatter
+    "B008",  # FastAPI dependencies are declared with calls in defaults
+    "UP042", # (str, Enum) is kept: StrEnum would change how values are formatted
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]  # asserts and fake credentials in tests
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["pydantic.mypy"]
+packages = ["src"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+ignore_missing_imports = false
+
+[[tool.mypy.overrides]]
+module = ["dateutil.*", "defusedxml.*", "testcontainers.*"]
+ignore_missing_imports = true

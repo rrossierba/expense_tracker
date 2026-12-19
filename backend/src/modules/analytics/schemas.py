@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
-from decimal import Decimal
 import uuid
+from datetime import datetime
+from decimal import Decimal
+
 from pydantic import BaseModel, Field
 
 
@@ -25,9 +26,21 @@ class AccountBalance(BaseModel):
     currency: str
     initial_balance: Decimal
     current_balance: Decimal
+    current_balance_base: Decimal | None = Field(
+        default=None,
+        description="current_balance in the user's base currency; null if no rate is known",
+    )
 
 
-class DashboardSummaryResponse(BaseModel):
+class ConvertedTotals(BaseModel):
+    """Amounts of a response are in `base_currency`. Amounts in
+    `unconverted_currencies` had no known exchange rate and are left out."""
+
+    base_currency: str
+    unconverted_currencies: list[str] = []
+
+
+class DashboardSummaryResponse(ConvertedTotals):
     period_start: datetime
     period_end: datetime
     total_income: Decimal = Decimal("0.00")
@@ -37,14 +50,14 @@ class DashboardSummaryResponse(BaseModel):
     account_balances: list[AccountBalance] = []
 
 
-class CategoryBreakdownResponse(BaseModel):
+class CategoryBreakdownResponse(ConvertedTotals):
     period_start: datetime
     period_end: datetime
     total_expense: Decimal = Decimal("0.00")
     breakdown: list[CategoryBreakdown] = []
 
 
-class MonthlyTrendResponse(BaseModel):
+class MonthlyTrendResponse(ConvertedTotals):
     months: int = Field(description="Number of months included in the trend")
     data: list[MonthlyTrend] = []
 

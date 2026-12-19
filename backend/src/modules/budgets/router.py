@@ -1,4 +1,5 @@
 import uuid
+
 from fastapi import APIRouter, status
 
 from src.core.dependencies import CurrentUser, DBSession
@@ -31,7 +32,7 @@ async def create_budget(
     db: DBSession,
 ) -> BudgetResponse:
     return await budget_service.create_budget(
-        db=db, user_id=current_user.id, budget_in=budget_in
+        db=db, user=current_user, budget_in=budget_in
     )
 
 
@@ -44,7 +45,7 @@ async def list_budgets(
     current_user: CurrentUser,
     db: DBSession,
 ) -> list[BudgetResponse]:
-    return await budget_service.get_user_budgets(db=db, user_id=current_user.id)
+    return await budget_service.get_user_budgets(db=db, user=current_user)
 
 
 @router.patch(
@@ -61,7 +62,7 @@ async def update_budget(
     return await budget_service.update_budget(
         db=db,
         budget_id=budget_id,
-        user_id=current_user.id,
+        user=current_user,
         budget_in=budget_in,
     )
 

@@ -1,8 +1,12 @@
 import uuid
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-import jwt
+from datetime import UTC, datetime, timedelta
+from typing import Any, NamedTuple
 
+import jwt
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
 from src.core.exceptions import (
     ConflictException,
     ForbiddenException,
@@ -15,8 +19,18 @@ from src.core.security import (
     get_password_hash,
     verify_password,
 )
-from src.modules.auth.models import User
-from src.modules.auth.schemas import TokenResponse, UserCreate
+from src.modules.auth.models import RefreshToken, User
+from src.modules.auth.schemas import UserCreate, UserUpdate
+
+# Verified when the email does not exist, so a failed login takes the same time
+# whether or not the account exists (no user enumeration by timing).
+_DUMMY_PASSWORD_HASH = get_password_hash("dummy-password-for-constant-time-login")
+
+
+class SessionTokens(NamedTuple):
+    access_token: str
+    refresh_token: str
+    family_id: str
 
 
 class AuthService:
@@ -49,12 +63,23 @@ class AuthService:
         await db.refresh(user)
         return user
 
+    @staticmethod
+    async def update_profile(db: AsyncSession, user: User, user_in: UserUpdate) -> User:
+        for field, value in user_in.model_dump(exclude_unset=True, exclude_none=True).items():
+            setattr(user, field, value)
+        await db.commit()
+        await db.refresh(user)
+        return user
+
     @classmethod
     async def authenticate_user(
         cls, db: AsyncSession, email: str, password: str
     ) -> User:
         user = await cls.get_by_email(db, email)
-        if not user or not verify_password(password, user.password_hash):
+        if not user:
+            verify_password(password, _DUMMY_PASSWORD_HASH)
+            raise UnauthorizedException("Invalid email or password")
+        if not verify_password(password, user.password_hash):
             raise UnauthorizedException("Invalid email or password")
 
         if not user.is_active:
@@ -62,42 +87,122 @@ class AuthService:
 
         return user
 
+    # --------------------------------------------------------------------------
+    # Sessions: access token + rotating, revocable refresh token
+    # --------------------------------------------------------------------------
     @staticmethod
-    def create_tokens(user_id: uuid.UUID) -> TokenResponse:
-        sub = str(user_id)
-        return TokenResponse(
-            access_token=create_access_token(subject=sub),
-            refresh_token=create_refresh_token(subject=sub),
-            token_type="bearer",  # OAuth2 token type, not a password # nosec B106
+    async def _issue_tokens(
+        db: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID
+    ) -> SessionTokens:
+        jti = uuid.uuid4()
+        db.add(
+            RefreshToken(
+                id=jti,
+                user_id=user_id,
+                family_id=family_id,
+                expires_at=datetime.now(UTC)
+                + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+            )
+        )
+        return SessionTokens(
+            access_token=create_access_token(
+                subject=str(user_id), family_id=str(family_id)
+            ),
+            refresh_token=create_refresh_token(
+                subject=str(user_id), jti=str(jti), family_id=str(family_id)
+            ),
+            family_id=str(family_id),
         )
 
-    @classmethod
-    async def refresh_token(
-        cls, db: AsyncSession, refresh_token: str
-    ) -> TokenResponse:
+    @staticmethod
+    async def _revoke_family(
+        db: AsyncSession, family_id: uuid.UUID, reason: str
+    ) -> None:
+        await db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.family_id == family_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=datetime.now(UTC), revoked_reason=reason)
+        )
+
+    @staticmethod
+    def _decode_refresh_token(refresh_token: str) -> dict[str, Any]:
         try:
             payload = decode_token(refresh_token)
         except jwt.PyJWTError:
-            raise UnauthorizedException("Invalid or expired refresh token")
+            raise UnauthorizedException("Invalid or expired refresh token") from None
 
         if payload.get("type") != "refresh":
             raise UnauthorizedException("Invalid token type")
+        return payload
 
-        user_id_raw = payload.get("sub")
-        if not user_id_raw:
-            raise UnauthorizedException("Missing token subject")
+    @classmethod
+    async def start_session(cls, db: AsyncSession, user: User) -> SessionTokens:
+        """Issue the first token pair of a new login session."""
+        tokens = await cls._issue_tokens(db, user.id, family_id=uuid.uuid4())
+        await db.commit()
+        return tokens
 
+    @classmethod
+    async def rotate_refresh_token(
+        cls, db: AsyncSession, refresh_token: str
+    ) -> SessionTokens:
+        """Exchange a refresh token for a new pair; the old one stops working.
+
+        Reusing a token that was already rotated means it was copied: the whole
+        session is revoked, so neither the attacker nor the user can continue
+        without logging in again.
+        """
+        payload = cls._decode_refresh_token(refresh_token)
         try:
-            user_id = uuid.UUID(user_id_raw)
-        except ValueError:
-            raise UnauthorizedException("Invalid user ID in token")
+            jti = uuid.UUID(payload["jti"])
+            user_id = uuid.UUID(payload["sub"])
+        except (KeyError, TypeError, ValueError):
+            raise UnauthorizedException("Invalid refresh token") from None
+
+        stored = await db.get(RefreshToken, jti)
+        if stored is None or stored.user_id != user_id:
+            raise UnauthorizedException("Invalid refresh token") from None
+
+        now = datetime.now(UTC)
+        if stored.revoked_at is not None:
+            grace = timedelta(seconds=settings.REFRESH_TOKEN_REUSE_GRACE_SECONDS)
+            if stored.revoked_reason == "rotated" and now - stored.revoked_at <= grace:
+                # Concurrent refresh (e.g. two tabs): allow it within the grace period
+                tokens = await cls._issue_tokens(db, user_id, stored.family_id)
+                await db.commit()
+                return tokens
+            await cls._revoke_family(db, stored.family_id, reason="reuse")
+            await db.commit()
+            raise UnauthorizedException("Refresh token has been revoked")
+
+        if stored.expires_at <= now:
+            raise UnauthorizedException("Invalid or expired refresh token") from None
 
         user = await cls.get_by_id(db, user_id)
         if not user or not user.is_active:
             raise UnauthorizedException("User not found or inactive")
 
-        return cls.create_tokens(user.id)
+        stored.revoked_at = now
+        stored.revoked_reason = "rotated"
+        tokens = await cls._issue_tokens(db, user_id, stored.family_id)
+        await db.commit()
+        return tokens
+
+    @classmethod
+    async def end_session(cls, db: AsyncSession, refresh_token: str | None) -> None:
+        """Revoke every refresh token of the session (logout)."""
+        if not refresh_token:
+            return
+        try:
+            payload = cls._decode_refresh_token(refresh_token)
+            family_id = uuid.UUID(payload["fam"])
+        except (UnauthorizedException, KeyError, TypeError, ValueError):
+            return  # nothing valid to revoke: the cookies are cleared anyway
+        await cls._revoke_family(db, family_id, reason="logout")
+        await db.commit()
 
 
 auth_service = AuthService()
-

@@ -1,19 +1,21 @@
+import enum
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import enum
 from typing import TYPE_CHECKING
-import uuid
+
 from sqlalchemy import (
     Boolean,
+    Column,
     Date,
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Table,
     Text,
-    Column
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -36,7 +38,6 @@ class RecurrenceFrequency(str, enum.Enum):
     WEEKLY = "WEEKLY"
     MONTHLY = "MONTHLY"
     YEARLY = "YEARLY"
-    CUSTOM = "CUSTOM"
 
 
 # Many-to-Many association table for Transactions and Tags
@@ -60,6 +61,11 @@ transaction_tags = Table(
 
 class Transaction(Base, TimestampMixin):
     __tablename__ = "transactions"
+    __table_args__ = (
+        # Every list and aggregate filters by user and date range
+        Index("ix_transactions_user_id_date", "user_id", "date"),
+        Index("ix_transactions_user_id_type_date", "user_id", "type", "date"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -179,6 +185,15 @@ class RecurringTransaction(Base, TimestampMixin):
         Numeric(14, 2),
         nullable=False,
     )
+    # Same meaning as Transaction.exchange_rate
+    exchange_rate: Mapped[Decimal] = mapped_column(
+        Numeric(10, 6),
+        default=Decimal("1.000000"),
+        server_default="1",
+        nullable=False,
+    )
+    payee: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     type: Mapped[TransactionType] = mapped_column(
         Enum(TransactionType, native_enum=False, length=20),
         nullable=False,

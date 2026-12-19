@@ -13,6 +13,8 @@ import {
   PiggyBank,
   BarChart3,
   LogOut,
+  Settings,
+  Repeat,
   X,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
@@ -25,10 +27,12 @@ interface SidebarProps {
 const navItems = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Movimenti", href: "/transactions", icon: ArrowLeftRight },
+  { label: "Ricorrenti", href: "/recurring", icon: Repeat },
   { label: "Conti Finanziari", href: "/accounts", icon: Landmark },
   { label: "Categorie & Tag", href: "/categories", icon: Tags },
   { label: "Budget & Risparmio", href: "/budgets", icon: PiggyBank },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
+  { label: "Impostazioni", href: "/settings", icon: Settings },
 ];
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {

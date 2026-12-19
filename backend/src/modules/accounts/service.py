@@ -1,6 +1,7 @@
 import uuid
+from collections.abc import Sequence
 from decimal import Decimal
-from typing import Sequence
+
 from sqlalchemy import case, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,9 +47,13 @@ class AccountService:
             Transaction.account_id.in_(account_ids),
         )
 
+        # The destination of a transfer receives the amount converted with
+        # the transfer's exchange rate (1 between accounts in the same currency)
         transfer_in_delta = select(
             Transaction.destination_account_id.label("account_id"),
-            Transaction.amount.label("delta"),
+            func.round(Transaction.amount * Transaction.exchange_rate, 2).label(
+                "delta"
+            ),
         ).where(
             Transaction.user_id.in_(user_ids),
             Transaction.type == TransactionType.TRANSFER,

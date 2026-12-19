@@ -1,29 +1,72 @@
-from fastapi import FastAPI
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from src.core.config import settings
+from src.core.csrf import CSRF_HEADER_NAME, csrf_failure
 from src.modules.accounts.router import router as accounts_router
 from src.modules.analytics.router import router as analytics_router
 from src.modules.auth.router import router as auth_router
 from src.modules.budgets.router import router as budgets_router
 from src.modules.categories.router import router as categories_router
+from src.modules.exchange_rates.router import router as exchange_rates_router
+from src.modules.exchange_rates.service import run_ecb_updater
 from src.modules.transactions.router import router as transactions_router
+from src.modules.transactions.service import run_recurring_scheduler
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    background: list[asyncio.Task] = []
+    if settings.EXCHANGE_RATES_ECB_ENABLED:
+        background.append(asyncio.create_task(run_ecb_updater()))
+    if settings.RECURRING_TRANSACTIONS_ENABLED:
+        background.append(asyncio.create_task(run_recurring_scheduler()))
+    try:
+        yield
+    finally:
+        for task in background:
+            task.cancel()
+        for task in background:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     debug=settings.DEBUG,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.API_DOCS_ENABLED else None,
+    redoc_url="/redoc" if settings.API_DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if settings.API_DOCS_ENABLED else None,
 )
 
-# CORS middleware configuration
+@app.middleware("http")
+async def csrf_protection(request: Request, call_next):
+    """Reject cookie-authenticated writes without a valid Origin and CSRF token
+    (see src/core/csrf.py)."""
+    reason = csrf_failure(
+        request.method, request.url.path, request.headers, request.cookies
+    )
+    if reason is not None:
+        return JSONResponse(status_code=403, content={"detail": reason})
+    return await call_next(request)
+
+
+# CORS middleware configuration (added last, so it wraps everything else and
+# also answers preflight requests)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", CSRF_HEADER_NAME],
+    expose_headers=[CSRF_HEADER_NAME],
 )
 
 # Mount module routers under API prefix
@@ -33,6 +76,7 @@ app.include_router(categories_router, prefix=settings.API_V1_PREFIX)
 app.include_router(transactions_router, prefix=settings.API_V1_PREFIX)
 app.include_router(budgets_router, prefix=settings.API_V1_PREFIX)
 app.include_router(analytics_router, prefix=settings.API_V1_PREFIX)
+app.include_router(exchange_rates_router, prefix=settings.API_V1_PREFIX)
 
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:
@@ -44,7 +88,7 @@ if __name__ == "__main__":
 
     uvicorn.run(
         "src.main:app",
-        host="0.0.0.0",  # dev entrypoint, must be reachable from Docker # nosec B104
+        host="0.0.0.0",  # dev entrypoint, must be reachable from Docker # noqa: S104 # nosec B104
         port=8000,
         reload=settings.DEBUG,
         log_level="debug" if settings.DEBUG else "info",

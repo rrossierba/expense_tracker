@@ -1,0 +1,471 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Pause, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
+import { api } from "../../lib/api-client";
+import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
+import type { Account } from "../../types/account";
+import type { Category } from "../../types/category";
+import type {
+  RecurrenceFrequency,
+  RecurringTransaction,
+  RecurringTransactionCreatePayload,
+  TransactionType,
+} from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
+import { PageHeader } from "../shared/page-header";
+import { Modal } from "../shared/modal";
+import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import {
+  Field,
+  FormError,
+  SelectInput,
+  TextInput,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "../shared/form-controls";
+
+const frequencyLabels: Record<RecurrenceFrequency, string> = {
+  DAILY: "Ogni giorno",
+  WEEKLY: "Ogni settimana",
+  MONTHLY: "Ogni mese",
+  YEARLY: "Ogni anno",
+};
+
+const typeLabels: Record<TransactionType, string> = {
+  EXPENSE: "Spesa",
+  INCOME: "Entrata",
+  TRANSFER: "Trasferimento",
+};
+
+// Queries that change when a recurring item creates a transaction
+const MOVEMENT_KEYS = [
+  ["recurring"],
+  ["transactions"],
+  ["recent-transactions"],
+  ["accounts"],
+  ["dashboard-summary"],
+  ["dashboard-categories"],
+  ["budgets"],
+];
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Operazione non riuscita";
+}
+
+export default function RecurringPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const today = todayIn(user?.timezone);
+
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState<TransactionType>("EXPENSE");
+  const [accountId, setAccountId] = useState("");
+  const [destinationAccountId, setDestinationAccountId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [amount, setAmount] = useState("");
+  const [exchangeRate, setExchangeRate] = useState("1");
+  const [frequency, setFrequency] = useState<RecurrenceFrequency>("MONTHLY");
+  const [startDate, setStartDate] = useState(today);
+  const [endDate, setEndDate] = useState("");
+  const [payee, setPayee] = useState("");
+  const [description, setDescription] = useState("");
+  const [autoCreate, setAutoCreate] = useState(true);
+
+  const recurringQuery = useQuery<RecurringTransaction[]>({
+    queryKey: ["recurring"],
+    queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
+  });
+  const accountsQuery = useQuery<Account[]>({
+    queryKey: ["accounts"],
+    queryFn: () => api.get<Account[]>("/accounts"),
+  });
+  const categoriesQuery = useQuery<Category[]>({
+    queryKey: ["categories"],
+    queryFn: () => api.get<Category[]>("/categories"),
+  });
+
+  const accountsById = useMemo(
+    () => new Map((accountsQuery.data ?? []).map((account) => [account.id, account])),
+    [accountsQuery.data]
+  );
+  const categoriesById = useMemo(
+    () => new Map((categoriesQuery.data ?? []).map((category) => [category.id, category])),
+    [categoriesQuery.data]
+  );
+
+  const refresh = () =>
+    Promise.all(MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+
+  const createItem = useMutation({
+    mutationFn: (payload: RecurringTransactionCreatePayload) =>
+      api.post<RecurringTransaction>("/recurring-transactions", payload),
+    onSuccess: async () => {
+      await refresh();
+      setOpen(false);
+    },
+  });
+  const confirmItem = useMutation({
+    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/confirm`),
+    onSuccess: refresh,
+  });
+  const skipItem = useMutation({
+    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/skip`),
+    onSuccess: refresh,
+  });
+  const toggleItem = useMutation({
+    mutationFn: (item: RecurringTransaction) =>
+      api.patch(`/recurring-transactions/${item.id}`, { is_active: !item.is_active }),
+    onSuccess: refresh,
+  });
+  const deleteItem = useMutation({
+    mutationFn: (id: string) => api.delete(`/recurring-transactions/${id}`),
+    onSuccess: refresh,
+  });
+
+  const sourceCurrency = accountsById.get(accountId)?.currency;
+  const destinationCurrency = accountsById.get(destinationAccountId)?.currency;
+  const needsExchangeRate =
+    type === "TRANSFER" &&
+    !!sourceCurrency &&
+    !!destinationCurrency &&
+    sourceCurrency !== destinationCurrency;
+  const availableCategories = (categoriesQuery.data ?? []).filter(
+    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  );
+
+  const openForm = () => {
+    setType("EXPENSE");
+    setAccountId(accountsQuery.data?.[0]?.id ?? "");
+    setDestinationAccountId("");
+    setCategoryId("");
+    setAmount("");
+    setExchangeRate("1");
+    setFrequency("MONTHLY");
+    setStartDate(today);
+    setEndDate("");
+    setPayee("");
+    setDescription("");
+    setAutoCreate(true);
+    createItem.reset();
+    setOpen(true);
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    createItem.mutate({
+      type,
+      account_id: accountId,
+      destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
+      category_id: type === "TRANSFER" || !categoryId ? null : categoryId,
+      amount: Number(amount),
+      exchange_rate: needsExchangeRate ? Number(exchangeRate) : 1,
+      frequency,
+      start_date: startDate,
+      end_date: endDate || null,
+      payee: payee.trim() || null,
+      description: description.trim() || null,
+      auto_create: autoCreate,
+    });
+  };
+
+  const items = recurringQuery.data ?? [];
+  const actionError = [confirmItem, skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Operatività"
+        title="Movimenti ricorrenti"
+        description="Stipendio, affitto, abbonamenti: alla scadenza il movimento viene creato in automatico oppure aspetta la tua conferma."
+        action={
+          <button className={primaryButtonClass} onClick={openForm}>
+            <Plus className="h-4 w-4" />
+            Nuova ricorrenza
+          </button>
+        }
+      />
+
+      <FormError message={actionError ? errorMessage(actionError) : null} />
+
+      {recurringQuery.isLoading ? (
+        <LoadingState />
+      ) : recurringQuery.error ? (
+        <ErrorState message={errorMessage(recurringQuery.error)} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={Repeat}
+          title="Nessun movimento ricorrente"
+          description="Aggiungi le entrate e le spese che si ripetono, come stipendio, affitto o abbonamenti."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-xs">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-400">
+              <tr>
+                <th className="px-5 py-3">Movimento</th>
+                <th className="px-5 py-3">Frequenza</th>
+                <th className="px-5 py-3">Prossima data</th>
+                <th className="px-5 py-3">Modalità</th>
+                <th className="px-5 py-3 text-right">Importo</th>
+                <th className="px-3 py-3" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {items.map((item) => {
+                const account = accountsById.get(item.account_id);
+                const isDue = item.is_active && item.next_execution_date <= today;
+                const label =
+                  item.payee ||
+                  item.description ||
+                  categoriesById.get(item.category_id ?? "")?.name ||
+                  typeLabels[item.type];
+                return (
+                  <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
+                    <td className="px-5 py-4">
+                      <p className="font-semibold text-gray-900">{label}</p>
+                      <p className="text-xs text-gray-400">
+                        {typeLabels[item.type]} · {account?.name ?? "Conto non disponibile"}
+                      </p>
+                    </td>
+                    <td className="px-5 py-4 text-gray-600">{frequencyLabels[item.frequency]}</td>
+                    <td className="px-5 py-4 text-gray-600">
+                      {item.is_active ? formatDate(item.next_execution_date) : "Conclusa o in pausa"}
+                      {isDue && !item.auto_create && (
+                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                          Da confermare
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-4 text-gray-600">
+                      {item.auto_create ? "Automatica" : "Con conferma"}
+                    </td>
+                    <td className="px-5 py-4 text-right font-bold text-gray-900">
+                      {formatCurrency(item.amount, account?.currency ?? user?.base_currency ?? "EUR")}
+                    </td>
+                    <td className="px-3 py-4">
+                      <div className="flex justify-end gap-1">
+                        {isDue && !item.auto_create && (
+                          <>
+                            <button
+                              title="Conferma e registra il movimento"
+                              onClick={() => confirmItem.mutate(item.id)}
+                              className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50"
+                            >
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button
+                              title="Salta questa scadenza"
+                              onClick={() => skipItem.mutate(item.id)}
+                              className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
+                            >
+                              <SkipForward className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          title={item.is_active ? "Metti in pausa" : "Riattiva"}
+                          onClick={() => toggleItem.mutate(item)}
+                          className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
+                        >
+                          {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                        </button>
+                        <button
+                          title="Elimina"
+                          onClick={() => deleteItem.mutate(item.id)}
+                          className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={open}
+        title="Nuovo movimento ricorrente"
+        description="Il primo movimento cade nella data di inizio, poi si ripete con la frequenza scelta."
+        onClose={() => setOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.entries(typeLabels) as [TransactionType, string][]).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setType(value)}
+                className={type === value ? primaryButtonClass : secondaryButtonClass}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Conto" htmlFor="recurring-account">
+              <SelectInput
+                id="recurring-account"
+                required
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+              >
+                <option value="">Seleziona il conto</option>
+                {(accountsQuery.data ?? []).map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} ({account.currency})
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <Field label="Importo" htmlFor="recurring-amount">
+              <TextInput
+                id="recurring-amount"
+                required
+                type="number"
+                inputMode="decimal"
+                min="0.01"
+                step="0.01"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </Field>
+          </div>
+          {type === "TRANSFER" ? (
+            <Field label="Conto di destinazione" htmlFor="recurring-destination">
+              <SelectInput
+                id="recurring-destination"
+                required
+                value={destinationAccountId}
+                onChange={(event) => setDestinationAccountId(event.target.value)}
+              >
+                <option value="">Seleziona il conto</option>
+                {(accountsQuery.data ?? [])
+                  .filter((account) => account.id !== accountId)
+                  .map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name} ({account.currency})
+                    </option>
+                  ))}
+              </SelectInput>
+            </Field>
+          ) : (
+            <Field label="Categoria" htmlFor="recurring-category">
+              <SelectInput
+                id="recurring-category"
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="">Senza categoria</option>
+                {availableCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
+          {needsExchangeRate && (
+            <Field
+              label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
+              htmlFor="recurring-exchange-rate"
+            >
+              <TextInput
+                id="recurring-exchange-rate"
+                required
+                type="number"
+                inputMode="decimal"
+                min="0.000001"
+                step="0.000001"
+                value={exchangeRate}
+                onChange={(event) => setExchangeRate(event.target.value)}
+              />
+            </Field>
+          )}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Frequenza" htmlFor="recurring-frequency">
+              <SelectInput
+                id="recurring-frequency"
+                value={frequency}
+                onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
+              >
+                {(Object.entries(frequencyLabels) as [RecurrenceFrequency, string][]).map(
+                  ([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  )
+                )}
+              </SelectInput>
+            </Field>
+            <Field label="Dal" htmlFor="recurring-start">
+              <TextInput
+                id="recurring-start"
+                required
+                type="date"
+                value={startDate}
+                onChange={(event) => setStartDate(event.target.value)}
+              />
+            </Field>
+            <Field label="Fino al (facoltativo)" htmlFor="recurring-end">
+              <TextInput
+                id="recurring-end"
+                type="date"
+                min={startDate}
+                value={endDate}
+                onChange={(event) => setEndDate(event.target.value)}
+              />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={type === "INCOME" ? "Provenienza" : "Esercente"} htmlFor="recurring-payee">
+              <TextInput
+                id="recurring-payee"
+                maxLength={150}
+                value={payee}
+                onChange={(event) => setPayee(event.target.value)}
+                placeholder={type === "INCOME" ? "Es. Datore di lavoro" : "Es. Affitto"}
+              />
+            </Field>
+            <Field label="Descrizione" htmlFor="recurring-description">
+              <TextInput
+                id="recurring-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Dettaglio facoltativo"
+              />
+            </Field>
+          </div>
+          <label className="flex items-start gap-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+              checked={autoCreate}
+              onChange={(event) => setAutoCreate(event.target.checked)}
+            />
+            <span>
+              <span className="font-semibold">Registra in automatico alla scadenza</span>
+              <span className="block text-xs text-gray-500">
+                Se non è selezionato, il movimento resta da confermare o saltare in questa pagina.
+              </span>
+            </span>
+          </label>
+          <FormError message={createItem.error ? errorMessage(createItem.error) : null} />
+          <div className="flex justify-end gap-2">
+            <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+              Annulla
+            </button>
+            <button type="submit" className={primaryButtonClass} disabled={createItem.isPending}>
+              Salva ricorrenza
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

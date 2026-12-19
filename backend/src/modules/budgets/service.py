@@ -1,12 +1,15 @@
-from datetime import datetime, timezone
-from decimal import Decimal
-from typing import Sequence
 import uuid
-from dateutil.relativedelta import relativedelta
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BadRequestException, NotFoundException
+from src.core.periods import month_bounds, user_zone, year_bounds
+from src.modules.accounts.models import Account
+from src.modules.auth.models import User
 from src.modules.budgets.models import Budget, BudgetPeriod, SavingsGoal
 from src.modules.budgets.schemas import (
     BudgetCreate,
@@ -17,40 +20,73 @@ from src.modules.budgets.schemas import (
     SavingsGoalResponse,
     SavingsGoalUpdate,
 )
+from src.modules.categories.models import Category
+from src.modules.categories.service import category_service
+from src.modules.exchange_rates.service import (
+    MoneyTotal,
+    load_rate_book,
+    user_currencies,
+)
 from src.modules.transactions.models import Transaction, TransactionType
 
 
-def _compute_period_bounds(period: BudgetPeriod) -> tuple[datetime, datetime]:
-    """Return UTC start and end datetimes for the current budget period."""
-    now = datetime.now(timezone.utc)
+def _period_bounds(period: BudgetPeriod, user: User) -> tuple[datetime, datetime]:
+    """Bounds of the current budget period in the user's time zone."""
+    tz = user_zone(user.timezone)
     if period == BudgetPeriod.MONTHLY:
-        start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        end = (start + relativedelta(months=1)) - relativedelta(seconds=1)
-    else:
-        start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-        end = (start + relativedelta(years=1)) - relativedelta(seconds=1)
-    return start, end
+        return month_bounds(tz)
+    return year_bounds(tz)
 
 
 async def _compute_spent(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    category_id: uuid.UUID | None,
-    start: datetime,
-    end: datetime,
-) -> Decimal:
-    """Aggregate EXPENSE transactions for the given period and optional category."""
-    stmt = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-        Transaction.user_id == user_id,
-        Transaction.type == TransactionType.EXPENSE,
-        Transaction.date >= start,
-        Transaction.date <= end,
-    )
-    if category_id:
-        stmt = stmt.where(Transaction.category_id == category_id)
+    db: AsyncSession, user: User, budgets: Sequence[Budget]
+) -> dict[uuid.UUID, Decimal]:
+    """Expenses of the current period of each budget, in the base currency.
 
-    result = await db.execute(stmt)
-    return Decimal(str(result.scalar_one()))
+    A budget on a category also counts its subcategories; a budget without a
+    category counts all expenses. One query per budget period (at most two),
+    whatever the number of budgets.
+    """
+    if not budgets:
+        return {}
+    base = user.base_currency
+    book = await load_rate_book(db, user.id, await user_currencies(db, user.id) | {base})
+    spent: dict[uuid.UUID, Decimal] = {}
+
+    for period in {budget.period for budget in budgets}:
+        start, end = _period_bounds(period, user)
+        stmt = (
+            select(
+                Transaction.category_id,
+                Category.parent_id,
+                Account.currency,
+                func.sum(Transaction.amount),
+            )
+            .join(Account, Account.id == Transaction.account_id)
+            .outerjoin(Category, Category.id == Transaction.category_id)
+            .where(
+                Transaction.user_id == user.id,
+                Transaction.type == TransactionType.EXPENSE,
+                Transaction.date >= start,
+                Transaction.date <= end,
+            )
+            .group_by(Transaction.category_id, Category.parent_id, Account.currency)
+        )
+        rows = (await db.execute(stmt)).all()
+        rate_day = min(end.astimezone(user_zone(user.timezone)).date(), datetime.now(UTC).date())
+
+        for budget in budgets:
+            if budget.period != period:
+                continue
+            total = MoneyTotal(book, base, rate_day)
+            for category_id, parent_id, currency, amount in rows:
+                if budget.category_id is None or budget.category_id in (
+                    category_id,
+                    parent_id,
+                ):
+                    total.add(Decimal(amount), currency)
+            spent[budget.id] = total.total
+    return spent
 
 
 def _build_budget_response(
@@ -70,11 +106,15 @@ class BudgetService:
     @staticmethod
     async def create_budget(
         db: AsyncSession,
-        user_id: uuid.UUID,
+        user: User,
         budget_in: BudgetCreate,
     ) -> BudgetResponse:
+        if budget_in.category_id:
+            await category_service.get_category_by_id(
+                db, budget_in.category_id, user.id
+            )
         budget = Budget(
-            user_id=user_id,
+            user_id=user.id,
             category_id=budget_in.category_id,
             amount_limit=budget_in.amount_limit,
             period=budget_in.period,
@@ -84,25 +124,18 @@ class BudgetService:
         await db.commit()
         await db.refresh(budget)
 
-        start, end = _compute_period_bounds(budget.period)
-        spent = await _compute_spent(db, user_id, budget.category_id, start, end)
-        return _build_budget_response(budget, spent)
+        spent = await _compute_spent(db, user, [budget])
+        return _build_budget_response(budget, spent[budget.id])
 
     @staticmethod
     async def get_user_budgets(
         db: AsyncSession,
-        user_id: uuid.UUID,
+        user: User,
     ) -> list[BudgetResponse]:
-        stmt = select(Budget).where(Budget.user_id == user_id)
-        result = await db.execute(stmt)
-        budgets = result.scalars().all()
-
-        responses: list[BudgetResponse] = []
-        for budget in budgets:
-            start, end = _compute_period_bounds(budget.period)
-            spent = await _compute_spent(db, user_id, budget.category_id, start, end)
-            responses.append(_build_budget_response(budget, spent))
-        return responses
+        stmt = select(Budget).where(Budget.user_id == user.id)
+        budgets = (await db.execute(stmt)).scalars().all()
+        spent = await _compute_spent(db, user, budgets)
+        return [_build_budget_response(budget, spent[budget.id]) for budget in budgets]
 
     @staticmethod
     async def get_budget_by_id(
@@ -125,19 +158,18 @@ class BudgetService:
         cls,
         db: AsyncSession,
         budget_id: uuid.UUID,
-        user_id: uuid.UUID,
+        user: User,
         budget_in: BudgetUpdate,
     ) -> BudgetResponse:
-        budget = await cls.get_budget_by_id(db, budget_id, user_id)
+        budget = await cls.get_budget_by_id(db, budget_id, user.id)
         update_data = budget_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
             setattr(budget, field, value)
         await db.commit()
         await db.refresh(budget)
 
-        start, end = _compute_period_bounds(budget.period)
-        spent = await _compute_spent(db, user_id, budget.category_id, start, end)
-        return _build_budget_response(budget, spent)
+        spent = await _compute_spent(db, user, [budget])
+        return _build_budget_response(budget, spent[budget.id])
 
     @classmethod
     async def delete_budget(

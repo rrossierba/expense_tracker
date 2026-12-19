@@ -1,4 +1,5 @@
 from datetime import datetime
+
 from fastapi import APIRouter, Query
 
 from src.core.dependencies import CurrentUser, DBSession
@@ -31,7 +32,7 @@ async def get_dashboard_summary(
 ) -> DashboardSummaryResponse:
     return await analytics_service.get_dashboard_summary(
         db=db,
-        user_id=current_user.id,
+        user=current_user,
         start_date=start_date,
         end_date=end_date,
     )
@@ -50,7 +51,7 @@ async def get_category_breakdown(
 ) -> CategoryBreakdownResponse:
     return await analytics_service.get_category_breakdown(
         db=db,
-        user_id=current_user.id,
+        user=current_user,
         start_date=start_date,
         end_date=end_date,
     )
@@ -73,7 +74,7 @@ async def get_monthly_trend(
 ) -> MonthlyTrendResponse:
     return await analytics_service.get_monthly_trend(
         db=db,
-        user_id=current_user.id,
+        user=current_user,
         months=months,
     )
 

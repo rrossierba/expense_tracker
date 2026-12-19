@@ -1,10 +1,11 @@
-from datetime import datetime
-from typing import Sequence
 import uuid
+from collections.abc import Sequence
+from datetime import datetime
+
 from fastapi import APIRouter, Query, status
 
 from src.core.dependencies import CurrentUser, DBSession
-from src.modules.transactions.models import TransactionType
+from src.modules.transactions.models import RecurringTransaction, Transaction, TransactionType
 from src.modules.transactions.schemas import (
     RecurringTransactionCreate,
     RecurringTransactionResponse,
@@ -34,7 +35,7 @@ async def create_transaction(
     tx_in: TransactionCreate,
     current_user: CurrentUser,
     db: DBSession,
-) -> TransactionResponse:
+) -> Transaction:
     return await transaction_service.create_transaction(
         db=db,
         user_id=current_user.id,
@@ -60,7 +61,7 @@ async def list_transactions(
     ),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-) -> Sequence[TransactionResponse]:
+) -> Sequence[Transaction]:
     return await transaction_service.get_transactions(
         db=db,
         user_id=current_user.id,
@@ -84,7 +85,7 @@ async def get_transaction(
     tx_id: uuid.UUID,
     current_user: CurrentUser,
     db: DBSession,
-) -> TransactionResponse:
+) -> Transaction:
     return await transaction_service.get_transaction_by_id(
         db=db,
         tx_id=tx_id,
@@ -102,7 +103,7 @@ async def update_transaction(
     tx_in: TransactionUpdate,
     current_user: CurrentUser,
     db: DBSession,
-) -> TransactionResponse:
+) -> Transaction:
     return await transaction_service.update_transaction(
         db=db,
         tx_id=tx_id,
@@ -141,7 +142,7 @@ async def create_recurring_transaction(
     recurring_in: RecurringTransactionCreate,
     current_user: CurrentUser,
     db: DBSession,
-) -> RecurringTransactionResponse:
+) -> RecurringTransaction:
     return await recurring_service.create_recurring(
         db=db,
         user_id=current_user.id,
@@ -157,7 +158,7 @@ async def create_recurring_transaction(
 async def list_recurring_transactions(
     current_user: CurrentUser,
     db: DBSession,
-) -> Sequence[RecurringTransactionResponse]:
+) -> Sequence[RecurringTransaction]:
     return await recurring_service.get_user_recurring(
         db=db,
         user_id=current_user.id,
@@ -173,7 +174,7 @@ async def get_recurring_transaction(
     recurring_id: uuid.UUID,
     current_user: CurrentUser,
     db: DBSession,
-) -> RecurringTransactionResponse:
+) -> RecurringTransaction:
     return await recurring_service.get_by_id(
         db=db,
         recurring_id=recurring_id,
@@ -191,7 +192,7 @@ async def update_recurring_transaction(
     update_in: RecurringTransactionUpdate,
     current_user: CurrentUser,
     db: DBSession,
-) -> RecurringTransactionResponse:
+) -> RecurringTransaction:
     return await recurring_service.update_recurring(
         db=db,
         recurring_id=recurring_id,
@@ -216,3 +217,30 @@ async def delete_recurring_transaction(
         user_id=current_user.id,
     )
 
+
+
+@router.post(
+    "/recurring-transactions/{recurring_id}/confirm",
+    response_model=TransactionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create the transaction of the due occurrence and move to the next one",
+)
+async def confirm_recurring_occurrence(
+    recurring_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DBSession,
+) -> Transaction:
+    return await recurring_service.confirm_occurrence(db, recurring_id, current_user)
+
+
+@router.post(
+    "/recurring-transactions/{recurring_id}/skip",
+    response_model=RecurringTransactionResponse,
+    summary="Skip the due occurrence without creating a transaction",
+)
+async def skip_recurring_occurrence(
+    recurring_id: uuid.UUID,
+    current_user: CurrentUser,
+    db: DBSession,
+) -> RecurringTransaction:
+    return await recurring_service.skip_occurrence(db, recurring_id, current_user)

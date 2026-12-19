@@ -2,9 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "../../lib/api-client";
-import { authStorage } from "../../lib/auth-storage";
-import { LoginCredentials, RegisterPayload, TokenResponse, User } from "../../types/auth";
+import { api, clearCsrfToken } from "../../lib/api-client";
+import { LoginCredentials, RegisterPayload, User } from "../../types/auth";
 
 interface AuthContextType {
   user: User | null;
@@ -12,7 +11,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (credentials: LoginCredentials) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
 }
 
@@ -29,17 +28,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(userData);
       return userData;
     } catch {
-      authStorage.clearTokens();
       setUser(null);
       return null;
     }
   };
 
   useEffect(() => {
+    // The session lives in HttpOnly cookies that JavaScript cannot read: ask
+    // the backend who we are (it refreshes the session if needed).
     const initAuth = async () => {
-      if (authStorage.isAuthenticated()) {
-        await fetchUserProfile();
-      }
+      await fetchUserProfile();
       setIsLoading(false);
     };
 
@@ -47,24 +45,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // ProtectedRoute sends the user to /login once `user` is null; public
+    // pages such as /register stay where they are.
     const handleExpiredSession = () => {
-      authStorage.clearTokens();
       setUser(null);
-      router.push("/login");
     };
 
     window.addEventListener("auth:expired", handleExpiredSession);
     return () => window.removeEventListener("auth:expired", handleExpiredSession);
-  }, [router]);
+  }, []);
 
   const login = async (credentials: LoginCredentials) => {
     setIsLoading(true);
     try {
-      const tokens = await api.post<TokenResponse>("/auth/login", credentials, {
+      // The backend sets the session cookies and returns the user profile
+      const userData = await api.post<User>("/auth/login", credentials, {
         skipAuth: true,
       });
-      authStorage.setTokens(tokens.access_token, tokens.refresh_token);
-      await fetchUserProfile();
+      setUser(userData);
       router.push("/");
     } finally {
       setIsLoading(false);
@@ -87,14 +85,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const logout = () => {
-    authStorage.clearTokens();
+  const logout = async () => {
+    try {
+      // Revokes the session server-side and clears the cookies
+      await api.post("/auth/logout", undefined, { skipAuth: true });
+    } catch {
+      // Log out locally even if the server cannot be reached
+    }
+    clearCsrfToken();
     setUser(null);
     router.push("/login");
   };
 
   const refreshUserProfile = async () => {
-    if (authStorage.isAuthenticated()) {
+    if (user) {
       await fetchUserProfile();
     }
   };

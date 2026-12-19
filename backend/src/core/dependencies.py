@@ -1,8 +1,9 @@
 import uuid
 from typing import Annotated
-from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
+
 import jwt
+from fastapi import Cookie, Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -12,22 +13,39 @@ from src.core.security import decode_token
 from src.modules.auth.models import User
 from src.modules.auth.service import auth_service
 
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_PREFIX}/auth/login"
-)
+# The browser authenticates with the HttpOnly access cookie. An explicit
+# "Authorization: Bearer" header is also accepted (API clients, tests) and takes
+# precedence over the cookie.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 DBSession = Annotated[AsyncSession, Depends(get_db)]
-TokenDep = Annotated[str, Depends(oauth2_scheme)]
+BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)]
+AccessCookie = Annotated[
+    str | None, Cookie(alias=settings.ACCESS_COOKIE_NAME, include_in_schema=False)
+]
 
 
-async def get_current_user(token: TokenDep, db: DBSession) -> User:
+async def get_current_user(
+    db: DBSession,
+    bearer: BearerDep = None,
+    access_cookie: AccessCookie = None,
+) -> User:
+    token = bearer.credentials if bearer else access_cookie
+    if not token:
+        raise UnauthorizedException("Not authenticated")
+
     try:
         payload = decode_token(token)
     except jwt.PyJWTError:
-        raise UnauthorizedException("Could not validate credentials")
+        raise UnauthorizedException("Could not validate credentials") from None
 
     if payload.get("type") != "access":
         raise UnauthorizedException("Invalid token type")
+
+    # Every session token carries its login session; older tokens without it
+    # are refused, so the client refreshes and gets one (needed for CSRF).
+    if not payload.get("fam"):
+        raise UnauthorizedException("Token missing session")
 
     user_id_raw = payload.get("sub")
     if not user_id_raw:
@@ -36,7 +54,7 @@ async def get_current_user(token: TokenDep, db: DBSession) -> User:
     try:
         user_id = uuid.UUID(user_id_raw)
     except ValueError:
-        raise UnauthorizedException("Invalid user ID in token")
+        raise UnauthorizedException("Invalid user ID in token") from None
 
     user = await auth_service.get_by_id(db, user_id)
     if not user:

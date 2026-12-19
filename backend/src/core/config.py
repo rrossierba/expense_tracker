@@ -1,6 +1,7 @@
 from functools import lru_cache
 from typing import Literal
-from pydantic import Field, computed_field, field_validator
+
+from pydantic import Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Keys that were committed to the repository: anyone can sign tokens with them.
@@ -32,9 +33,23 @@ class Settings(BaseSettings):
         description="Current deployment environment",
     )
     DEBUG: bool = Field(
-        default=True,
-        description="Enable debug mode and detailed error traces",
+        default=False,
+        description=(
+            "Enable debug mode: detailed error traces and SQL query logging. "
+            "Off by default and refused in production"
+        ),
     )
+
+    @model_validator(mode="after")
+    def forbid_debug_in_production(self) -> "Settings":
+        if self.ENVIRONMENT == "production" and self.DEBUG:
+            raise ValueError("DEBUG must be False when ENVIRONMENT is production")
+        return self
+
+    @property
+    def API_DOCS_ENABLED(self) -> bool:
+        """Interactive docs and the OpenAPI schema are not exposed in production."""
+        return self.ENVIRONMENT != "production"
 
     # 2. CORS (Cross-Origin Resource Sharing)
     BACKEND_CORS_ORIGINS: list[str] = Field(
@@ -73,7 +88,7 @@ class Settings(BaseSettings):
         description="Full connection URL (overrides individual postgres settings if set)",
     )
 
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]  # documented pydantic + mypy limitation
     @property
     def ASYNC_DATABASE_URL(self) -> str:
         """
@@ -119,15 +134,64 @@ class Settings(BaseSettings):
         gt=0,
         description="Expiration time in days for refresh tokens",
     )
-
-    # 5. AI API Keys (Optional for initial setup)
-    OPENAI_API_KEY: str | None = Field(
-        default=None,
-        description="API key for OpenAI services",
+    REFRESH_TOKEN_REUSE_GRACE_SECONDS: int = Field(
+        default=10,
+        ge=0,
+        description=(
+            "A refresh token that was just rotated is still accepted for this many "
+            "seconds (concurrent refreshes from several tabs). Later reuse is treated "
+            "as theft and revokes the whole session"
+        ),
     )
-    GEMINI_API_KEY: str | None = Field(
+
+    # Session cookies (HttpOnly: never readable by JavaScript)
+    ACCESS_COOKIE_NAME: str = Field(default="et_access")
+    REFRESH_COOKIE_NAME: str = Field(default="et_refresh")
+    COOKIE_SECURE: bool = Field(
+        default=True,
+        description="Send session cookies only over HTTPS. Disable only for local HTTP development",
+    )
+    COOKIE_SAMESITE: Literal["lax", "strict"] = Field(
+        default="lax",
+        description="SameSite attribute of the session cookies (CSRF protection)",
+    )
+    COOKIE_DOMAIN: str | None = Field(
         default=None,
-        description="API key for Google Gemini services",
+        description="Cookie domain; leave unset to bind cookies to the API host",
+    )
+
+    # Rate limiting (in memory, per process)
+    RATE_LIMIT_ENABLED: bool = Field(default=True)
+    LOGIN_MAX_ATTEMPTS_PER_IP: int = Field(
+        default=20, gt=0, description="Login attempts per client IP per window"
+    )
+    LOGIN_MAX_FAILURES_PER_EMAIL: int = Field(
+        default=5, gt=0, description="Failed logins per email per window"
+    )
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
+    REGISTER_MAX_ATTEMPTS_PER_IP: int = Field(
+        default=10, gt=0, description="Registrations per client IP per window"
+    )
+    REGISTER_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=3600, gt=0)
+
+    @property
+    def REFRESH_COOKIE_PATH(self) -> str:
+        """The refresh cookie is only sent to the auth endpoints that need it."""
+        return f"{self.API_V1_PREFIX}/auth"
+
+    # 5. Background jobs
+    RECURRING_TRANSACTIONS_ENABLED: bool = Field(
+        default=True,
+        description="Create due recurring transactions (auto_create) every hour",
+    )
+
+    # 6. Exchange rates
+    EXCHANGE_RATES_ECB_ENABLED: bool = Field(
+        default=True,
+        description=(
+            "Download the ECB euro reference rates at startup and every 6 hours. "
+            "Without them only manual rates are used for conversions"
+        ),
     )
 
     # Settings Configuration

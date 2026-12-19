@@ -1,8 +1,18 @@
-import { authStorage } from "./auth-storage";
-import { TokenResponse } from "../types/auth";
-
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+
+// Authentication uses HttpOnly cookies set by the backend: this code never sees
+// the tokens. Every request is sent with `credentials: "include"` so the
+// browser attaches the cookies.
+
+// Endpoints where a 401 means "wrong credentials" or "no session", not an
+// expired access token: never try to refresh for them.
+const NO_REFRESH_ENDPOINTS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/logout",
+];
 
 export class ApiClientError extends Error {
   status: number;
@@ -22,47 +32,80 @@ interface RequestOptions extends RequestInit {
   authRetried?: boolean;
 }
 
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value: string) => void;
-  reject: (reason?: unknown) => void;
-}> = [];
+// --- CSRF ---------------------------------------------------------------------
+// Writes authenticated by the session cookies must carry the session's CSRF
+// token in this header. The backend returns it in the same header on login and
+// refresh, and from GET /auth/csrf (e.g. after a page reload). It is kept in
+// memory only.
+const CSRF_HEADER = "X-CSRF-Token";
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+let csrfToken: string | null = null;
+let csrfPromise: Promise<string | null> | null = null;
 
-const processQueue = (error: Error | null, token?: string) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve(token as string);
-    }
-  });
-  failedQueue = [];
-};
-
-async function refreshAccessToken(): Promise<string> {
-  const refreshToken = authStorage.getRefreshToken();
-  if (!refreshToken) {
-    authStorage.clearTokens();
-    throw new ApiClientError(401, "No refresh token available");
+function rememberCsrfToken(response: Response): void {
+  const token = response.headers.get(CSRF_HEADER);
+  if (token) {
+    csrfToken = token;
   }
+}
 
+export function clearCsrfToken(): void {
+  csrfToken = null;
+}
+
+async function fetchCsrfToken(): Promise<string | null> {
+  const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
+    credentials: "include",
+  });
+  if (!response.ok) {
+    return null; // no session: login and register do not need a token
+  }
+  const data: { csrf_token: string } = await response.json();
+  csrfToken = data.csrf_token;
+  return csrfToken;
+}
+
+function ensureCsrfToken(): Promise<string | null> {
+  if (csrfToken) {
+    return Promise.resolve(csrfToken);
+  }
+  if (!csrfPromise) {
+    csrfPromise = fetchCsrfToken().finally(() => {
+      csrfPromise = null;
+    });
+  }
+  return csrfPromise;
+}
+
+// --- Session refresh -------------------------------------------------------------
+// One refresh at a time: concurrent 401s wait for the same request.
+let refreshPromise: Promise<void> | null = null;
+
+async function refreshSession(): Promise<void> {
+  const token = await ensureCsrfToken();
   const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: refreshToken }),
+    credentials: "include",
+    headers: token ? { [CSRF_HEADER]: token } : {},
   });
+  rememberCsrfToken(response);
 
   if (!response.ok) {
-    authStorage.clearTokens();
+    clearCsrfToken();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("auth:expired"));
     }
     throw new ApiClientError(response.status, "Session expired, please login again");
   }
+}
 
-  const data: TokenResponse = await response.json();
-  authStorage.setTokens(data.access_token, data.refresh_token);
-  return data.access_token;
+function refreshSessionOnce(): Promise<void> {
+  if (!refreshPromise) {
+    refreshPromise = refreshSession().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
 }
 
 export async function apiClient<T = unknown>(
@@ -92,21 +135,16 @@ export async function apiClient<T = unknown>(
     }
   }
 
-  const defaultHeaders: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-
-  if (!skipAuth) {
-    const token = authStorage.getAccessToken();
-    if (token) {
-      defaultHeaders["Authorization"] = `Bearer ${token}`;
-    }
-  }
+  const method = (customConfig.method || "GET").toUpperCase();
+  const csrf = UNSAFE_METHODS.has(method) ? await ensureCsrfToken() : null;
+  const csrfHeaders: Record<string, string> = csrf ? { [CSRF_HEADER]: csrf } : {};
 
   const config: RequestInit = {
     ...customConfig,
+    credentials: "include",
     headers: {
-      ...defaultHeaders,
+      "Content-Type": "application/json",
+      ...csrfHeaders,
       ...headers,
     },
   };
@@ -118,42 +156,31 @@ export async function apiClient<T = unknown>(
     const message = err instanceof Error ? err.message : "Network error";
     throw new ApiClientError(0, message);
   }
+  rememberCsrfToken(response);
 
-  // Handle token expiration (401 Unauthorized)
+  // Stale CSRF token (e.g. the session changed in another tab): fetch it again once
+  if (response.status === 403 && UNSAFE_METHODS.has(method) && !authRetried) {
+    const detail = await response
+      .clone()
+      .json()
+      .then((body: { detail?: unknown }) => body.detail)
+      .catch(() => undefined);
+    if (detail === "Missing CSRF token" || detail === "Invalid CSRF token") {
+      clearCsrfToken();
+      return apiClient<T>(endpoint, { ...options, authRetried: true });
+    }
+  }
+
+  // Access cookie expired: rotate the session cookies once, then retry
+  const path = endpoint.split("?")[0];
   if (
     response.status === 401 &&
     !skipAuth &&
     !authRetried &&
-    !endpoint.includes("/auth/")
+    !NO_REFRESH_ENDPOINTS.some((noRefresh) => path.endsWith(noRefresh))
   ) {
-    const getToken = isRefreshing
-      ? new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-      : (async () => {
-          isRefreshing = true;
-          try {
-            const token = await refreshAccessToken();
-            processQueue(null, token);
-            return token;
-          } catch (refreshError: unknown) {
-            const error =
-              refreshError instanceof Error
-                ? refreshError
-                : new Error("Session refresh failed");
-            processQueue(error);
-            throw error;
-          } finally {
-            isRefreshing = false;
-          }
-        })();
-
-    const newToken = await getToken;
-    return apiClient<T>(endpoint, {
-      ...options,
-      authRetried: true,
-      headers: { ...headers, Authorization: `Bearer ${newToken}` },
-    });
+    await refreshSessionOnce();
+    return apiClient<T>(endpoint, { ...options, authRetried: true });
   }
 
   if (!response.ok) {
@@ -204,4 +231,3 @@ export const api = {
   delete: <T = unknown>(endpoint: string, options?: RequestOptions) =>
     apiClient<T>(endpoint, { ...options, method: "DELETE" }),
 };
-
