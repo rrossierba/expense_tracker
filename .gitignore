@@ -2,6 +2,9 @@
 __pycache__
 .venv
 .env
+.env.*
+!.env.example
+!.env.prod.example
 *_nogit
 docs/
 graphify-out/*

@@ -1,3 +1,4 @@
+# Development stack: hot reload, debug, plain HTTP. See compose.prod.yaml for production.
 services:
   db:
     image: postgres:16-alpine
@@ -22,6 +23,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: dev
     container_name: expense_tracker_backend
     restart: unless-stopped
     depends_on:
@@ -53,6 +55,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     container_name: expense_tracker_frontend
     restart: unless-stopped
     depends_on:

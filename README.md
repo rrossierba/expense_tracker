@@ -7,7 +7,8 @@ frontend, and PostgreSQL for persistence.
 
 - `backend/` - FastAPI application, domain modules, and Alembic migrations
 - `frontend/` - Next.js application
-- `compose.yaml` - local PostgreSQL, backend, and frontend services
+- `compose.yaml` - development stack: PostgreSQL, backend and frontend with hot reload
+- `compose.prod.yaml` - production stack (see [Production](#production))
 
 ## Prerequisites
 
@@ -219,6 +220,24 @@ surface as frontend type-checking errors.
   every hour (`RECURRING_TRANSACTIONS_ENABLED`), catching up missed
   occurrences; the others wait in *Recurring* for the user to confirm or skip
   them. Monthly items keep their day (31 January, 28 February, 31 March).
+
+## Production
+
+`compose.prod.yaml` builds the `prod` targets of the Dockerfiles: no dev
+dependencies, no bind mounts, `fastapi run` and `next start`, non-root users,
+ports published on 127.0.0.1 only.
+
+```bash
+cp .env.prod.example .env.prod   # fill in the values, never commit it
+docker compose -f compose.prod.yaml --env-file .env.prod up -d --build
+```
+
+Put a reverse proxy that terminates HTTPS in front of it, with the frontend
+and the API on the same site (e.g. `app.example.com` and `api.example.com`):
+session cookies are `Secure` and `SameSite=Lax`. Set `FORWARDED_ALLOW_IPS` to
+the proxy's address so the login rate limits see the real client IP.
+`NEXT_PUBLIC_API_URL` is inlined into the frontend at build time: rebuild the
+frontend image when it changes.
 
 ## Configuration
 
