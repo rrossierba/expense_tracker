@@ -18,7 +18,15 @@ frontend, and PostgreSQL for persistence.
 
 ## Run with Docker Compose
 
-From the repository root:
+From the repository root, create a `.env` file and set `SECRET_KEY` in it
+(Compose refuses to start without it):
+
+```bash
+cp .env.example .env
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Paste the generated value after `SECRET_KEY=` in `.env`, then start the services:
 
 ```bash
 docker compose up --build
@@ -46,6 +54,10 @@ Start PostgreSQL separately, then copy the environment examples:
 cp backend/.env.example backend/.env
 cp frontend/.env.local.example frontend/.env.local
 ```
+
+Set `SECRET_KEY` in `backend/.env` to a newly generated value
+(`python3 -c "import secrets; print(secrets.token_hex(32))"`): the backend does
+not start without it.
 
 Install backend dependencies and run migrations:
 
@@ -100,5 +112,6 @@ surface as frontend type-checking errors.
 ## Configuration
 
 Use the example environment files as a starting point. Do not commit local
-`.env` files or production credentials. Generate a unique `SECRET_KEY` for
-non-development environments.
+`.env` files or production credentials. `SECRET_KEY` is required and has no
+default: generate a unique value for every environment. The key that was
+previously committed to this repository is rejected at startup.

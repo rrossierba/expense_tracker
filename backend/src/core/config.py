@@ -1,7 +1,12 @@
 from functools import lru_cache
 from typing import Literal
-from pydantic import Field, computed_field
+from pydantic import Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Keys that were committed to the repository: anyone can sign tokens with them.
+_LEAKED_SECRET_KEYS = frozenset(
+    {"6181564646995860cef7a7254d221a12d100906efcdd25e39d6c744f10d8a927"}
+)
 
 
 class Settings(BaseSettings):
@@ -83,10 +88,23 @@ class Settings(BaseSettings):
 
     # 4. Security & JWT
     SECRET_KEY: str = Field(
-        default="6181564646995860cef7a7254d221a12d100906efcdd25e39d6c744f10d8a927",
+        ...,
         min_length=32,
-        description="Cryptographic secret key for signing JWT tokens",
+        description=(
+            "Cryptographic secret key for signing JWT tokens. Required, no default: "
+            'generate one with `python -c "import secrets; print(secrets.token_hex(32))"`'
+        ),
     )
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def reject_leaked_secret_key(cls, value: str) -> str:
+        if value in _LEAKED_SECRET_KEYS:
+            raise ValueError(
+                "SECRET_KEY uses a value published in the repository history; "
+                "generate a new one"
+            )
+        return value
     ALGORITHM: str = Field(
         default="HS256",
         description="JWT cryptographic signing algorithm",

@@ -36,7 +36,7 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
       - POSTGRES_DB=${POSTGRES_DB:-expense_tracker}
-      - SECRET_KEY=${SECRET_KEY:-6181564646995860cef7a7254d221a12d100906efcdd25e39d6c744f10d8a927}
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is not set. Copy .env.example to .env in the repository root and generate a key}
       - BACKEND_CORS_ORIGINS=["http://localhost:3000","http://127.0.0.1:3000"]
     ports:
       - "8000:8000"

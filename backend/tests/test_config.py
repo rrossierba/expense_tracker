@@ -1,4 +1,27 @@
-from src.core.config import Settings
+import pytest
+from pydantic import ValidationError
+
+from src.core.config import _LEAKED_SECRET_KEYS, Settings
+
+# Reuse the blocklist instead of repeating the leaked value in another file.
+LEAKED_KEY = next(iter(_LEAKED_SECRET_KEYS))
+
+
+def test_secret_key_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(_env_file=None)
+
+
+def test_secret_key_rejects_short_values() -> None:
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(_env_file=None, SECRET_KEY="too-short")
+
+
+def test_secret_key_rejects_leaked_value() -> None:
+    with pytest.raises(ValidationError, match="published in the repository"):
+        Settings(_env_file=None, SECRET_KEY=LEAKED_KEY)
 
 
 def test_database_url_uses_explicit_url() -> None:
