@@ -109,3 +109,73 @@ async def test_logout_without_a_session_succeeds(client: AsyncClient) -> None:
 
 async def test_refresh_without_cookie_is_rejected(client: AsyncClient) -> None:
     assert (await client.post("/auth/refresh")).status_code == 401
+
+
+# ------------------------------------------------------------------------------
+# Access tokens of a closed session stop working at once
+# ------------------------------------------------------------------------------
+async def _me_with(client: AsyncClient, access_token: str) -> tuple[int, object]:
+    """Call /auth/me with only this access token, as a copy of it would be used."""
+    client.cookies.clear()
+    response = await client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {access_token}"}
+    )
+    return response.status_code, response.json().get("detail")
+
+
+async def test_access_token_stops_working_after_logout(client: AsyncClient) -> None:
+    csrf = await _login(client)
+    access_token = client.cookies[ACCESS]
+    refresh_token = client.cookies[REFRESH]
+    assert (await _me_with(client, access_token))[0] == 200
+
+    _restore_cookies(client, access_token, refresh_token)
+    assert (await client.post("/auth/logout", headers=csrf)).status_code == 204
+
+    assert await _me_with(client, access_token) == (401, "Session has ended")
+
+
+async def test_access_token_survives_rotation(client: AsyncClient) -> None:
+    """Refreshing keeps the session open: the previous access token, still
+    unexpired, keeps working (e.g. a request already in flight)."""
+    csrf = await _login(client)
+    previous_access = client.cookies[ACCESS]
+    assert (await client.post("/auth/refresh", headers=csrf)).status_code == 204
+
+    assert (await _me_with(client, previous_access))[0] == 200
+
+
+async def test_access_token_stops_working_after_token_reuse(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "REFRESH_TOKEN_REUSE_GRACE_SECONDS", 0)
+    csrf = await _login(client)
+    stolen = client.cookies[REFRESH]
+    assert (await client.post("/auth/refresh", headers=csrf)).status_code == 204
+    current_access = client.cookies[ACCESS]
+
+    assert await _refresh_with(client, stolen) == 401
+
+    assert await _me_with(client, current_access) == (401, "Session has ended")
+
+
+async def test_other_sessions_of_the_user_are_not_affected(client: AsyncClient) -> None:
+    credentials = {
+        "email": f"session-{secrets.token_hex(6)}@example.com",
+        "password": secrets.token_urlsafe(16),
+    }
+    assert (await client.post("/auth/register", json=credentials)).status_code == 201
+    first = await client.post("/auth/login", json=credentials)
+    first_access = first.cookies[ACCESS]
+    second = await client.post("/auth/login", json=credentials)
+    second_csrf = {CSRF_HEADER_NAME: second.headers[CSRF_HEADER_NAME]}
+
+    # Logging out the second session leaves the first one open
+    assert (await client.post("/auth/logout", headers=second_csrf)).status_code == 204
+    assert (await _me_with(client, first_access))[0] == 200
+
+
+def _restore_cookies(client: AsyncClient, access_token: str, refresh_token: str) -> None:
+    """Put back the session cookies cleared by _me_with."""
+    client.cookies.set(ACCESS, access_token, path="/")
+    client.cookies.set(REFRESH, refresh_token, path=settings.REFRESH_COOKIE_PATH)

@@ -265,6 +265,7 @@ async def test_enabling_logs_out_other_sessions(
 ) -> None:
     account = await _register_and_login(client)
     other_refresh = client.cookies[REFRESH]
+    other_access = client.cookies[ACCESS]
     other_csrf = account.csrf
     # A second login (e.g. another device) becomes the current session
     response = await client.post(
@@ -272,8 +273,17 @@ async def test_enabling_logs_out_other_sessions(
     )
     account.csrf = {CSRF_HEADER_NAME: response.headers[CSRF_HEADER_NAME]}
     current_refresh = client.cookies[REFRESH]
+    current_access = client.cookies[ACCESS]
 
     await _enable(client, account, clock)
+
+    # The other session's access token stops working at once, the current one does not
+    other = await client.get("/auth/me", headers={"Authorization": f"Bearer {other_access}"})
+    assert other.status_code == 401
+    current = await client.get(
+        "/auth/me", headers={"Authorization": f"Bearer {current_access}"}
+    )
+    assert current.status_code == 200
 
     client.cookies.clear()
     client.cookies.set(REFRESH, other_refresh, path=settings.REFRESH_COOKIE_PATH)

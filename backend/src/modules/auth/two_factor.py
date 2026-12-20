@@ -205,11 +205,8 @@ class TwoFactorService:
     async def _revoke_other_sessions(
         db: AsyncSession, user: User, keep_family: str | None
     ) -> None:
-        """Log out every other session: their refresh tokens stop working.
-
-        Their access tokens stay valid until they expire
-        (ACCESS_TOKEN_EXPIRE_MINUTES), as after a logout.
-        """
+        """Log out every other session at once: once its refresh tokens are
+        revoked, get_current_user refuses its access tokens too."""
         stmt = update(RefreshToken).where(
             RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
         )

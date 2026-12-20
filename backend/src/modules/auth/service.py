@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 import jwt
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -55,6 +55,32 @@ class AuthService:
         stmt = select(User).where(User.id == user_id)
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
+
+    @staticmethod
+    async def get_with_session_state(
+        db: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID
+    ) -> tuple[User | None, bool]:
+        """The user and whether its login session is still open, in one query.
+
+        A session is open while one of its refresh tokens is not revoked:
+        logout, reuse of a rotated token and the 2FA changes revoke them all,
+        so access tokens of that session stop working at once.
+        """
+        session_open = (
+            exists()
+            .where(
+                RefreshToken.family_id == family_id,
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .label("session_open")
+        )
+        row = (
+            await db.execute(select(User, session_open).where(User.id == user_id))
+        ).one_or_none()
+        if row is None:
+            return None, False
+        return row[0], bool(row[1])
 
     @classmethod
     async def register_user(cls, db: AsyncSession, user_in: UserCreate) -> User:

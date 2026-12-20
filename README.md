@@ -192,6 +192,10 @@ page can never read the tokens:
   session. `/auth/logout` revokes it server-side and clears both cookies.
   Stored tokens are deleted a day after they expire, by a job that runs at
   startup and daily (`REFRESH_TOKEN_CLEANUP_ENABLED`).
+- Every request checks that the access token's session is still open: after a
+  logout, the reuse of a rotated refresh token or a 2FA change, the session's
+  access tokens are refused at once (`401 Session has ended`), without
+  waiting for them to expire.
 
 Other protections:
 
@@ -221,8 +225,7 @@ Users can enable TOTP codes (RFC 6238, any authenticator app) from Settings:
    recovery code.
 3. `POST /auth/2fa/disable` and `POST /auth/2fa/recovery-codes` need the
    password and a current code. Enabling or disabling 2FA logs out the
-   user's other sessions (their access tokens expire within
-   `ACCESS_TOKEN_EXPIRE_MINUTES`).
+   user's other sessions at once.
 
 Secrets are encrypted with `TOTP_ENCRYPTION_KEY` (Fernet), separate from
 `SECRET_KEY`; recovery codes are stored as Argon2 hashes. Each app code is

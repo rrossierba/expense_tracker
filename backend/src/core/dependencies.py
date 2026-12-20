@@ -54,12 +54,16 @@ async def get_current_user(
 
     try:
         user_id = uuid.UUID(user_id_raw)
-    except ValueError:
+        family_id = uuid.UUID(payload["fam"])
+    except (TypeError, ValueError):
         raise UnauthorizedException("Invalid user ID in token") from None
 
-    user = await auth_service.get_by_id(db, user_id)
+    user, session_open = await auth_service.get_with_session_state(db, user_id, family_id)
     if not user:
         raise UnauthorizedException("User not found")
+    if not session_open:
+        # Logged out, revoked after token reuse, or closed by a 2FA change
+        raise UnauthorizedException("Session has ended")
 
     if not user.is_active:
         raise ForbiddenException("Account is inactive")
