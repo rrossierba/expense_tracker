@@ -1,3 +1,5 @@
+"""ECB XML parsing and the conversion rules of `RateBook`."""
+
 from datetime import date
 from decimal import Decimal
 

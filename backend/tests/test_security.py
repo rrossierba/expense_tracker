@@ -1,3 +1,5 @@
+"""Password hashing and JWT creation and validation."""
+
 from datetime import timedelta
 
 import jwt

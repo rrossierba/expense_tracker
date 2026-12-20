@@ -1,3 +1,5 @@
+"""Security headers of the API responses."""
+
 import pytest
 from fastapi.testclient import TestClient
 

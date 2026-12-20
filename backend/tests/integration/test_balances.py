@@ -1,3 +1,5 @@
+"""Account balances and dashboard totals derived from the transactions."""
+
 from decimal import Decimal
 
 from httpx import AsyncClient

@@ -1,3 +1,5 @@
+"""Helpers of the integration tests that call the API through `client`."""
+
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -8,6 +10,7 @@ AuthHeaders = dict[str, str]
 
 
 def now_iso() -> str:
+    """The current UTC time in ISO 8601 format."""
     return datetime.now(UTC).isoformat()
 
 
@@ -18,6 +21,7 @@ async def create_account(
     initial_balance: str = "0.00",
     currency: str = "EUR",
 ) -> dict[str, Any]:
+    """Create an account through the API and return its JSON."""
     response = await client.post(
         "/accounts",
         json={"name": name, "initial_balance": initial_balance, "currency": currency},
@@ -35,6 +39,10 @@ async def create_transaction(
     tx_type: str = "EXPENSE",
     **extra: Any,
 ) -> dict[str, Any]:
+    """Create a transaction dated now through the API and return its JSON.
+
+    `extra` adds fields to the request body (e.g. `destination_account_id`).
+    """
     payload = {
         "account_id": account_id,
         "amount": amount,
@@ -50,6 +58,7 @@ async def create_transaction(
 async def get_balance(
     client: AsyncClient, headers: AuthHeaders, account_id: str
 ) -> Decimal:
+    """Current balance of an account, read through the API."""
     response = await client.get(f"/accounts/{account_id}", headers=headers)
     assert response.status_code == 200, response.text
     return Decimal(str(response.json()["current_balance"]))
