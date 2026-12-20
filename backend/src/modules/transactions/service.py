@@ -1,3 +1,7 @@
+"""Business logic of the transactions and recurring transactions, and the
+background job that creates the due recurring ones.
+"""
+
 import asyncio
 import logging
 import uuid
@@ -71,6 +75,7 @@ async def _needs_exchange_rate(
 
 
 def _rate_not_applicable() -> BadRequestException:
+    """Error for an exchange rate other than 1 where none applies."""
     return BadRequestException(
         "exchange_rate must be 1 unless the transaction is a transfer between "
         "accounts in different currencies"
@@ -78,6 +83,8 @@ def _rate_not_applicable() -> BadRequestException:
 
 
 class TransactionService:
+    """CRUD of the transactions of a user, enforcing the transfer rules."""
+
     @classmethod
     async def create_transaction(
         cls,
@@ -85,6 +92,14 @@ class TransactionService:
         user_id: uuid.UUID,
         tx_in: TransactionCreate,
     ) -> Transaction:
+        """Validate and record a transaction for `user_id`.
+
+        Raises:
+            NotFoundException: if an account, the category or a tag is not
+                visible to the user.
+            BadRequestException: if the transfer rules or the exchange rate rule
+                are not met.
+        """
         # Validate source account exists and belongs to user
         await account_service.get_account_by_id(db, tx_in.account_id, user_id)
 
@@ -152,6 +167,12 @@ class TransactionService:
         limit: int = 50,
         offset: int = 0,
     ) -> Sequence[Transaction]:
+        """List the transactions of `user_id`, newest first, with their tags.
+
+        Filters are combined; `account_id` also matches transfer destinations,
+        `category_id` also matches subcategories and `search` looks in payee
+        and description (case-insensitive).
+        """
         stmt = (
             select(Transaction)
             .options(selectinload(Transaction.tags))
@@ -203,6 +224,11 @@ class TransactionService:
         tx_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> Transaction:
+        """Return the transaction `tx_id` of `user_id`, with its tags.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = (
             select(Transaction)
             .options(selectinload(Transaction.tags))
@@ -222,6 +248,17 @@ class TransactionService:
         user_id: uuid.UUID,
         tx_in: TransactionUpdate,
     ) -> Transaction:
+        """Apply the fields set in `tx_in`, keeping the transaction consistent.
+
+        A transaction that is no longer a transfer loses its destination; a rate
+        that no longer applies is reset to 1 (sending one is an error).
+
+        Raises:
+            NotFoundException: if the transaction, an account, the category or a
+                tag is not visible to the user.
+            BadRequestException: if the transfer rules or the exchange rate rule
+                are not met.
+        """
         tx = await cls.get_transaction_by_id(db, tx_id, user_id)
 
         if tx_in.account_id:
@@ -288,6 +325,11 @@ class TransactionService:
         tx_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> None:
+        """Delete one of the user's transactions.
+
+        Raises:
+            NotFoundException: if the transaction is not one of the user's.
+        """
         tx = await cls.get_transaction_by_id(db, tx_id, user_id)
         await db.delete(tx)
         await db.commit()
@@ -325,6 +367,7 @@ async def _validate_movement(
 
 
 def _local_today(timezone_name: str, now: datetime | None = None) -> date:
+    """Today's date in the time zone `timezone_name`."""
     return (now or datetime.now(UTC)).astimezone(user_zone(timezone_name)).date()
 
 
@@ -347,6 +390,7 @@ def _transaction_for(
 
 
 def _advance(item: RecurringTransaction) -> None:
+    """Move `item` to its next occurrence, deactivating it past its end date."""
     item.next_execution_date = next_occurrence(
         item.start_date, item.frequency, item.next_execution_date
     )
@@ -355,12 +399,20 @@ def _advance(item: RecurringTransaction) -> None:
 
 
 class RecurringTransactionService:
+    """CRUD of the recurring transactions of a user and handling of their occurrences."""
+
     @staticmethod
     async def create_recurring(
         db: AsyncSession,
         user_id: uuid.UUID,
         recurring_in: RecurringTransactionCreate,
     ) -> RecurringTransaction:
+        """Validate and register a recurring transaction for `user_id`.
+
+        Raises:
+            NotFoundException: if an account or the category is not visible.
+            BadRequestException: if the transfer or exchange rate rules are not met.
+        """
         await _validate_movement(
             db,
             user_id,
@@ -384,6 +436,7 @@ class RecurringTransactionService:
         db: AsyncSession,
         user_id: uuid.UUID,
     ) -> Sequence[RecurringTransaction]:
+        """List the recurring transactions of `user_id` by next due date."""
         stmt = (
             select(RecurringTransaction)
             .where(RecurringTransaction.user_id == user_id)
@@ -398,6 +451,11 @@ class RecurringTransactionService:
         recurring_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> RecurringTransaction:
+        """Return the recurring transaction `recurring_id` of `user_id`.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = select(RecurringTransaction).where(
             RecurringTransaction.id == recurring_id,
             RecurringTransaction.user_id == user_id,
@@ -416,6 +474,17 @@ class RecurringTransactionService:
         user_id: uuid.UUID,
         update_in: RecurringTransactionUpdate,
     ) -> RecurringTransaction:
+        """Apply the fields set in `update_in` and validate the result.
+
+        Like a transaction, an item that is no longer a transfer loses its
+        destination, and a rate that no longer applies is reset to 1 (sending
+        one is an error).
+
+        Raises:
+            NotFoundException: if the item, an account or the category is not visible.
+            BadRequestException: if the transfer, exchange rate or date rules are
+                not met.
+        """
         item = await cls.get_by_id(db, recurring_id, user_id)
         update_data = update_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
@@ -451,6 +520,11 @@ class RecurringTransactionService:
         recurring_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> None:
+        """Delete one of the user's recurring transactions.
+
+        Raises:
+            NotFoundException: if the item is not one of the user's.
+        """
         item = await cls.get_by_id(db, recurring_id, user_id)
         await db.delete(item)
         await db.commit()
@@ -459,6 +533,13 @@ class RecurringTransactionService:
     async def _due_item(
         cls, db: AsyncSession, recurring_id: uuid.UUID, user: User
     ) -> RecurringTransaction:
+        """Return a recurring transaction of `user` whose next occurrence is due.
+
+        Raises:
+            NotFoundException: if the item is not one of the user's.
+            BadRequestException: if it is inactive or not due yet in the user's
+                time zone.
+        """
         item = await cls.get_by_id(db, recurring_id, user.id)
         if not item.is_active:
             raise BadRequestException("Recurring transaction is not active")

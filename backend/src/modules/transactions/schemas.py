@@ -1,3 +1,5 @@
+"""Request and response schemas of the transactions and recurring transactions."""
+
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -9,6 +11,12 @@ from src.modules.transactions.models import RecurrenceFrequency, TransactionType
 
 
 class TransactionBase(BaseModel):
+    """Fields shared by transaction creation and responses.
+
+    `amount` is in the currency of the source account. `exchange_rate`
+    converts it for the destination of a transfer between currencies.
+    """
+
     account_id: uuid.UUID
     destination_account_id: uuid.UUID | None = Field(
         default=None,
@@ -26,10 +34,17 @@ class TransactionBase(BaseModel):
 
 
 class TransactionCreate(TransactionBase):
+    """Data to record a transaction, with the ids of its tags."""
+
     tag_ids: list[uuid.UUID] = []
 
 
 class TransactionUpdate(BaseModel):
+    """Partial update of a transaction: only the fields sent are changed.
+
+    `tag_ids`, when sent, replaces all the tags.
+    """
+
     account_id: uuid.UUID | None = None
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
@@ -45,6 +60,8 @@ class TransactionUpdate(BaseModel):
 
 
 class TransactionResponse(TransactionBase):
+    """A transaction with its tags."""
+
     id: uuid.UUID
     user_id: uuid.UUID
     created_at: datetime
@@ -55,6 +72,8 @@ class TransactionResponse(TransactionBase):
 
 
 class RecurringTransactionBase(BaseModel):
+    """Fields shared by recurring transaction creation and responses."""
+
     account_id: uuid.UUID
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
@@ -76,12 +95,19 @@ class RecurringTransactionBase(BaseModel):
 
 
 class RecurringTransactionCreate(RecurringTransactionBase):
+    """Data to register a recurring transaction."""
+
     next_execution_date: date | None = Field(
         default=None, description="Defaults to start_date"
     )
 
     @model_validator(mode="after")
     def check_dates(self) -> "RecurringTransactionCreate":
+        """Default `next_execution_date` to `start_date` and check the date order.
+
+        Raises:
+            ValueError: if `next_execution_date` or `end_date` is before `start_date`.
+        """
         if self.next_execution_date is None:
             self.next_execution_date = self.start_date
         elif self.next_execution_date < self.start_date:
@@ -92,6 +118,8 @@ class RecurringTransactionCreate(RecurringTransactionBase):
 
 
 class RecurringTransactionUpdate(BaseModel):
+    """Partial update of a recurring transaction: only the fields sent are changed."""
+
     account_id: uuid.UUID | None = None
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
@@ -108,6 +136,8 @@ class RecurringTransactionUpdate(BaseModel):
 
 
 class RecurringTransactionResponse(RecurringTransactionBase):
+    """A recurring transaction with its next due date."""
+
     next_execution_date: date
     id: uuid.UUID
     user_id: uuid.UUID
