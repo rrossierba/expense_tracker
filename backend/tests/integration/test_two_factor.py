@@ -1,5 +1,6 @@
 """Two-factor authentication: setup, two-step login, recovery codes, disabling."""
 
+import logging
 import secrets
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -365,3 +366,32 @@ async def test_management_endpoints_need_the_csrf_token(client: AsyncClient) -> 
     account = await _register_and_login(client)
     response = await client.post("/auth/2fa/setup", json={"password": account.password})
     assert response.status_code == 403
+
+
+async def test_two_factor_events_are_logged(
+    client: AsyncClient, clock: FakeClock, security_events
+) -> None:
+    account = await _enable(client, await _register_and_login(client), clock)
+    await _logout(client, account)
+    await _login_step_one(client, account)
+    assert (await client.post("/auth/login/2fa", json={"code": "000000"})).status_code == 401
+    code = account.recovery_codes[0]
+    assert (await client.post("/auth/login/2fa", json={"code": code})).status_code == 200
+
+    names = [event["event"] for event in security_events.all()]
+    for expected in (
+        "two_factor_enabled",
+        "login_second_factor_required",
+        "two_factor_failed",
+        "two_factor_verified",
+    ):
+        assert expected in names
+    (verified,) = security_events.named("two_factor_verified")
+    assert verified["factor"] == "recovery_code"
+    (record,) = [r for r in security_events.records if "two_factor_verified" in r.getMessage()]
+    assert record.levelno == logging.WARNING
+    assert security_events.named("login_succeeded")[-1]["second_factor"] is True
+    for line in security_events.lines:
+        assert code not in line
+        assert account.secret not in line
+        assert account.password not in line

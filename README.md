@@ -222,6 +222,17 @@ Other protections:
   browser console while checking a change. `next.config.ts` adds `nosniff`,
   `Referrer-Policy` and `Permissions-Policy`; the API sends
   `default-src 'none'` and `nosniff` on its JSON responses (except `/docs`).
+- Security events are logged as one JSON line each on the `src.security`
+  logger (`backend/src/core/security_log.py`): logins (failed, with the
+  reason, and successful), registrations, logouts, `429` responses, reused
+  refresh tokens, CSRF rejections, 2FA codes (failed, or accepted with the
+  factor used), and enabling or disabling 2FA. Each line has the user id
+  when known and the client IP. Passwords, codes and tokens are never
+  logged: only an allowlist of fields is accepted, and emails of unknown
+  accounts appear as a keyed hash (`email_hash`). Lines at `WARNING` are
+  the ones to watch: failures, a reused rotated token (likely theft), a
+  recovery code used, 2FA disabled. In development `DEBUG=true` also turns
+  on SQLAlchemy's query log, which prints query parameters such as emails.
 
 ### Two-factor authentication
 

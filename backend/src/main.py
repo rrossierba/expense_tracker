@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Request
@@ -8,7 +9,10 @@ from fastapi.responses import JSONResponse
 
 from src.core.config import settings
 from src.core.csrf import CSRF_HEADER_NAME, csrf_failure
+from src.core.logging_config import configure_logging
+from src.core.rate_limit import client_ip
 from src.core.security_headers import apply_security_headers
+from src.core.security_log import client_ip_var, log_security_event
 from src.modules.accounts.router import router as accounts_router
 from src.modules.analytics.router import router as analytics_router
 from src.modules.auth.router import router as auth_router
@@ -19,6 +23,8 @@ from src.modules.exchange_rates.router import router as exchange_rates_router
 from src.modules.exchange_rates.service import run_ecb_updater
 from src.modules.transactions.router import router as transactions_router
 from src.modules.transactions.service import run_recurring_scheduler
+
+configure_logging()
 
 
 @contextlib.asynccontextmanager
@@ -58,6 +64,14 @@ async def csrf_protection(request: Request, call_next):
         request.method, request.url.path, request.headers, request.cookies
     )
     if reason is not None:
+        log_security_event(
+            "csrf_rejected",
+            level=logging.WARNING,
+            reason=reason,
+            method=request.method,
+            path=request.url.path,
+            origin=request.headers.get("origin"),
+        )
         return JSONResponse(status_code=403, content={"detail": reason})
     return await call_next(request)
 
@@ -68,6 +82,17 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     apply_security_headers(request.url.path, response.headers)
     return response
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """Outermost of these middlewares: the client IP is known to every security
+    event logged while handling the request (see src/core/security_log.py)."""
+    token = client_ip_var.set(client_ip(request))
+    try:
+        return await call_next(request)
+    finally:
+        client_ip_var.reset(token)
 
 
 # CORS middleware configuration (added last, so it wraps everything else and

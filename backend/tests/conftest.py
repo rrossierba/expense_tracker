@@ -13,6 +13,8 @@ from cryptography.fernet import Fernet  # noqa: E402
 
 os.environ["TOTP_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 
+import json  # noqa: E402
+import logging  # noqa: E402
 import secrets  # noqa: E402
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -167,3 +169,53 @@ async def auth_headers(
     create_user: Callable[[], Awaitable[AuthHeaders]],
 ) -> AuthHeaders:
     return await create_user()
+
+
+class _ListHandler(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(level=logging.INFO)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+class SecurityEvents:
+    """The security events logged during a test, parsed from their JSON lines."""
+
+    def __init__(self, handler: _ListHandler) -> None:
+        self._handler = handler
+
+    @property
+    def records(self) -> list[logging.LogRecord]:
+        return list(self._handler.records)
+
+    @property
+    def lines(self) -> list[str]:
+        return [record.getMessage() for record in self.records]
+
+    def all(self) -> list[dict]:
+        return [json.loads(line) for line in self.lines]
+
+    def named(self, event: str) -> list[dict]:
+        return [record for record in self.all() if record["event"] == event]
+
+
+@pytest.fixture
+def security_events() -> Iterator[SecurityEvents]:
+    """Collects what the `src.security` logger emits. A handler of its own,
+    because caplog swaps its handler between the phases of a test."""
+    logger = logging.getLogger("src.security")
+    previous_level, previous_disabled = logger.level, logger.disabled
+    logger.setLevel(logging.INFO)
+    # Running the migrations (logging.config.fileConfig in migrations/env.py)
+    # disables the loggers that already exist
+    logger.disabled = False
+    handler = _ListHandler()
+    logger.addHandler(handler)
+    try:
+        yield SecurityEvents(handler)
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
+        logger.disabled = previous_disabled

@@ -5,6 +5,7 @@ workers. That is enough for a single instance; with several workers or
 replicas, move the counters to a shared store such as Redis.
 """
 
+import logging
 import time
 from collections import defaultdict, deque
 
@@ -12,6 +13,7 @@ from fastapi import Request
 
 from src.core.config import settings
 from src.core.exceptions import TooManyRequestsException
+from src.core.security_log import email_hash, log_security_event
 
 
 class SlidingWindowRateLimiter:
@@ -50,6 +52,7 @@ class SlidingWindowRateLimiter:
             return
         retry_after = self.retry_after(key, limit, window)
         if retry_after is not None:
+            _log_rate_limited(key, retry_after)
             raise TooManyRequestsException(retry_after)
 
     def _sweep(self, window: int) -> None:
@@ -62,6 +65,33 @@ class SlidingWindowRateLimiter:
         for key in [k for k, hits in self._hits.items() if not hits or hits[-1] <= cutoff]:
             del self._hits[key]
         self._hits_since_sweep = 0
+
+
+def _log_rate_limited(key: str, retry_after: int) -> None:
+    """Keys are `<action>:<kind>:<value>`. The value is logged by kind: an
+    email only as a pseudonym, never as typed."""
+    action, kind, value = (key.split(":", 2) + ["", ""])[:3]
+    scope = f"{action}:{kind}"
+    if kind == "email":
+        log_security_event(
+            "rate_limited",
+            level=logging.WARNING,
+            scope=scope,
+            retry_after=retry_after,
+            email_hash=email_hash(value),
+        )
+    elif kind == "user":
+        log_security_event(
+            "rate_limited",
+            level=logging.WARNING,
+            user_id=value,
+            scope=scope,
+            retry_after=retry_after,
+        )
+    else:  # by IP: the client IP is already in every event
+        log_security_event(
+            "rate_limited", level=logging.WARNING, scope=scope, retry_after=retry_after
+        )
 
 
 rate_limiter = SlidingWindowRateLimiter()

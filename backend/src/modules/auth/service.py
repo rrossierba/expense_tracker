@@ -21,6 +21,7 @@ from src.core.security import (
     get_password_hash,
     verify_password,
 )
+from src.core.security_log import email_hash, log_security_event
 from src.modules.auth.models import RefreshToken, User
 from src.modules.auth.schemas import UserCreate, UserUpdate
 
@@ -97,6 +98,7 @@ class AuthService:
         db.add(user)
         await db.commit()
         await db.refresh(user)
+        log_security_event("user_registered", user_id=user.id)
         return user
 
     @staticmethod
@@ -114,11 +116,23 @@ class AuthService:
         user = await cls.get_by_email(db, email)
         if not user:
             verify_password(password, _DUMMY_PASSWORD_HASH)
+            log_security_event(
+                "login_failed",
+                level=logging.WARNING,
+                reason="unknown_email",
+                email_hash=email_hash(email),
+            )
             raise UnauthorizedException("Invalid email or password")
         if not verify_password(password, user.password_hash):
+            log_security_event(
+                "login_failed", user_id=user.id, level=logging.WARNING, reason="wrong_password"
+            )
             raise UnauthorizedException("Invalid email or password")
 
         if not user.is_active:
+            log_security_event(
+                "login_failed", user_id=user.id, level=logging.WARNING, reason="inactive_account"
+            )
             raise ForbiddenException("Account is currently inactive")
 
         return user
@@ -212,6 +226,16 @@ class AuthService:
                 return tokens
             await cls._revoke_family(db, stored.family_id, reason="reuse")
             await db.commit()
+            # reason "rotated": a token already exchanged was used again, so it was
+            # copied (likely theft). Other reasons: a token of a session already
+            # closed (logout, 2FA change), e.g. from a tab left open.
+            log_security_event(
+                "refresh_token_reused",
+                user_id=user_id,
+                level=logging.WARNING if stored.revoked_reason == "rotated" else logging.INFO,
+                family_id=stored.family_id,
+                reason=stored.revoked_reason,
+            )
             raise UnauthorizedException("Refresh token has been revoked")
 
         if stored.expires_at <= now:
@@ -239,6 +263,7 @@ class AuthService:
             return  # nothing valid to revoke: the cookies are cleared anyway
         await cls._revoke_family(db, family_id, reason="logout")
         await db.commit()
+        log_security_event("logout", user_id=payload.get("sub"), family_id=family_id)
 
 
 auth_service = AuthService()

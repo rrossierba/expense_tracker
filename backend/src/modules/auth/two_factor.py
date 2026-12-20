@@ -28,6 +28,7 @@ from src.core.config import settings
 from src.core.exceptions import AppException, BadRequestException, ConflictException
 from src.core.rate_limit import rate_limiter
 from src.core.security import get_password_hash, verify_password
+from src.core.security_log import log_security_event
 from src.modules.auth.models import RecoveryCode, RefreshToken, User
 
 logger = logging.getLogger(__name__)
@@ -146,17 +147,19 @@ class TwoFactorService:
     @classmethod
     async def _check_code(
         cls, db: AsyncSession, user: User, code: str, allow_recovery: bool
-    ) -> bool:
+    ) -> str | None:
+        """The factor that matched ("totp" or "recovery_code"), or None."""
         if user.two_factor_secret is None:
-            return False
+            return None
         # Lock the user row: two requests with the same code cannot both pass
         await db.refresh(user, with_for_update=True)
         normalized = _normalize(code)
         if _is_totp_code(normalized):
-            return cls._verify_totp(user, _decrypt_secret(user.two_factor_secret), normalized)
-        if allow_recovery:
-            return await cls._use_recovery_code(db, user, normalized)
-        return False
+            secret = _decrypt_secret(user.two_factor_secret)
+            return "totp" if cls._verify_totp(user, secret, normalized) else None
+        if allow_recovery and await cls._use_recovery_code(db, user, normalized):
+            return "recovery_code"
+        return None
 
     @classmethod
     async def verify_second_factor(cls, db: AsyncSession, user: User, code: str) -> bool:
@@ -167,10 +170,19 @@ class TwoFactorService:
         _check_rate_limit(user)
         if not user.two_factor_enabled:
             return False
-        if await cls._check_code(db, user, code, allow_recovery=True):
+        factor = await cls._check_code(db, user, code, allow_recovery=True)
+        if factor is not None:
             rate_limiter.reset(_rate_limit_key(user.id))
+            # A recovery code in use may mean a lost phone, or a stolen code sheet
+            log_security_event(
+                "two_factor_verified",
+                user_id=user.id,
+                level=logging.WARNING if factor == "recovery_code" else logging.INFO,
+                factor=factor,
+            )
             return True
         _record_failure(user)
+        log_security_event("two_factor_failed", user_id=user.id, level=logging.WARNING)
         return False
 
     @classmethod
@@ -178,6 +190,9 @@ class TwoFactorService:
         _check_rate_limit(user)
         if not verify_password(password, user.password_hash):
             _record_failure(user)
+            log_security_event(
+                "password_confirmation_failed", user_id=user.id, level=logging.WARNING
+            )
             raise BadRequestException("Incorrect password")
 
     @classmethod
@@ -259,8 +274,11 @@ class TwoFactorService:
             raise BadRequestException("Start the two-factor setup first")
 
         _check_rate_limit(user)
-        if not await cls._check_code(db, user, code, allow_recovery=False):
+        if await cls._check_code(db, user, code, allow_recovery=False) is None:
             _record_failure(user)
+            log_security_event(
+                "two_factor_failed", user_id=user.id, level=logging.WARNING, reason="setup"
+            )
             raise BadRequestException("Invalid authentication code")
         rate_limiter.reset(_rate_limit_key(user.id))
 
@@ -268,6 +286,7 @@ class TwoFactorService:
         codes = await cls._replace_recovery_codes(db, user)
         await cls._revoke_other_sessions(db, user, keep_family=current_family)
         await db.commit()
+        log_security_event("two_factor_enabled", user_id=user.id)
         return codes
 
     @classmethod
@@ -286,6 +305,7 @@ class TwoFactorService:
         await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
         await cls._revoke_other_sessions(db, user, keep_family=current_family)
         await db.commit()
+        log_security_event("two_factor_disabled", user_id=user.id, level=logging.WARNING)
 
     @classmethod
     async def regenerate_recovery_codes(
@@ -294,6 +314,7 @@ class TwoFactorService:
         await cls._require_password_and_code(db, user, password, code)
         codes = await cls._replace_recovery_codes(db, user)
         await db.commit()
+        log_security_event("recovery_codes_regenerated", user_id=user.id)
         return codes
 
 

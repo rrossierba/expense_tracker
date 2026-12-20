@@ -25,6 +25,7 @@ from src.core.security import (
     create_two_factor_ticket,
     decode_token,
 )
+from src.core.security_log import log_security_event
 from src.modules.auth.schemas import (
     CsrfTokenResponse,
     PasswordAndCode,
@@ -124,9 +125,13 @@ async def login(
             content=TwoFactorChallengeResponse().model_dump(),
         )
         set_two_factor_cookie(challenge, create_two_factor_ticket(str(user.id)))
+        log_security_event("login_second_factor_required", user_id=user.id)
         return challenge
 
     tokens = await auth_service.start_session(db, user)
+    log_security_event(
+        "login_succeeded", user_id=user.id, second_factor=False, family_id=tokens.family_id
+    )
     set_session_cookies(response, tokens.access_token, tokens.refresh_token)
     response.headers[CSRF_HEADER_NAME] = csrf_token_for_family(tokens.family_id)
     return UserResponse.model_validate(user)
@@ -173,6 +178,9 @@ async def login_two_factor(
         raise UnauthorizedException("Invalid authentication code")
 
     tokens = await auth_service.start_session(db, user)  # also saves the used code
+    log_security_event(
+        "login_succeeded", user_id=user.id, second_factor=True, family_id=tokens.family_id
+    )
     await db.refresh(user)  # updated_at was set by the database
     set_session_cookies(response, tokens.access_token, tokens.refresh_token)
     clear_two_factor_cookie(response)
