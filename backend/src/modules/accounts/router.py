@@ -1,3 +1,5 @@
+"""API routes of the financial accounts (`/accounts`)."""
+
 import uuid
 from collections.abc import Sequence
 

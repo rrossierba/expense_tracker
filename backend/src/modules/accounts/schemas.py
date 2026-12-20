@@ -1,3 +1,5 @@
+"""Request and response schemas of the financial accounts."""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -8,6 +10,8 @@ from src.modules.accounts.models import AccountType
 
 
 class AccountBase(BaseModel):
+    """Fields shared by account creation and responses."""
+
     name: str = Field(
         ...,
         min_length=1,
@@ -37,6 +41,8 @@ class AccountBase(BaseModel):
 
 
 class AccountCreate(AccountBase):
+    """Data to create an account."""
+
     initial_balance: Decimal = Field(
         default=Decimal("0.00"),
         decimal_places=2,
@@ -45,6 +51,8 @@ class AccountCreate(AccountBase):
 
 
 class AccountUpdate(BaseModel):
+    """Partial update of an account: only the fields sent are changed."""
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     type: AccountType | None = None
     color: str | None = None
@@ -53,6 +61,8 @@ class AccountUpdate(BaseModel):
 
 
 class AccountResponse(AccountBase):
+    """An account with its current balance, in the account's currency."""
+
     id: uuid.UUID
     user_id: uuid.UUID
     initial_balance: Decimal

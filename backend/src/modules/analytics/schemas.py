@@ -1,3 +1,5 @@
+"""Response schemas of the dashboard analytics."""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -6,6 +8,8 @@ from pydantic import BaseModel, Field
 
 
 class MonthlyTrend(BaseModel):
+    """Income and expense totals of one calendar month."""
+
     year: int
     month: int
     total_income: Decimal = Decimal("0.00")
@@ -14,6 +18,11 @@ class MonthlyTrend(BaseModel):
 
 
 class CategoryBreakdown(BaseModel):
+    """Expense total of one category and its share of the period's expenses.
+
+    `category_id` is null for expenses without a category.
+    """
+
     category_id: uuid.UUID | None
     category_name: str
     total: Decimal
@@ -21,6 +30,8 @@ class CategoryBreakdown(BaseModel):
 
 
 class AccountBalance(BaseModel):
+    """Balance of one account, in its own currency and in the base currency."""
+
     account_id: uuid.UUID
     account_name: str
     currency: str
@@ -41,6 +52,8 @@ class ConvertedTotals(BaseModel):
 
 
 class DashboardSummaryResponse(ConvertedTotals):
+    """Totals of a period and current balances of the accounts."""
+
     period_start: datetime
     period_end: datetime
     total_income: Decimal = Decimal("0.00")
@@ -51,6 +64,8 @@ class DashboardSummaryResponse(ConvertedTotals):
 
 
 class CategoryBreakdownResponse(ConvertedTotals):
+    """Expenses of a period per category, largest first."""
+
     period_start: datetime
     period_end: datetime
     total_expense: Decimal = Decimal("0.00")
@@ -58,6 +73,8 @@ class CategoryBreakdownResponse(ConvertedTotals):
 
 
 class MonthlyTrendResponse(ConvertedTotals):
+    """Monthly income and expense totals, oldest month first."""
+
     months: int = Field(description="Number of months included in the trend")
     data: list[MonthlyTrend] = []
 
