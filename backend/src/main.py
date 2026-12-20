@@ -1,3 +1,8 @@
+"""FastAPI application: middlewares, routers and background jobs.
+
+Run with `uvicorn src.main:app`, or `python -m src.main` in development.
+"""
+
 import asyncio
 import contextlib
 import logging
@@ -29,6 +34,11 @@ configure_logging()
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Start the background jobs enabled in the settings and cancel them at shutdown.
+
+    Jobs: ECB exchange rate updates, due recurring transactions and the
+    cleanup of expired refresh tokens.
+    """
     background: list[asyncio.Task] = []
     if settings.EXCHANGE_RATES_ECB_ENABLED:
         background.append(asyncio.create_task(run_ecb_updater()))
@@ -117,6 +127,7 @@ app.include_router(exchange_rates_router, prefix=settings.API_V1_PREFIX)
 
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:
+    """Report that the API is up, with its version."""
     return {"status": "ok", "version": settings.VERSION}
 
 

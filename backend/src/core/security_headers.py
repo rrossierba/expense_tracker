@@ -20,6 +20,10 @@ DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc"})
 
 
 def apply_security_headers(path: str, headers: MutableMapping[str, str]) -> None:
+    """Add the API security headers to a response, unless already set.
+
+    The docs pages (when enabled) are skipped: their CSP would block them.
+    """
     if settings.API_DOCS_ENABLED and path in DOCS_PATHS:
         return
     for name, value in API_SECURITY_HEADERS.items():

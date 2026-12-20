@@ -1,3 +1,9 @@
+"""Application settings, read from the environment or a `.env` file.
+
+Secrets have no default and invalid values stop the app at startup;
+validation errors never echo the received values.
+"""
+
 from functools import lru_cache
 from typing import Literal
 
@@ -43,6 +49,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def forbid_debug_in_production(self) -> "Settings":
+        """Refuse DEBUG in production: it exposes error traces and SQL queries.
+
+        Raises:
+            ValueError: if ENVIRONMENT is production and DEBUG is on.
+        """
         if self.ENVIRONMENT == "production" and self.DEBUG:
             raise ValueError("DEBUG must be False when ENVIRONMENT is production")
         return self
@@ -115,6 +126,11 @@ class Settings(BaseSettings):
     @field_validator("SECRET_KEY")
     @classmethod
     def reject_leaked_secret_key(cls, value: str) -> str:
+        """Refuse a SECRET_KEY that was published in the repository history.
+
+        Raises:
+            ValueError: if the value is one of the leaked keys.
+        """
         if value in _LEAKED_SECRET_KEYS:
             raise ValueError(
                 "SECRET_KEY uses a value published in the repository history; "
@@ -204,6 +220,14 @@ class Settings(BaseSettings):
     @field_validator("TOTP_ENCRYPTION_KEY")
     @classmethod
     def check_totp_encryption_key(cls, value: SecretStr | None) -> SecretStr | None:
+        """Validate TOTP_ENCRYPTION_KEY as a real Fernet key.
+
+        An empty value counts as unset and becomes None.
+
+        Raises:
+            ValueError: if the key is still the placeholder or is not a valid
+                Fernet key. The message does not include the value.
+        """
         if value is None or not value.get_secret_value():
             return None
         key = value.get_secret_value()
@@ -219,6 +243,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_totp_key_in_production(self) -> "Settings":
+        """Require TOTP_ENCRYPTION_KEY in production, where 2FA must be available.
+
+        Raises:
+            ValueError: if ENVIRONMENT is production and the key is unset.
+        """
         if self.ENVIRONMENT == "production" and self.TOTP_ENCRYPTION_KEY is None:
             raise ValueError("TOTP_ENCRYPTION_KEY is required when ENVIRONMENT is production")
         return self

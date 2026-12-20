@@ -14,6 +14,10 @@ _HANDLER_NAME = "expense-tracker-app"
 
 
 def configure_logging(level: int = logging.INFO) -> None:
+    """Send the `src.*` loggers to stderr at `level`.
+
+    Safe to call more than once: the handler is added only the first time.
+    """
     logger = logging.getLogger(APP_LOGGER)
     logger.setLevel(level)
     logger.propagate = False

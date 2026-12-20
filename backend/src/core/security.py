@@ -1,3 +1,5 @@
+"""Password hashing (Argon2id) and creation and validation of the JWTs."""
+
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
