@@ -91,6 +91,7 @@ jobs:
     env:
       SEMGREP_VERSION: "1.190.0"
       GITLEAKS_VERSION: "8.30.1"
+      TRIVY_VERSION: "0.77.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,4 +119,16 @@ jobs:
           grep " ${archive}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum --check -
           tar -xzf "$archive" gitleaks
           sudo install gitleaks /usr/local/bin/gitleaks
+      # The trivy binary from an immutable GitHub release, checksum verified.
+      # Not aquasecurity/trivy-action or setup-trivy: their tags were replaced
+      # with credential-stealing code in March 2026 (GHSA-69fq-xp46-6x23).
+      - name: Install trivy (checksum verified)
+        run: |
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep " ${archive}\$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum --check -
+          tar -xzf "$archive" trivy
+          sudo install trivy /usr/local/bin/trivy
       - run: ./scripts/security-scan.sh

@@ -150,11 +150,12 @@ All security checks run with one command from the repository root:
 
 It prints a PASS/FAIL summary and exits with a non-zero status if any check
 reports a problem. CI runs it on every push and pull request, with pinned
-versions of semgrep and gitleaks. Locally, `semgrep` and `gitleaks` are
-installed separately:
+versions of semgrep, gitleaks and trivy. Locally, `semgrep`, `gitleaks` and
+`trivy` are installed separately, and Docker must be running (the production
+images are built and scanned):
 
 ```bash
-brew install semgrep gitleaks
+brew install semgrep gitleaks trivy
 ```
 
 | Tool | Type | Scope | Installed as | Configuration |
@@ -165,10 +166,20 @@ brew install semgrep gitleaks
 | [npm audit](https://docs.npmjs.com/cli/commands/npm-audit) | Dependency audit | npm dependencies (`package-lock.json`) | built into npm | none |
 | [Semgrep](https://semgrep.dev/) | SAST | whole repo: Python, TypeScript, React, Next.js, OWASP Top 10, Dockerfiles | Homebrew | rule packs listed in `scripts/security-scan.sh` |
 | [gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning | git history and uncommitted changes | Homebrew | `.gitleaksignore` |
+| [Trivy](https://trivy.dev/) | Image and configuration scanning | the production images (system packages, installed packages, secrets) and the Dockerfiles | Homebrew | `.trivyignore.yaml` |
 | [Ruff](https://docs.astral.sh/ruff/) `S` rules | SAST (flake8-bandit) | Python code, part of `uv run ruff check` | backend dev dependency | `[tool.ruff]` in `backend/pyproject.toml` |
 
 Semgrep runs with `--metrics=off`: it downloads the rule packs from the
-Semgrep registry but does not send the code or usage metrics.
+Semgrep registry but does not send the code or usage metrics. Trivy runs with
+telemetry off; it downloads its vulnerability database at each scan.
+
+The images are kept small so that the scan has little to report: both are
+Alpine-based with `apk upgrade` at build time, the backend image has no pip
+and its production target no uv, and the frontend production image has no npm
+(the server starts with `node node_modules/next/dist/bin/next start`). In
+CI, Trivy is the binary of an immutable GitHub release with its checksum
+verified, not `aquasecurity/trivy-action`, whose tags were replaced with
+malicious code in March 2026.
 
 ### Handling findings
 
@@ -176,7 +187,8 @@ Semgrep registry but does not send the code or usage metrics.
 - Suppress confirmed false positives where they occur, always with a comment
   explaining why: `# nosec <ID>` (bandit), `eslint-disable-next-line <rule>`
   (ESLint), `# nosemgrep: <rule-id>` (Semgrep), a fingerprint in
-  `.gitleaksignore` (gitleaks).
+  `.gitleaksignore` (gitleaks), an entry with `statement` and `expired_at`
+  in `.trivyignore.yaml` (Trivy).
 - A secret found by gitleaks must be rotated before it is added to
   `.gitleaksignore`: removing it from the code does not remove it from the git
   history.

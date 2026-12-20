@@ -3,7 +3,8 @@
 # Usage: ./scripts/security-scan.sh
 # Exits with a non-zero status if any check reports a problem.
 #
-# Requirements: uv, npm, semgrep, gitleaks (brew install semgrep gitleaks).
+# Requirements: uv, npm, semgrep, gitleaks, trivy and a running Docker
+# (brew install semgrep gitleaks trivy).
 # The list of tools and why each one is used is in README.md ("Security tools").
 
 set -uo pipefail
@@ -62,6 +63,35 @@ run_check "gitleaks (secrets in git history)" \
 
 run_check "gitleaks (secrets in uncommitted changes)" \
   gitleaks git --pre-commit --redact --no-banner .
+
+# --- Containers -------------------------------------------------------------
+# No anonymous usage data to Aqua, no announcements in the output
+export TRIVY_DISABLE_TELEMETRY=true TRIVY_SKIP_VERSION_CHECK=true
+
+# Trivy does not read .gitignore: skip the local git worktrees (.claude) and
+# the dependency and build folders.
+run_check "trivy config (Dockerfile misconfigurations)" \
+  trivy config --quiet --exit-code 1 \
+    --skip-dirs .claude --skip-dirs '**/node_modules' --skip-dirs '**/.venv' \
+    --skip-dirs '**/.next' .
+
+# The production images are built from scratch with fresh base images
+# (--pull): the scan covers the system packages and everything installed.
+build_and_scan_image() {
+  local service="$1"
+  shift
+  local image="expense-tracker-$service:security-scan"
+  docker build --quiet --pull --target prod -t "$image" "$@" "$ROOT/$service" >/dev/null \
+    && trivy image --quiet --exit-code 1 --scanners vuln,secret \
+      --ignorefile "$ROOT/.trivyignore.yaml" "$image"
+}
+
+run_check "trivy image (backend production image)" \
+  build_and_scan_image backend
+
+run_check "trivy image (frontend production image)" \
+  build_and_scan_image frontend \
+    --build-arg NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 
 # --- Summary ----------------------------------------------------------------
 echo

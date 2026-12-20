@@ -1,0 +1,4 @@
+# Trivy exceptions (scripts/security-scan.sh). Every entry names the finding,
+# the reason it is accepted and when to look at it again, and is also recorded
+# in the security log (docs/security_tools.md). Empty for now.
+vulnerabilities: []
