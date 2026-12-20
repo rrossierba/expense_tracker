@@ -181,6 +181,12 @@ CI, Trivy is the binary of an immutable GitHub release with its checksum
 verified, not `aquasecurity/trivy-action`, whose tags were replaced with
 malicious code in March 2026.
 
+[Dependabot](.github/dependabot.yml) opens weekly pull requests for the uv
+and npm dependencies, the GitHub Actions and the Docker images, and waits
+7 days after a release before proposing it. Python, Node.js and PostgreSQL
+are not moved to a new minor or major version by Dependabot: their image
+tags follow the patch releases, so a rebuild picks up the fixes.
+
 ### Handling findings
 
 - Fix real problems in the code or by upgrading the dependency.

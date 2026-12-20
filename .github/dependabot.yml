@@ -1,0 +1,66 @@
+# Weekly update pull requests for every dependency of the project.
+# Alerts and security updates are enabled in the repository settings
+# (Settings > Advanced Security); the cooldown does not delay security
+# updates.
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    # A new release is proposed only after a week: compromised releases are
+    # usually found and pulled within days
+    cooldown:
+      default-days: 7
+    groups:
+      backend-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      frontend-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned to commit SHAs: Dependabot updates the SHA and the
+  # version comment together
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Base images and the uv image of the Dockerfiles. Python, Node.js and
+  # PostgreSQL move to a new version on purpose, not from a pull request:
+  # their fixes arrive by rebuilding, since the tags follow the patch releases.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new major version of PostgreSQL needs a dump and restore of the data
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
