@@ -13,6 +13,10 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+// Render every page per request: the CSP nonce set in proxy.ts changes at
+// each request, and a page prerendered at build time would carry none.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Expense Tracker | Gestione Finanziaria Personale",
   description: "Traccia entrate, spese, trasferimenti e pianifica i tuoi budget personali",

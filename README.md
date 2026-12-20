@@ -211,6 +211,17 @@ Other protections:
   memory, per process.
 - `COOKIE_SECURE` must stay `true` wherever the API is served over HTTPS; the
   development setup sets it to `false` because it runs on plain HTTP.
+- Content Security Policy: `frontend/proxy.ts` sets it on every page with a
+  fresh nonce (`frontend/lib/csp.ts`). Only the scripts and styles rendered by
+  Next.js run; injected inline scripts and event handlers, and requests to
+  other origins than the app and the API, are blocked. Pages are therefore
+  rendered per request (`dynamic = "force-dynamic"`, no `cacheComponents`).
+  `app/(dashboard)/loading.tsx` keeps navigation instant: without it Next.js
+  would not prefetch dynamic pages.
+  Set `CSP_REPORT_ONLY=true` on the frontend to only report violations in the
+  browser console while checking a change. `next.config.ts` adds `nosniff`,
+  `Referrer-Policy` and `Permissions-Policy`; the API sends
+  `default-src 'none'` and `nosniff` on its JSON responses (except `/docs`).
 
 ### Two-factor authentication
 
