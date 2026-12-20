@@ -27,6 +27,7 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
+/** Paths the proxy runs on. */
 export const config = {
   matcher: [
     {

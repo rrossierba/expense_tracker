@@ -4,6 +4,7 @@ export type TransactionType = components["schemas"]["TransactionType"];
 export type RecurrenceFrequency =
   components["schemas"]["RecurrenceFrequency"];
 export type Transaction = components["schemas"]["TransactionResponse"];
+/** Body of `POST /transactions`; fields with a server default are optional. */
 export type TransactionCreatePayload = Omit<
   components["schemas"]["TransactionCreate"],
   "exchange_rate" | "type" | "is_cleared" | "tag_ids"
@@ -17,6 +18,7 @@ export type TransactionCreatePayload = Omit<
 export type TransactionUpdatePayload =
   components["schemas"]["TransactionUpdate"];
 
+/** Query parameters of `GET /transactions`. */
 export interface TransactionFilterParams {
   start_date?: string;
   end_date?: string;
@@ -30,6 +32,7 @@ export interface TransactionFilterParams {
 
 export type RecurringTransaction =
   components["schemas"]["RecurringTransactionResponse"];
+/** Body of `POST /recurring-transactions`; `auto_create` defaults to false. */
 export type RecurringTransactionCreatePayload = Omit<
   components["schemas"]["RecurringTransactionCreate"],
   "auto_create"

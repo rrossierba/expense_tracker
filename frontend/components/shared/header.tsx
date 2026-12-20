@@ -8,6 +8,7 @@ interface HeaderProps {
   onMenuClick: () => void;
 }
 
+/** Top bar of the dashboard: menu button (mobile) and today's date. */
 export function Header({ onMenuClick }: HeaderProps) {
   const today = formatDate(new Date());
 

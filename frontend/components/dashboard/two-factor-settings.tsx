@@ -20,12 +20,18 @@ import {
 const STATUS_KEY = ["two-factor-status"];
 const LOW_RECOVERY_CODES = 3;
 
+/** Step of the 2FA settings panel currently shown. */
 type Mode = "idle" | "password" | "scan" | "codes" | "disable" | "regenerate";
 
+/** Secret split in groups of four characters, easier to type by hand. */
 function groupSecret(secret: string) {
   return secret.match(/.{1,4}/g)?.join(" ") ?? secret;
 }
 
+/**
+ * Two-factor authentication panel: status, setup (password, QR code, first
+ * code, recovery codes), disabling and regeneration of the recovery codes.
+ */
 export function TwoFactorSettings() {
   const { refreshUserProfile } = useAuth();
   const queryClient = useQueryClient();
@@ -151,6 +157,7 @@ export function TwoFactorSettings() {
   );
 }
 
+/** First setup step: the password confirms the user and returns a new secret. */
 function PasswordStep({
   onCancel,
   onReady,
@@ -194,6 +201,10 @@ function PasswordStep({
   );
 }
 
+/**
+ * Second setup step: shows the QR code and the secret, and enables 2FA with
+ * a first code from the app. `onEnabled` receives the recovery codes.
+ */
 function ScanStep({
   setup,
   onCancel,
@@ -264,6 +275,10 @@ function ScanStep({
   );
 }
 
+/**
+ * Asks password and code to disable 2FA or regenerate the recovery codes.
+ * `onDone` receives the new codes when regenerating.
+ */
 function ConfirmStep({
   action,
   onCancel,
@@ -332,6 +347,7 @@ function ConfirmStep({
   );
 }
 
+/** Shows the recovery codes once, with copy and download buttons. */
 function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [copied, setCopied] = useState(false);
   const text = codes.join("\n");

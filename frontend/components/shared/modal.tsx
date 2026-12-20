@@ -11,6 +11,12 @@ interface ModalProps {
   onClose: () => void;
 }
 
+/**
+ * Dialog over a dimmed backdrop; renders nothing while `open` is false.
+ *
+ * It closes on Escape, on the close button and on a click on the backdrop,
+ * and blocks page scrolling while open.
+ */
 export function Modal({ open, title, description, children, onClose }: ModalProps) {
   useEffect(() => {
     if (!open) return;

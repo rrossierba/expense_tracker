@@ -6,6 +6,10 @@ export const CURRENCIES = [
   "NZD", "PHP", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "ZAR",
 ] as const;
 
+/**
+ * Code and localized name of a currency, e.g. `USD - dollaro statunitense`;
+ * just the code if the name is unknown.
+ */
 export function currencyLabel(code: string, locale = "it-IT"): string {
   try {
     const name = new Intl.DisplayNames([locale], { type: "currency" }).of(code);
@@ -15,6 +19,7 @@ export function currencyLabel(code: string, locale = "it-IT"): string {
   }
 }
 
+/** IANA time zones supported by the browser, always including `UTC`. */
 export function timeZones(): string[] {
   const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
   const zones = intl.supportedValuesOf?.("timeZone") ?? [];

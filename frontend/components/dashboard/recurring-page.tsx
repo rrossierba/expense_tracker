@@ -50,10 +50,15 @@ const MOVEMENT_KEYS = [
   ["budgets"],
 ];
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/**
+ * Recurring transactions: create them, confirm or skip the due occurrences,
+ * pause and delete them.
+ */
 export default function RecurringPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();

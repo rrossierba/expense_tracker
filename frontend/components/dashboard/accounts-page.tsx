@@ -43,10 +43,12 @@ const typeMeta: Record<AccountType, { label: string; icon: typeof Landmark }> = 
   INVESTMENT: { label: "Investimenti", icon: TrendingUp },
 };
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/** List of the user's financial accounts with balances, and a form to add one. */
 export default function AccountsPage() {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);

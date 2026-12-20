@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../providers/auth-provider";
 import { Wallet, Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, Coins } from "lucide-react";
 
+/**
+ * Registration form with password confirmation and base currency; on success
+ * the user is signed in and taken to the dashboard.
+ */
 export default function RegisterPage() {
   const { register, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../providers/auth-provider";
 import { Loader2 } from "lucide-react";
 
+/** Renders its children only for a signed-in user; otherwise redirects to `/login`. */
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();

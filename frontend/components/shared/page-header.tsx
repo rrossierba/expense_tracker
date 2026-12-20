@@ -7,6 +7,7 @@ interface PageHeaderProps {
   action?: ReactNode;
 }
 
+/** Title block of a dashboard page, with an optional action on the right. */
 export function PageHeader({ eyebrow, title, description, action }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

@@ -20,16 +20,19 @@ import {
   primaryButtonClass,
 } from "../shared/form-controls";
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/** Today's local date as `YYYY-MM-DD`, for date inputs. */
 function todayValue() {
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60_000;
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
+/** Queries whose amounts depend on the base currency or the exchange rates. */
 const ANALYTICS_KEYS = [
   ["dashboard-summary"],
   ["dashboard-categories"],
@@ -38,6 +41,10 @@ const ANALYTICS_KEYS = [
   ["exchange-rates-current"],
 ];
 
+/**
+ * User settings: preferences (base currency, time zone), exchange rates and
+ * two-factor authentication.
+ */
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
   const queryClient = useQueryClient();
@@ -254,6 +261,10 @@ export default function SettingsPage() {
   );
 }
 
+/**
+ * Form for base currency and time zone. `onSubmit` runs before saving and
+ * `onSaved` after the profile is updated.
+ */
 function PreferencesForm({
   user,
   saved,

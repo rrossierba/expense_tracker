@@ -13,6 +13,7 @@ import {
 // "two_factor": the password was right, the code from the authenticator app is needed
 export type LoginResult = "signed_in" | "two_factor";
 
+/** Session state and actions exposed by {@link useAuth}. */
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
@@ -26,6 +27,13 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/**
+ * Holds the signed-in user for the whole app.
+ *
+ * On mount it asks the backend for the profile (the session lives in
+ * HttpOnly cookies that JavaScript cannot read) and it clears the user when
+ * the API client reports an expired session.
+ */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -142,6 +150,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Session state and actions of the {@link AuthProvider}.
+ *
+ * @throws {Error} If used outside an `AuthProvider`.
+ */
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {

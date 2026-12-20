@@ -42,22 +42,29 @@ const typeLabels: Record<TransactionType, string> = {
   TRANSFER: "Trasferimento",
 };
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/** The current local time as `YYYY-MM-DDTHH:mm`, for datetime inputs. */
 function localDateTimeValue() {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   return now.toISOString().slice(0, 16);
 }
 
+/** An ISO date converted to local `YYYY-MM-DDTHH:mm`, for datetime inputs. */
 function dateToLocalInput(value: string) {
   const date = new Date(value);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 16);
 }
 
+/**
+ * List of the transactions with search and type filter, and a form to
+ * record or edit income, expenses and transfers.
+ */
 export default function TransactionsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();

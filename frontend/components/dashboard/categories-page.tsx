@@ -23,10 +23,12 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/** Management of the user's categories and tags. */
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
   const [categoryModal, setCategoryModal] = useState(false);

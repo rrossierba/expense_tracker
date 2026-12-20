@@ -10,12 +10,18 @@ import { useAuth } from "../providers/auth-provider";
 import { PageHeader } from "../shared/page-header";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 
+/** Message to show when the analytics cannot be loaded. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Impossibile caricare le analisi";
 }
 
+/** Colors of the category breakdown, assigned in order. */
 const palette = ["#10b981", "#14b8a6", "#0ea5e9", "#6366f1", "#8b5cf6", "#f59e0b", "#f43f5e"];
 
+/**
+ * Analytics of the current month (totals, savings rate, expenses per category)
+ * and the income and expense trend of the last 12 months.
+ */
 export default function AnalyticsPage() {
   const { user } = useAuth();
   const currency = user?.base_currency ?? "EUR";

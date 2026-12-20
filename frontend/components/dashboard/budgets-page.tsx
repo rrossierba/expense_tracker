@@ -13,10 +13,15 @@ import { Modal } from "../shared/modal";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { Field, FormError, SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 
+/** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
+/**
+ * Budgets with the spending of their current period, and savings goals with
+ * deposits and withdrawals.
+ */
 export default function BudgetsPage() {
   const { user } = useAuth();
   const currency = user?.base_currency ?? "EUR";

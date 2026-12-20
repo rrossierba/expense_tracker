@@ -28,6 +28,10 @@ import {
   Wallet,
 } from "lucide-react";
 
+/**
+ * Home of the dashboard: month totals and net worth, account balances,
+ * expenses per category, recent transactions and recurring items to confirm.
+ */
 export default function DashboardPage() {
   const { user } = useAuth();
   const baseCurrency = user?.base_currency || "EUR";
