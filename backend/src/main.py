@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from src.core.config import settings
 from src.core.csrf import CSRF_HEADER_NAME, csrf_failure
+from src.core.security_headers import apply_security_headers
 from src.modules.accounts.router import router as accounts_router
 from src.modules.analytics.router import router as analytics_router
 from src.modules.auth.router import router as auth_router
@@ -59,6 +60,14 @@ async def csrf_protection(request: Request, call_next):
     if reason is not None:
         return JSONResponse(status_code=403, content={"detail": reason})
     return await call_next(request)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Added after the CSRF check, so it wraps it: its 403s get the headers too."""
+    response = await call_next(request)
+    apply_security_headers(request.url.path, response.headers)
+    return response
 
 
 # CORS middleware configuration (added last, so it wraps everything else and
