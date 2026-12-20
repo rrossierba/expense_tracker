@@ -153,7 +153,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update the current user's preferences (base currency, time zone) */
+        /**
+         * Update the current user's preferences (base currency, time zone)
+         * @description Change the base currency and/or time zone of the current user.
+         */
         patch: operations["update_current_user_profile_api_v1_auth_me_patch"];
         trace?: never;
     };
@@ -164,7 +167,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Two-factor authentication status */
+        /**
+         * Two-factor authentication status
+         * @description Whether 2FA is enabled and how many unused recovery codes are left.
+         */
         get: operations["get_two_factor_status_api_v1_auth_2fa_get"];
         put?: never;
         post?: never;
@@ -319,10 +325,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all categories available to current user */
+        /**
+         * List all categories available to current user
+         * @description List the user's categories and the system defaults, sorted by name.
+         *
+         *     Each category includes its subcategories.
+         */
         get: operations["list_categories_api_v1_categories_get"];
         put?: never;
-        /** Create a new category or subcategory */
+        /**
+         * Create a new category or subcategory
+         * @description Create a category of the current user; with `parent_id`, a subcategory.
+         *
+         *     The parent must be a top-level category: only one level of nesting is allowed.
+         */
         post: operations["create_category_api_v1_categories_post"];
         delete?: never;
         options?: never;
@@ -337,15 +353,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get category details by ID */
+        /**
+         * Get category details by ID
+         * @description Return one of the user's categories or a system default.
+         */
         get: operations["get_category_api_v1_categories__category_id__get"];
         put?: never;
         post?: never;
-        /** Soft-archive a category */
+        /**
+         * Soft-archive a category
+         * @description Archive a category instead of deleting it, so past transactions keep it.
+         *
+         *     System default categories cannot be archived.
+         */
         delete: operations["delete_category_api_v1_categories__category_id__delete"];
         options?: never;
         head?: never;
-        /** Update category */
+        /**
+         * Update category
+         * @description Change the fields sent; system default categories cannot be modified.
+         */
         patch: operations["update_category_api_v1_categories__category_id__patch"];
         trace?: never;
     };
@@ -356,10 +383,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all user tags */
+        /**
+         * List all user tags
+         * @description List the user's tags, sorted by name.
+         */
         get: operations["list_tags_api_v1_tags_get"];
         put?: never;
-        /** Create a custom tag */
+        /**
+         * Create a custom tag
+         * @description Create a tag of the current user.
+         */
         post: operations["create_tag_api_v1_tags_post"];
         delete?: never;
         options?: never;
@@ -374,15 +407,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get tag by ID */
+        /**
+         * Get tag by ID
+         * @description Return one of the user's tags.
+         */
         get: operations["get_tag_api_v1_tags__tag_id__get"];
         put?: never;
         post?: never;
-        /** Delete tag */
+        /**
+         * Delete tag
+         * @description Delete a tag; it is removed from the transactions that had it.
+         */
         delete: operations["delete_tag_api_v1_tags__tag_id__delete"];
         options?: never;
         head?: never;
-        /** Update tag */
+        /**
+         * Update tag
+         * @description Change the fields sent of one of the user's tags.
+         */
         patch: operations["update_tag_api_v1_tags__tag_id__patch"];
         trace?: never;
     };
@@ -393,10 +435,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List transactions with filters and pagination */
+        /**
+         * List transactions with filters and pagination
+         * @description List the user's transactions, newest first, with optional filters.
+         *
+         *     `account_id` matches both the source and the destination of transfers;
+         *     `category_id` also matches its subcategories.
+         */
         get: operations["list_transactions_api_v1_transactions_get"];
         put?: never;
-        /** Record a transaction (income, expense, or transfer) */
+        /**
+         * Record a transaction (income, expense, or transfer)
+         * @description Record a transaction on one of the user's accounts.
+         *
+         *     A transfer needs a different destination account of the user; other
+         *     types must not have one. `exchange_rate` must be 1 except for transfers
+         *     between accounts in different currencies. Category and tags must be
+         *     visible to the user.
+         */
         post: operations["create_transaction_api_v1_transactions_post"];
         delete?: never;
         options?: never;
@@ -411,15 +467,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get single transaction details */
+        /**
+         * Get single transaction details
+         * @description Return one of the user's transactions with its tags.
+         */
         get: operations["get_transaction_api_v1_transactions__tx_id__get"];
         put?: never;
         post?: never;
-        /** Delete transaction */
+        /**
+         * Delete transaction
+         * @description Delete one of the user's transactions.
+         */
         delete: operations["delete_transaction_api_v1_transactions__tx_id__delete"];
         options?: never;
         head?: never;
-        /** Update transaction */
+        /**
+         * Update transaction
+         * @description Change the fields sent of a transaction; `tag_ids`, if sent, replaces the tags.
+         *
+         *     The same rules as on creation apply to the result. A transaction that is
+         *     no longer a transfer loses its destination account.
+         */
         patch: operations["update_transaction_api_v1_transactions__tx_id__patch"];
         trace?: never;
     };
@@ -430,10 +498,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List recurring transactions of user */
+        /**
+         * List recurring transactions of user
+         * @description List the user's recurring transactions, the next due first.
+         */
         get: operations["list_recurring_transactions_api_v1_recurring_transactions_get"];
         put?: never;
-        /** Register a recurring transaction or subscription */
+        /**
+         * Register a recurring transaction or subscription
+         * @description Register a recurring transaction; the first occurrence defaults to `start_date`.
+         *
+         *     Accounts, category and exchange rate follow the same rules as a
+         *     single transaction.
+         */
         post: operations["create_recurring_transaction_api_v1_recurring_transactions_post"];
         delete?: never;
         options?: never;
@@ -448,15 +525,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get recurring transaction details */
+        /**
+         * Get recurring transaction details
+         * @description Return one of the user's recurring transactions.
+         */
         get: operations["get_recurring_transaction_api_v1_recurring_transactions__recurring_id__get"];
         put?: never;
         post?: never;
-        /** Delete recurring transaction */
+        /**
+         * Delete recurring transaction
+         * @description Delete a recurring transaction; transactions already created are kept.
+         */
         delete: operations["delete_recurring_transaction_api_v1_recurring_transactions__recurring_id__delete"];
         options?: never;
         head?: never;
-        /** Update recurring transaction */
+        /**
+         * Update recurring transaction
+         * @description Change the fields sent of a recurring transaction.
+         *
+         *     The same rules as on creation apply to the result.
+         */
         patch: operations["update_recurring_transaction_api_v1_recurring_transactions__recurring_id__patch"];
         trace?: never;
     };
@@ -469,7 +557,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create the transaction of the due occurrence and move to the next one */
+        /**
+         * Create the transaction of the due occurrence and move to the next one
+         * @description Create the transaction of the due occurrence and return it.
+         *
+         *     The occurrence must be active and due in the user's time zone.
+         */
         post: operations["confirm_recurring_occurrence_api_v1_recurring_transactions__recurring_id__confirm_post"];
         delete?: never;
         options?: never;
@@ -486,7 +579,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Skip the due occurrence without creating a transaction */
+        /**
+         * Skip the due occurrence without creating a transaction
+         * @description Move a due recurring transaction to its next occurrence without
+         *     creating a transaction.
+         */
         post: operations["skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post"];
         delete?: never;
         options?: never;
@@ -501,10 +598,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List budgets with current period usage */
+        /**
+         * List budgets with current period usage
+         * @description List the user's budgets with spending, remainder and usage of the
+         *     current period, in the base currency.
+         */
         get: operations["list_budgets_api_v1_budgets_get"];
         put?: never;
-        /** Create a spending budget */
+        /**
+         * Create a spending budget
+         * @description Create a budget, optionally on one of the user's categories.
+         *
+         *     The response includes the spending of the current period.
+         */
         post: operations["create_budget_api_v1_budgets_post"];
         delete?: never;
         options?: never;
@@ -522,11 +628,17 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete budget */
+        /**
+         * Delete budget
+         * @description Delete one of the user's budgets.
+         */
         delete: operations["delete_budget_api_v1_budgets__budget_id__delete"];
         options?: never;
         head?: never;
-        /** Update budget limit or period */
+        /**
+         * Update budget limit or period
+         * @description Change the limit, period or warning threshold of a budget.
+         */
         patch: operations["update_budget_api_v1_budgets__budget_id__patch"];
         trace?: never;
     };
@@ -537,10 +649,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all savings goals */
+        /**
+         * List all savings goals
+         * @description List the user's savings goals with their progress.
+         */
         get: operations["list_savings_goals_api_v1_savings_goals_get"];
         put?: never;
-        /** Create a savings goal */
+        /**
+         * Create a savings goal
+         * @description Create a savings goal, starting from zero.
+         */
         post: operations["create_savings_goal_api_v1_savings_goals_post"];
         delete?: never;
         options?: never;
@@ -555,15 +673,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get savings goal details */
+        /**
+         * Get savings goal details
+         * @description Return one of the user's savings goals with its progress.
+         */
         get: operations["get_savings_goal_api_v1_savings_goals__goal_id__get"];
         put?: never;
         post?: never;
-        /** Delete savings goal */
+        /**
+         * Delete savings goal
+         * @description Delete one of the user's savings goals.
+         */
         delete: operations["delete_savings_goal_api_v1_savings_goals__goal_id__delete"];
         options?: never;
         head?: never;
-        /** Update savings goal */
+        /**
+         * Update savings goal
+         * @description Change the fields sent of a savings goal.
+         */
         patch: operations["update_savings_goal_api_v1_savings_goals__goal_id__patch"];
         trace?: never;
     };
@@ -576,7 +703,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add money to a savings goal */
+        /**
+         * Add money to a savings goal
+         * @description Add an amount to a savings goal; reaching the target marks it completed.
+         */
         post: operations["deposit_to_goal_api_v1_savings_goals__goal_id__deposit_post"];
         delete?: never;
         options?: never;
@@ -593,7 +723,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw money from a savings goal */
+        /**
+         * Withdraw money from a savings goal
+         * @description Take an amount out of a savings goal; it is no longer marked completed.
+         *
+         *     The amount cannot exceed what is currently in the goal.
+         */
         post: operations["withdraw_from_goal_api_v1_savings_goals__goal_id__withdraw_post"];
         delete?: never;
         options?: never;
@@ -608,7 +743,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dashboard summary: income, expenses, net balance and net worth */
+        /**
+         * Dashboard summary: income, expenses, net balance and net worth
+         * @description Income, expenses and net balance of a period, plus the current balance
+         *     of every account and the net worth, all in the user's base currency.
+         *
+         *     Without both dates the period is the current month in the user's time zone.
+         */
         get: operations["get_dashboard_summary_api_v1_analytics_summary_get"];
         put?: never;
         post?: never;
@@ -625,7 +766,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Expense breakdown by category for pie/donut chart */
+        /**
+         * Expense breakdown by category for pie/donut chart
+         * @description Expenses of a period per top-level category, in the user's base currency.
+         *
+         *     Subcategories count towards their parent; expenses without a category
+         *     are grouped as "Uncategorized". Without both dates the period is the
+         *     current month in the user's time zone.
+         */
         get: operations["get_category_breakdown_api_v1_analytics_categories_get"];
         put?: never;
         post?: never;
@@ -642,7 +790,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Monthly income vs expense trend for bar chart */
+        /**
+         * Monthly income vs expense trend for bar chart
+         * @description Income and expenses of each of the last `months` calendar months,
+         *     including the current one, in the user's base currency.
+         */
         get: operations["get_monthly_trend_api_v1_analytics_trends_get"];
         put?: never;
         post?: never;
@@ -659,7 +811,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Rates used today to convert each account currency into the base currency */
+        /**
+         * Rates used today to convert each account currency into the base currency
+         * @description For each currency of the user's accounts other than the base currency,
+         *     the rate that converts it today, with its date and source.
+         *
+         *     Rate, date and source are null when no rate is known for a currency.
+         */
         get: operations["get_current_rates_api_v1_exchange_rates_current_get"];
         put?: never;
         post?: never;
@@ -676,10 +834,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the manual exchange rates of the current user */
+        /**
+         * List the manual exchange rates of the current user
+         * @description List the user's manual rates, most recent first.
+         */
         get: operations["list_manual_rates_api_v1_exchange_rates_manual_get"];
         put?: never;
-        /** Add a manual exchange rate (replaces one for the same pair and date) */
+        /**
+         * Add a manual exchange rate (replaces one for the same pair and date)
+         * @description Save a manual rate; it takes precedence over the ECB rates for this user.
+         *
+         *     A rate for the same pair and date is replaced.
+         */
         post: operations["save_manual_rate_api_v1_exchange_rates_manual_post"];
         delete?: never;
         options?: never;
@@ -697,7 +863,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a manual exchange rate */
+        /**
+         * Delete a manual exchange rate
+         * @description Delete one of the user's manual rates.
+         */
         delete: operations["delete_manual_rate_api_v1_exchange_rates_manual__rate_id__delete"];
         options?: never;
         head?: never;
@@ -711,7 +880,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health Check */
+        /**
+         * Health Check
+         * @description Report that the API is up, with its version.
+         */
         get: operations["health_check_health_get"];
         put?: never;
         post?: never;
@@ -725,7 +897,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AccountBalance */
+        /**
+         * AccountBalance
+         * @description Balance of one account, in its own currency and in the base currency.
+         */
         AccountBalance: {
             /**
              * Account Id
@@ -746,7 +921,10 @@ export interface components {
              */
             current_balance_base?: string | null;
         };
-        /** AccountCreate */
+        /**
+         * AccountCreate
+         * @description Data to create an account.
+         */
         AccountCreate: {
             /**
              * Name
@@ -781,7 +959,10 @@ export interface components {
              */
             initial_balance: number | string;
         };
-        /** AccountResponse */
+        /**
+         * AccountResponse
+         * @description An account with its current balance, in the account's currency.
+         */
         AccountResponse: {
             /**
              * Name
@@ -841,10 +1022,14 @@ export interface components {
         };
         /**
          * AccountType
+         * @description Kind of financial account.
          * @enum {string}
          */
         AccountType: "CHECKING" | "SAVINGS" | "CREDIT_CARD" | "CASH" | "INVESTMENT";
-        /** AccountUpdate */
+        /**
+         * AccountUpdate
+         * @description Partial update of an account: only the fields sent are changed.
+         */
         AccountUpdate: {
             /** Name */
             name?: string | null;
@@ -856,7 +1041,10 @@ export interface components {
             /** Is Archived */
             is_archived?: boolean | null;
         };
-        /** BudgetCreate */
+        /**
+         * BudgetCreate
+         * @description Data to create a budget.
+         */
         BudgetCreate: {
             /**
              * Category Id
@@ -879,10 +1067,16 @@ export interface components {
         };
         /**
          * BudgetPeriod
+         * @description Length of a budget period, following the user's calendar.
          * @enum {string}
          */
         BudgetPeriod: "MONTHLY" | "YEARLY";
-        /** BudgetResponse */
+        /**
+         * BudgetResponse
+         * @description A budget with the spending of its current period, in the base currency.
+         *
+         *     `usage_percentage` is capped at 100 and `remaining_amount` at zero.
+         */
         BudgetResponse: {
             /**
              * Category Id
@@ -938,7 +1132,12 @@ export interface components {
              */
             usage_percentage: number;
         };
-        /** BudgetUpdate */
+        /**
+         * BudgetUpdate
+         * @description Partial update of a budget: only the fields sent are changed.
+         *
+         *     The category cannot be changed.
+         */
         BudgetUpdate: {
             /** Amount Limit */
             amount_limit?: number | string | null;
@@ -946,7 +1145,12 @@ export interface components {
             /** Notify Threshold */
             notify_threshold?: number | null;
         };
-        /** CategoryBreakdown */
+        /**
+         * CategoryBreakdown
+         * @description Expense total of one category and its share of the period's expenses.
+         *
+         *     `category_id` is null for expenses without a category.
+         */
         CategoryBreakdown: {
             /** Category Id */
             category_id: string | null;
@@ -957,7 +1161,10 @@ export interface components {
             /** Percentage */
             percentage: number;
         };
-        /** CategoryBreakdownResponse */
+        /**
+         * CategoryBreakdownResponse
+         * @description Expenses of a period per category, largest first.
+         */
         CategoryBreakdownResponse: {
             /** Base Currency */
             base_currency: string;
@@ -987,7 +1194,10 @@ export interface components {
              */
             breakdown: components["schemas"]["CategoryBreakdown"][];
         };
-        /** CategoryCreate */
+        /**
+         * CategoryCreate
+         * @description Data to create a category or subcategory.
+         */
         CategoryCreate: {
             /** Name */
             name: string;
@@ -1003,7 +1213,10 @@ export interface components {
             /** Color */
             color?: string | null;
         };
-        /** CategoryResponse */
+        /**
+         * CategoryResponse
+         * @description A category with its subcategories; `user_id` is null for system defaults.
+         */
         CategoryResponse: {
             /** Name */
             name: string;
@@ -1042,10 +1255,14 @@ export interface components {
         };
         /**
          * CategoryType
+         * @description Whether a category classifies income or expenses.
          * @enum {string}
          */
         CategoryType: "INCOME" | "EXPENSE";
-        /** CategoryUpdate */
+        /**
+         * CategoryUpdate
+         * @description Partial update of a category: only the fields sent are changed.
+         */
         CategoryUpdate: {
             /** Name */
             name?: string | null;
@@ -1077,12 +1294,18 @@ export interface components {
             rate_date: string | null;
             source: components["schemas"]["RateSource"] | null;
         };
-        /** CsrfTokenResponse */
+        /**
+         * CsrfTokenResponse
+         * @description CSRF token of the current session, for the X-CSRF-Token header.
+         */
         CsrfTokenResponse: {
             /** Csrf Token */
             csrf_token: string;
         };
-        /** DashboardSummaryResponse */
+        /**
+         * DashboardSummaryResponse
+         * @description Totals of a period and current balances of the accounts.
+         */
         DashboardSummaryResponse: {
             /** Base Currency */
             base_currency: string;
@@ -1127,7 +1350,10 @@ export interface components {
              */
             account_balances: components["schemas"]["AccountBalance"][];
         };
-        /** ExchangeRateResponse */
+        /**
+         * ExchangeRateResponse
+         * @description A stored exchange rate (ECB or manual).
+         */
         ExchangeRateResponse: {
             /**
              * Id
@@ -1169,7 +1395,10 @@ export interface components {
              */
             rate_date: string;
         };
-        /** MonthlyTrend */
+        /**
+         * MonthlyTrend
+         * @description Income and expense totals of one calendar month.
+         */
         MonthlyTrend: {
             /** Year */
             year: number;
@@ -1191,7 +1420,10 @@ export interface components {
              */
             net: string;
         };
-        /** MonthlyTrendResponse */
+        /**
+         * MonthlyTrendResponse
+         * @description Monthly income and expense totals, oldest month first.
+         */
         MonthlyTrendResponse: {
             /** Base Currency */
             base_currency: string;
@@ -1211,7 +1443,10 @@ export interface components {
              */
             data: components["schemas"]["MonthlyTrend"][];
         };
-        /** PasswordAndCode */
+        /**
+         * PasswordAndCode
+         * @description Password and second factor, both needed for sensitive 2FA changes.
+         */
         PasswordAndCode: {
             /**
              * Code
@@ -1221,17 +1456,24 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** PasswordConfirmation */
+        /**
+         * PasswordConfirmation
+         * @description The current password, asked again for sensitive changes.
+         */
         PasswordConfirmation: {
             /** Password */
             password: string;
         };
         /**
          * RateSource
+         * @description Origin of an exchange rate.
          * @enum {string}
          */
         RateSource: "ECB" | "MANUAL";
-        /** RecoveryCodesResponse */
+        /**
+         * RecoveryCodesResponse
+         * @description Newly generated one-time recovery codes.
+         */
         RecoveryCodesResponse: {
             /**
              * Recovery Codes
@@ -1241,10 +1483,14 @@ export interface components {
         };
         /**
          * RecurrenceFrequency
+         * @description How often a recurring transaction repeats.
          * @enum {string}
          */
         RecurrenceFrequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
-        /** RecurringTransactionCreate */
+        /**
+         * RecurringTransactionCreate
+         * @description Data to register a recurring transaction.
+         */
         RecurringTransactionCreate: {
             /**
              * Account Id
@@ -1287,7 +1533,10 @@ export interface components {
              */
             next_execution_date?: string | null;
         };
-        /** RecurringTransactionResponse */
+        /**
+         * RecurringTransactionResponse
+         * @description A recurring transaction with its next due date.
+         */
         RecurringTransactionResponse: {
             /**
              * Account Id
@@ -1352,7 +1601,10 @@ export interface components {
              */
             updated_at: string;
         };
-        /** RecurringTransactionUpdate */
+        /**
+         * RecurringTransactionUpdate
+         * @description Partial update of a recurring transaction: only the fields sent are changed.
+         */
         RecurringTransactionUpdate: {
             /** Account Id */
             account_id?: string | null;
@@ -1379,7 +1631,10 @@ export interface components {
             /** Is Active */
             is_active?: boolean | null;
         };
-        /** SavingsGoalCreate */
+        /**
+         * SavingsGoalCreate
+         * @description Data to create a savings goal.
+         */
         SavingsGoalCreate: {
             /** Name */
             name: string;
@@ -1390,12 +1645,18 @@ export interface components {
             /** Color */
             color?: string | null;
         };
-        /** SavingsGoalDepositWithdraw */
+        /**
+         * SavingsGoalDepositWithdraw
+         * @description Amount to add to or take from a savings goal.
+         */
         SavingsGoalDepositWithdraw: {
             /** Amount */
             amount: number | string;
         };
-        /** SavingsGoalResponse */
+        /**
+         * SavingsGoalResponse
+         * @description A savings goal with its progress towards the target (capped at 100%).
+         */
         SavingsGoalResponse: {
             /** Name */
             name: string;
@@ -1435,7 +1696,10 @@ export interface components {
              */
             updated_at: string;
         };
-        /** SavingsGoalUpdate */
+        /**
+         * SavingsGoalUpdate
+         * @description Partial update of a savings goal: only the fields sent are changed.
+         */
         SavingsGoalUpdate: {
             /** Name */
             name?: string | null;
@@ -1448,14 +1712,20 @@ export interface components {
             /** Is Completed */
             is_completed?: boolean | null;
         };
-        /** TagCreate */
+        /**
+         * TagCreate
+         * @description Data to create a tag.
+         */
         TagCreate: {
             /** Name */
             name: string;
             /** Color */
             color?: string | null;
         };
-        /** TagResponse */
+        /**
+         * TagResponse
+         * @description A tag of the user.
+         */
         TagResponse: {
             /** Name */
             name: string;
@@ -1482,14 +1752,20 @@ export interface components {
              */
             updated_at: string;
         };
-        /** TagUpdate */
+        /**
+         * TagUpdate
+         * @description Partial update of a tag: only the fields sent are changed.
+         */
         TagUpdate: {
             /** Name */
             name?: string | null;
             /** Color */
             color?: string | null;
         };
-        /** TransactionCreate */
+        /**
+         * TransactionCreate
+         * @description Data to record a transaction, with the ids of its tags.
+         */
         TransactionCreate: {
             /**
              * Account Id
@@ -1534,7 +1810,10 @@ export interface components {
              */
             tag_ids: string[];
         };
-        /** TransactionResponse */
+        /**
+         * TransactionResponse
+         * @description A transaction with its tags.
+         */
         TransactionResponse: {
             /**
              * Account Id
@@ -1601,10 +1880,16 @@ export interface components {
         };
         /**
          * TransactionType
+         * @description Kind of movement: money in, money out, or between two of the user's accounts.
          * @enum {string}
          */
         TransactionType: "INCOME" | "EXPENSE" | "TRANSFER";
-        /** TransactionUpdate */
+        /**
+         * TransactionUpdate
+         * @description Partial update of a transaction: only the fields sent are changed.
+         *
+         *     `tag_ids`, when sent, replaces all the tags.
+         */
         TransactionUpdate: {
             /** Account Id */
             account_id?: string | null;
@@ -1642,7 +1927,10 @@ export interface components {
              */
             two_factor_required: true;
         };
-        /** TwoFactorCode */
+        /**
+         * TwoFactorCode
+         * @description A code that confirms the second factor.
+         */
         TwoFactorCode: {
             /**
              * Code
@@ -1650,7 +1938,10 @@ export interface components {
              */
             code: string;
         };
-        /** TwoFactorSetupResponse */
+        /**
+         * TwoFactorSetupResponse
+         * @description A new TOTP secret, to add to an authenticator app.
+         */
         TwoFactorSetupResponse: {
             /**
              * Secret
@@ -1665,14 +1956,20 @@ export interface components {
              */
             qr_code_svg: string;
         };
-        /** TwoFactorStatusResponse */
+        /**
+         * TwoFactorStatusResponse
+         * @description 2FA state of the current user.
+         */
         TwoFactorStatusResponse: {
             /** Enabled */
             enabled: boolean;
             /** Recovery Codes Remaining */
             recovery_codes_remaining: number;
         };
-        /** UserCreate */
+        /**
+         * UserCreate
+         * @description Data to register a new user.
+         */
         UserCreate: {
             /**
              * Email
@@ -1695,7 +1992,10 @@ export interface components {
              */
             password: string;
         };
-        /** UserLogin */
+        /**
+         * UserLogin
+         * @description Credentials of the first login step.
+         */
         UserLogin: {
             /**
              * Email
@@ -1705,7 +2005,10 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** UserResponse */
+        /**
+         * UserResponse
+         * @description The user's profile. Never includes the password or 2FA secrets.
+         */
         UserResponse: {
             /**
              * Email
