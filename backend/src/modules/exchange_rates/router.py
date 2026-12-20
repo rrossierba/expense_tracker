@@ -1,3 +1,5 @@
+"""API routes of the exchange rates (`/exchange-rates`)."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -24,6 +26,11 @@ router = APIRouter(prefix="/exchange-rates", tags=["Exchange rates"])
 async def get_current_rates(
     current_user: CurrentUser, db: DBSession
 ) -> list[ConversionRateResponse]:
+    """For each currency of the user's accounts other than the base currency,
+    the rate that converts it today, with its date and source.
+
+    Rate, date and source are null when no rate is known for a currency.
+    """
     base = current_user.base_currency
     currencies = set(
         (
@@ -57,6 +64,7 @@ async def get_current_rates(
     summary="List the manual exchange rates of the current user",
 )
 async def list_manual_rates(current_user: CurrentUser, db: DBSession):
+    """List the user's manual rates, most recent first."""
     return await exchange_rate_service.list_manual(db, current_user.id)
 
 
@@ -69,6 +77,10 @@ async def list_manual_rates(current_user: CurrentUser, db: DBSession):
 async def save_manual_rate(
     rate_in: ManualRateCreate, current_user: CurrentUser, db: DBSession
 ):
+    """Save a manual rate; it takes precedence over the ECB rates for this user.
+
+    A rate for the same pair and date is replaced.
+    """
     return await exchange_rate_service.save_manual(db, current_user.id, rate_in)
 
 
@@ -80,4 +92,5 @@ async def save_manual_rate(
 async def delete_manual_rate(
     rate_id: uuid.UUID, current_user: CurrentUser, db: DBSession
 ) -> None:
+    """Delete one of the user's manual rates."""
     await exchange_rate_service.delete_manual(db, current_user.id, rate_id)

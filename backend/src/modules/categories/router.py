@@ -1,3 +1,5 @@
+"""API routes of the categories (`/categories`) and tags (`/tags`)."""
+
 import uuid
 from collections.abc import Sequence
 
@@ -32,6 +34,10 @@ async def create_category(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Category:
+    """Create a category of the current user; with `parent_id`, a subcategory.
+
+    The parent must be a top-level category: only one level of nesting is allowed.
+    """
     return await category_service.create_category(
         db=db,
         user_id=current_user.id,
@@ -60,6 +66,10 @@ async def list_categories(
         description="Include archived categories",
     ),
 ) -> Sequence[Category]:
+    """List the user's categories and the system defaults, sorted by name.
+
+    Each category includes its subcategories.
+    """
     return await category_service.get_categories(
         db=db,
         user_id=current_user.id,
@@ -79,6 +89,7 @@ async def get_category(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Category:
+    """Return one of the user's categories or a system default."""
     return await category_service.get_category_by_id(
         db=db,
         category_id=category_id,
@@ -97,6 +108,7 @@ async def update_category(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Category:
+    """Change the fields sent; system default categories cannot be modified."""
     return await category_service.update_category(
         db=db,
         category_id=category_id,
@@ -115,6 +127,10 @@ async def delete_category(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Category:
+    """Archive a category instead of deleting it, so past transactions keep it.
+
+    System default categories cannot be archived.
+    """
     return await category_service.archive_category(
         db=db,
         category_id=category_id,
@@ -136,6 +152,7 @@ async def create_tag(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Tag:
+    """Create a tag of the current user."""
     return await tag_service.create_tag(
         db=db,
         user_id=current_user.id,
@@ -152,6 +169,7 @@ async def list_tags(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Sequence[Tag]:
+    """List the user's tags, sorted by name."""
     return await tag_service.get_tags(
         db=db,
         user_id=current_user.id,
@@ -168,6 +186,7 @@ async def get_tag(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Tag:
+    """Return one of the user's tags."""
     return await tag_service.get_tag_by_id(
         db=db,
         tag_id=tag_id,
@@ -186,6 +205,7 @@ async def update_tag(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Tag:
+    """Change the fields sent of one of the user's tags."""
     return await tag_service.update_tag(
         db=db,
         tag_id=tag_id,
@@ -204,6 +224,7 @@ async def delete_tag(
     current_user: CurrentUser,
     db: DBSession,
 ) -> None:
+    """Delete a tag; it is removed from the transactions that had it."""
     await tag_service.delete_tag(
         db=db,
         tag_id=tag_id,

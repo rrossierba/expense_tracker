@@ -38,6 +38,8 @@ CENT = Decimal("0.01")
 
 @dataclass(frozen=True)
 class AppliedRate:
+    """A conversion rate together with the date and source it came from."""
+
     rate: Decimal  # 1 unit of the source currency = rate units of the target
     rate_date: date | None  # None when no rate was needed (same currency, EUR)
     source: RateSource | None
@@ -51,11 +53,16 @@ class _Series:
         self.rates: list[Decimal] = []
 
     def add(self, on: date, rate: Decimal) -> None:
+        """Insert the rate of day `on`, keeping the series sorted."""
         i = bisect.bisect_left(self.dates, on)
         self.dates.insert(i, on)
         self.rates.insert(i, rate)
 
     def at(self, on: date) -> tuple[Decimal, date] | None:
+        """Latest rate on or before `on`, with its date.
+
+        The earliest rate if all are later; None if the series is empty.
+        """
         if not self.dates:
             return None
         i = bisect.bisect_right(self.dates, on) - 1
@@ -65,6 +72,12 @@ class _Series:
 
 
 class RateBook:
+    """In-memory index of the rates of one user, for conversions without queries.
+
+    Built from manual rows of the user and ECB rows (base EUR); see the
+    module docstring for the rules applied.
+    """
+
     def __init__(self, rows: list[ExchangeRate]) -> None:
         self._manual: dict[tuple[str, str], _Series] = defaultdict(_Series)
         self._ecb: dict[str, _Series] = defaultdict(_Series)
@@ -77,12 +90,18 @@ class RateBook:
                 self._ecb[row.quote_currency].add(row.rate_date, row.rate)
 
     def _per_eur(self, currency: str, on: date) -> tuple[Decimal, date | None] | None:
+        """Units of `currency` per 1 EUR on `on` with the ECB date, or None if unknown."""
         if currency == "EUR":
             return Decimal(1), None
         series = self._ecb.get(currency)
         return series.at(on) if series else None
 
     def rate(self, source: str, target: str, on: date) -> AppliedRate | None:
+        """Rate that converts 1 unit of `source` into `target` on `on`.
+
+        Returns:
+            The applied rate, or None if no rate is known for the pair.
+        """
         if source == target:
             return AppliedRate(Decimal(1), None, None)
 
@@ -111,6 +130,11 @@ class RateBook:
     def convert(
         self, amount: Decimal, source: str, target: str, on: date
     ) -> Decimal | None:
+        """`amount` of `source` converted into `target`, rounded to cents.
+
+        Returns:
+            The converted amount, or None if no rate is known for the pair.
+        """
         applied = self.rate(source, target, on)
         if applied is None:
             return None
@@ -128,6 +152,12 @@ class MoneyTotal:
         self.unconverted: set[str] = set()
 
     def add(self, amount: Decimal, currency: str) -> Decimal | None:
+        """Add `amount` in `currency` to the total.
+
+        Returns:
+            The converted amount, or None if it could not be converted: the
+            currency is then recorded in `unconverted` and the total is unchanged.
+        """
         converted = self.book.convert(amount, currency, self.target, self.on)
         if converted is None:
             self.unconverted.add(currency)
@@ -179,6 +209,11 @@ def parse_ecb_xml(content: bytes) -> list[tuple[date, str, Decimal]]:
 async def store_ecb_rates(
     db: AsyncSession, rates: list[tuple[date, str, Decimal]]
 ) -> int:
+    """Insert ECB rates (date, currency, units per EUR) that are not stored yet.
+
+    Returns:
+        The number of rates actually inserted.
+    """
     inserted = 0
     # Batches keep each statement well below PostgreSQL's parameter limit
     for i in range(0, len(rates), 1000):
@@ -238,8 +273,11 @@ async def run_ecb_updater() -> None:
 
 
 class ExchangeRateService:
+    """Management of the manual exchange rates of a user."""
+
     @staticmethod
     async def list_manual(db: AsyncSession, user_id: uuid.UUID) -> list[ExchangeRate]:
+        """Manual rates of `user_id`, most recent first."""
         stmt = (
             select(ExchangeRate)
             .where(ExchangeRate.user_id == user_id)
@@ -279,6 +317,11 @@ class ExchangeRateService:
     async def delete_manual(
         db: AsyncSession, user_id: uuid.UUID, rate_id: uuid.UUID
     ) -> None:
+        """Delete the manual rate `rate_id` of `user_id`.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = select(ExchangeRate).where(
             ExchangeRate.id == rate_id, ExchangeRate.user_id == user_id
         )
