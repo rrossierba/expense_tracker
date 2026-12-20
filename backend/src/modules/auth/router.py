@@ -1,3 +1,9 @@
+"""API routes of authentication and of the user's profile (`/auth`).
+
+Sessions live in HttpOnly cookies (see src/core/cookies.py); writes
+authenticated by cookie also need the CSRF token (see src/core/csrf.py).
+"""
+
 import uuid
 from typing import Annotated
 
@@ -279,6 +285,7 @@ async def update_current_user_profile(
     current_user: CurrentUser,
     db: DBSession,
 ) -> UserResponse:
+    """Change the base currency and/or time zone of the current user."""
     user = await auth_service.update_profile(db, current_user, user_in)
     return UserResponse.model_validate(user)
 
@@ -294,6 +301,7 @@ async def update_current_user_profile(
 async def get_two_factor_status(
     current_user: CurrentUser, db: DBSession
 ) -> TwoFactorStatusResponse:
+    """Whether 2FA is enabled and how many unused recovery codes are left."""
     remaining = (
         await two_factor_service.remaining_recovery_codes(db, current_user)
         if current_user.two_factor_enabled
