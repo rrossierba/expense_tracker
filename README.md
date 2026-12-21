@@ -211,9 +211,9 @@ page can never read the tokens:
   Stored tokens are deleted a day after they expire, by a job that runs at
   startup and daily (`REFRESH_TOKEN_CLEANUP_ENABLED`).
 - Every request checks that the access token's session is still open: after a
-  logout, the reuse of a rotated refresh token or a 2FA change, the session's
-  access tokens are refused at once (`401 Session has ended`), without
-  waiting for them to expire.
+  logout, the reuse of a rotated refresh token, a 2FA change or a password
+  change, the session's access tokens are refused at once
+  (`401 Session has ended`), without waiting for them to expire.
 
 Other protections:
 
@@ -251,6 +251,22 @@ Other protections:
   the ones to watch: failures, a reused rotated token (likely theft), a
   recovery code used, 2FA disabled. In development `DEBUG=true` also turns
   on SQLAlchemy's query log, which prints query parameters such as emails.
+
+### Passwords
+
+Passwords are hashed with Argon2id and are 8 to 128 characters long. At
+registration and password change, a password is also refused when it is one
+of the passwords most found in breaches, without regard to case
+(`backend/src/core/data/common_passwords.txt`: the entries of 8 characters or
+more of the UK NCSC list of 100,000, from SecLists, MIT License), or when it
+is the email address. The check is local: nothing about the password leaves
+the server.
+
+`POST /api/v1/auth/password` (Settings > Password) changes the password. It
+needs the current password and, with 2FA enabled, a code; wrong attempts
+count towards the same per-user limit as the 2FA codes. Every other session
+of the user is logged out, the current one stays open. There is no password
+reset by email: the app sends no email.
 
 ### Two-factor authentication
 

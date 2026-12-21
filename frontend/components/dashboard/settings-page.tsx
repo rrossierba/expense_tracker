@@ -10,6 +10,7 @@ import { useAuth } from "../providers/auth-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
+import { PasswordSettings } from "./password-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
@@ -114,6 +115,8 @@ export default function SettingsPage() {
           }}
         />
       )}
+
+      <PasswordSettings />
 
       <TwoFactorSettings />
 

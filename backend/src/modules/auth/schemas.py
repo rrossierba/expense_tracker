@@ -97,6 +97,22 @@ class PasswordConfirmation(BaseModel):
     password: str = Field(..., min_length=1, max_length=128)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+        description="New password: at least 8 characters, not a common password",
+    )
+    code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=32,
+        description="Required with two-factor authentication: a current or recovery code",
+    )
+
+
 class PasswordAndCode(PasswordConfirmation, TwoFactorCode):
     pass
 

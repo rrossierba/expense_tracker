@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { MIN_PASSWORD_LENGTH, passwordErrorMessage } from "../../lib/password";
 import { useAuth } from "../providers/auth-provider";
 import { Wallet, Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, Coins } from "lucide-react";
 
@@ -28,8 +29,8 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
 
-    if (password.length < 8) {
-      setError("La password deve contenere almeno 8 caratteri");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setError(`La password deve contenere almeno ${MIN_PASSWORD_LENGTH} caratteri`);
       return;
     }
 
@@ -54,7 +55,9 @@ export default function RegisterPage() {
         timezone: detectedTimezone,
       });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Errore durante la registrazione. Riprova.");
+      setError(
+        err instanceof Error ? passwordErrorMessage(err) : "Errore durante la registrazione. Riprova.",
+      );
     } finally {
       setIsSubmitting(false);
     }

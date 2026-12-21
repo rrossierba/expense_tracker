@@ -395,3 +395,26 @@ async def test_two_factor_events_are_logged(
         assert code not in line
         assert account.secret not in line
         assert account.password not in line
+
+
+async def test_change_password_needs_a_code(client: AsyncClient, clock: FakeClock) -> None:
+    account = await _enable(client, await _register_and_login(client), clock)
+    new_password = secrets.token_urlsafe(16)
+    body = {"current_password": account.password, "new_password": new_password}
+
+    response = await client.post("/auth/password", json=body, headers=account.csrf)
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Authentication code required"
+    response = await client.post(
+        "/auth/password", json={**body, "code": "000000"}, headers=account.csrf
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid authentication code"
+
+    response = await client.post(
+        "/auth/password", json={**body, "code": account.code(clock)}, headers=account.csrf
+    )
+    assert response.status_code == 204, response.text
+    await _logout(client, account)
+    account.password = new_password
+    await _login_step_one(client, account)

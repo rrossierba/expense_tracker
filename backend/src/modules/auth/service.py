@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import (
+    BadRequestException,
     ConflictException,
     ForbiddenException,
     UnauthorizedException,
 )
+from src.core.password_policy import check_new_password
 from src.core.security import (
     create_access_token,
     create_refresh_token,
@@ -23,7 +25,8 @@ from src.core.security import (
 )
 from src.core.security_log import email_hash, log_security_event
 from src.modules.auth.models import RefreshToken, User
-from src.modules.auth.schemas import UserCreate, UserUpdate
+from src.modules.auth.schemas import PasswordChange, UserCreate, UserUpdate
+from src.modules.auth.two_factor import two_factor_service
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +91,7 @@ class AuthService:
         existing_user = await cls.get_by_email(db, user_in.email)
         if existing_user:
             raise ConflictException("An account with this email already exists")
+        check_new_password(user_in.password, user_in.email)
 
         user = User(
             email=user_in.email.lower(),
@@ -108,6 +112,28 @@ class AuthService:
         await db.commit()
         await db.refresh(user)
         return user
+
+    @staticmethod
+    async def change_password(
+        db: AsyncSession,
+        user: User,
+        password_in: PasswordChange,
+        current_family: str | None,
+    ) -> None:
+        """Replace the password and log out every other session of the user."""
+        await two_factor_service.confirm_identity(
+            db, user, password_in.current_password, password_in.code
+        )
+        if password_in.new_password == password_in.current_password:
+            raise BadRequestException("The new password must be different from the current one")
+        check_new_password(password_in.new_password, user.email)
+
+        user.password_hash = get_password_hash(password_in.new_password)
+        await two_factor_service.revoke_other_sessions(
+            db, user, keep_family=current_family, reason="password_change"
+        )
+        await db.commit()
+        log_security_event("password_changed", user_id=user.id, level=logging.WARNING)
 
     @classmethod
     async def authenticate_user(

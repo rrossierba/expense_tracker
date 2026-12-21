@@ -29,6 +29,7 @@ from src.core.security_log import log_security_event
 from src.modules.auth.schemas import (
     CsrfTokenResponse,
     PasswordAndCode,
+    PasswordChange,
     PasswordConfirmation,
     RecoveryCodesResponse,
     TwoFactorChallengeResponse,
@@ -281,6 +282,30 @@ async def update_current_user_profile(
 ) -> UserResponse:
     user = await auth_service.update_profile(db, current_user, user_in)
     return UserResponse.model_validate(user)
+
+
+@router.post(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Change the password",
+    responses={
+        400: {"description": "Incorrect password or code, or new password not accepted"},
+        429: {"description": "Too many failed attempts"},
+    },
+)
+async def change_password(
+    body: PasswordChange,
+    current_user: CurrentUser,
+    session_family: SessionFamily,
+    db: DBSession,
+) -> Response:
+    """Needs the current password, and a code when two-factor authentication is
+    enabled. The new password cannot be a common one or the email address.
+
+    Every other session of the user is logged out; this one stays open.
+    """
+    await auth_service.change_password(db, current_user, body, session_family)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ------------------------------------------------------------------------------

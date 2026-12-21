@@ -12,3 +12,4 @@ export type TwoFactorChallenge = components["schemas"]["TwoFactorChallengeRespon
 export type TwoFactorStatus = components["schemas"]["TwoFactorStatusResponse"];
 export type TwoFactorSetup = components["schemas"]["TwoFactorSetupResponse"];
 export type RecoveryCodes = components["schemas"]["RecoveryCodesResponse"];
+export type PasswordChangePayload = components["schemas"]["PasswordChange"];

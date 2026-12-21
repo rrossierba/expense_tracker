@@ -205,6 +205,20 @@ class TwoFactorService:
         if not await cls.verify_second_factor(db, user, code):
             raise BadRequestException("Invalid authentication code")
 
+    @classmethod
+    async def confirm_identity(
+        cls, db: AsyncSession, user: User, password: str, code: str | None
+    ) -> None:
+        """For sensitive changes: the password, plus a code when 2FA is enabled.
+        Failures count towards the same per-user limit as the 2FA codes."""
+        cls._require_password(user, password)
+        if not user.two_factor_enabled:
+            return
+        if not code:
+            raise BadRequestException("Authentication code required")
+        if not await cls.verify_second_factor(db, user, code):
+            raise BadRequestException("Invalid authentication code")
+
     # --------------------------------------------------------------------------
     # Recovery codes and other sessions
     # --------------------------------------------------------------------------
@@ -217,8 +231,8 @@ class TwoFactorService:
         return codes
 
     @staticmethod
-    async def _revoke_other_sessions(
-        db: AsyncSession, user: User, keep_family: str | None
+    async def revoke_other_sessions(
+        db: AsyncSession, user: User, keep_family: str | None, reason: str = "two_factor"
     ) -> None:
         """Log out every other session at once: once its refresh tokens are
         revoked, get_current_user refuses its access tokens too."""
@@ -231,7 +245,7 @@ class TwoFactorService:
             except ValueError:
                 pass
         await db.execute(
-            stmt.values(revoked_at=datetime.now(UTC), revoked_reason="two_factor")
+            stmt.values(revoked_at=datetime.now(UTC), revoked_reason=reason)
         )
 
     @staticmethod
@@ -284,7 +298,7 @@ class TwoFactorService:
 
         user.two_factor_enabled_at = datetime.now(UTC)
         codes = await cls._replace_recovery_codes(db, user)
-        await cls._revoke_other_sessions(db, user, keep_family=current_family)
+        await cls.revoke_other_sessions(db, user, keep_family=current_family)
         await db.commit()
         log_security_event("two_factor_enabled", user_id=user.id)
         return codes
@@ -303,7 +317,7 @@ class TwoFactorService:
         user.two_factor_enabled_at = None
         user.two_factor_last_step = None
         await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
-        await cls._revoke_other_sessions(db, user, keep_family=current_family)
+        await cls.revoke_other_sessions(db, user, keep_family=current_family)
         await db.commit()
         log_security_event("two_factor_disabled", user_id=user.id, level=logging.WARNING)
 
