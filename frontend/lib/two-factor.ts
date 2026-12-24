@@ -10,11 +10,24 @@ const MESSAGES: Record<string, string> = {
   "Two-factor authentication is not enabled": "La verifica in due passaggi non è attiva.",
 };
 
+/** Italian message for a 429, with the wait in minutes or hours when known. */
+function tooManyAttemptsMessage(retryAfter: number | null): string {
+  if (retryAfter === null) {
+    return "Troppi tentativi: riprova più tardi.";
+  }
+  const minutes = Math.ceil(retryAfter / 60);
+  if (minutes < 60) {
+    return `Troppi tentativi: riprova tra ${minutes === 1 ? "un minuto" : `${minutes} minuti`}.`;
+  }
+  const hours = Math.ceil(minutes / 60);
+  return `Troppi tentativi: riprova tra circa ${hours === 1 ? "un'ora" : `${hours} ore`}.`;
+}
+
 /** Italian message for an error of a two-factor operation, for display in forms. */
 export function twoFactorErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.status === 429) {
-      return "Troppi tentativi: riprova tra qualche minuto.";
+      return tooManyAttemptsMessage(error.retryAfter);
     }
     if (error.status === 503) {
       return "La verifica in due passaggi non è disponibile su questo server.";

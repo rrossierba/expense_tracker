@@ -183,9 +183,24 @@ class Settings(BaseSettings):
         default=20, gt=0, description="Login attempts per client IP per window"
     )
     LOGIN_MAX_FAILURES_PER_EMAIL: int = Field(
-        default=5, gt=0, description="Failed logins per email per window"
+        default=5, gt=0, description="Failed logins per email before the first block"
     )
-    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(
+        default=900, gt=0, description="Window of the IP limit, and first block of an email"
+    )
+    LOGIN_MAX_BLOCK_SECONDS: int = Field(
+        default=3600,
+        gt=0,
+        description=(
+            "Longest block of an email. Anyone who knows the address can cause it, "
+            "so it is shorter than the 2FA one"
+        ),
+    )
+    FAILURE_MEMORY_SECONDS: int = Field(
+        default=86400,
+        gt=0,
+        description="Failed logins and codes are forgotten after this long without a new one",
+    )
     REGISTER_MAX_ATTEMPTS_PER_IP: int = Field(
         default=10, gt=0, description="Registrations per client IP per window"
     )
@@ -213,9 +228,14 @@ class Settings(BaseSettings):
         description="Time to enter the code after the password was accepted",
     )
     TWO_FACTOR_MAX_FAILURES: int = Field(
-        default=5, gt=0, description="Wrong 2FA codes per user per window"
+        default=5, gt=0, description="Wrong 2FA codes per user before the first block"
     )
-    TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, gt=0)
+    TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS: int = Field(
+        default=900, gt=0, description="First block after too many wrong codes"
+    )
+    TWO_FACTOR_MAX_BLOCK_SECONDS: int = Field(
+        default=14400, gt=0, description="Longest block after repeated wrong codes"
+    )
 
     @field_validator("TOTP_ENCRYPTION_KEY")
     @classmethod

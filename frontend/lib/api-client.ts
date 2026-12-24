@@ -24,12 +24,20 @@ const NO_REFRESH_ENDPOINTS = [
 export class ApiClientError extends Error {
   status: number;
   data: unknown;
+  /** Seconds to wait before trying again, from the Retry-After header of a 429 */
+  retryAfter: number | null;
 
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    data?: unknown,
+    retryAfter: number | null = null
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
     this.data = data;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -236,7 +244,8 @@ export async function apiClient<T = unknown>(
     } catch {
       // response body was not JSON
     }
-    throw new ApiClientError(response.status, errorDetail, errorData);
+    const retryAfter = Number(response.headers.get("Retry-After")) || null;
+    throw new ApiClientError(response.status, errorDetail, errorData, retryAfter);
   }
 
   if (response.status === 204) {

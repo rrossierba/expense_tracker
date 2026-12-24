@@ -113,7 +113,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", CSRF_HEADER_NAME],
-    expose_headers=[CSRF_HEADER_NAME],
+    expose_headers=[CSRF_HEADER_NAME, "Retry-After"],
 )
 
 # Mount module routers under API prefix

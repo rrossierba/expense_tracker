@@ -24,8 +24,8 @@ from src.core.csrf import (
     session_family_from_cookies,
 )
 from src.core.dependencies import CurrentUser, DBSession, SessionFamily
-from src.core.exceptions import UnauthorizedException
-from src.core.rate_limit import client_ip, rate_limiter
+from src.core.exceptions import ForbiddenException, UnauthorizedException
+from src.core.rate_limit import client_ip, failure_blocker, rate_limiter
 from src.core.security import (
     TWO_FACTOR_TICKET_TYPE,
     create_two_factor_ticket,
@@ -112,7 +112,12 @@ async def login(
     ip_key = f"login:ip:{client_ip(request)}"
     email_key = f"login:email:{credentials.email.lower()}"
     rate_limiter.check(ip_key, settings.LOGIN_MAX_ATTEMPTS_PER_IP, window)
-    rate_limiter.check(email_key, settings.LOGIN_MAX_FAILURES_PER_EMAIL, window)
+    failure_blocker.attempt(
+        email_key,
+        limit=settings.LOGIN_MAX_FAILURES_PER_EMAIL,
+        first_block=window,
+        max_block=settings.LOGIN_MAX_BLOCK_SECONDS,
+    )
     rate_limiter.hit(ip_key, window)
 
     try:
@@ -121,10 +126,10 @@ async def login(
             email=credentials.email,
             password=credentials.password,
         )
-    except UnauthorizedException:
-        rate_limiter.hit(email_key, window)
+    except ForbiddenException:  # right password, inactive account
+        failure_blocker.reset(email_key)
         raise
-    rate_limiter.reset(email_key)
+    failure_blocker.reset(email_key)
 
     if user.two_factor_enabled:
         challenge = JSONResponse(
@@ -181,7 +186,7 @@ async def login_two_factor(
     if user is None or not user.is_active or not user.two_factor_enabled:
         raise expired
 
-    if not await two_factor_service.verify_second_factor(db, user, body.code):
+    if not await two_factor_service.verify_login_code(db, user, body.code):
         raise UnauthorizedException("Invalid authentication code")
 
     tokens = await auth_service.start_session(db, user)  # also saves the used code

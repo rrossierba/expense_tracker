@@ -53,7 +53,7 @@ export default function LoginPage() {
         setStep("code");
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Credenziali non valide. Riprova.");
+      setError(twoFactorErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }

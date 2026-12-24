@@ -261,6 +261,33 @@ async def test_wrong_codes_are_rate_limited(client: AsyncClient, clock: FakeCloc
     assert "retry-after" in response.headers
 
 
+async def test_blocked_login_codes_do_not_block_the_password_change(
+    client: AsyncClient, clock: FakeClock
+) -> None:
+    """Whoever has only the password cannot stop the owner, already signed in,
+    from changing it."""
+    account = await _enable(client, await _register_and_login(client), clock)
+    session = dict(client.cookies)
+    client.cookies.clear()
+    await _login_step_one(client, account)
+    for _ in range(settings.TWO_FACTOR_MAX_FAILURES):
+        await client.post("/auth/login/2fa", json={"code": "000000"})
+    response = await client.post("/auth/login/2fa", json={"code": account.code(clock)})
+    assert response.status_code == 429
+
+    client.cookies.clear()
+    response = await client.post(
+        "/auth/password",
+        json={
+            "current_password": account.password,
+            "new_password": secrets.token_urlsafe(16),
+            "code": account.code(clock),
+        },
+        headers={**account.csrf, "Cookie": f"{ACCESS}={session[ACCESS]}"},
+    )
+    assert response.status_code == 204, response.text
+
+
 async def test_enabling_logs_out_other_sessions(
     client: AsyncClient, clock: FakeClock
 ) -> None:

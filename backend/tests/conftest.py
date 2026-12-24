@@ -141,12 +141,14 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter() -> Iterator[None]:
-    """Clear the in-memory rate limiter before and after every test."""
-    from src.core.rate_limit import rate_limiter
+    """Clear the in-memory attempt limits before and after every test."""
+    from src.core.rate_limit import failure_blocker, rate_limiter
 
     rate_limiter.reset()
+    failure_blocker.reset()
     yield
     rate_limiter.reset()
+    failure_blocker.reset()
 
 
 @pytest.fixture

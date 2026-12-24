@@ -1,4 +1,8 @@
-"""In-memory sliding-window rate limiter.
+"""In-memory limits on attempts.
+
+`rate_limiter` counts every attempt in a sliding window (used per IP).
+`failure_blocker` counts consecutive failures of one account and makes the
+wait grow, so guessing for months is not worth it.
 
 State lives in the process: it resets on restart and is not shared between
 workers. That is enough for a single instance; with several workers or
@@ -8,6 +12,7 @@ replicas, move the counters to a shared store such as Redis.
 import logging
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
 
 from fastapi import Request
 
@@ -85,6 +90,87 @@ class SlidingWindowRateLimiter:
         self._hits_since_sweep = 0
 
 
+@dataclass
+class _Failures:
+    """Consecutive failures of a key; times are from `time.monotonic()`."""
+
+    count: int
+    last: float
+    blocked_until: float
+
+
+class ProgressiveBlocker:
+    """Blocks a key for longer and longer as its failures go on.
+
+    The first `limit` failures are free; the last of them starts a block of
+    `first_block` seconds. When a block ends one attempt is allowed, and if it
+    fails the next block lasts twice as long, up to `max_block`. A success
+    (`reset`), or FAILURE_MEMORY_SECONDS without failures, starts over.
+    """
+
+    _SWEEP_EVERY = 1000  # failures between removals of forgotten keys
+
+    def __init__(self) -> None:
+        self._failures: dict[str, _Failures] = {}
+        self._failures_since_sweep = 0
+
+    @staticmethod
+    def _forgotten(failures: _Failures, now: float) -> bool:
+        """True if the block is over and the last failure is old enough to start over."""
+        return now >= max(
+            failures.blocked_until, failures.last + settings.FAILURE_MEMORY_SECONDS
+        )
+
+    def check(self, key: str) -> None:
+        """Raise if `key` is blocked now. A refusal is logged as a security event.
+
+        Raises:
+            TooManyRequestsException: with the seconds to wait.
+        """
+        failures = self._failures.get(key)
+        if failures is None or not settings.RATE_LIMIT_ENABLED:
+            return
+        remaining = failures.blocked_until - time.monotonic()
+        if remaining > 0:
+            retry_after = int(remaining) + 1
+            _log_rate_limited(key, retry_after)
+            raise TooManyRequestsException(retry_after)
+
+    def record_failure(self, key: str, limit: int, first_block: int, max_block: int) -> None:
+        """Count a failure of `key`, blocking it from the `limit`-th one on."""
+        now = time.monotonic()
+        failures = self._failures.get(key)
+        if failures is None or self._forgotten(failures, now):
+            failures = self._failures[key] = _Failures(count=0, last=now, blocked_until=now)
+        failures.count += 1
+        failures.last = now
+        if failures.count >= limit:
+            doublings = min(failures.count - limit, 30)
+            failures.blocked_until = now + min(first_block * 2**doublings, max_block)
+
+        self._failures_since_sweep += 1
+        if self._failures_since_sweep >= self._SWEEP_EVERY:
+            for old in [k for k, f in self._failures.items() if self._forgotten(f, now)]:
+                del self._failures[old]
+            self._failures_since_sweep = 0
+
+    def attempt(self, key: str, limit: int, first_block: int, max_block: int) -> None:
+        """Count the attempt as failed before verifying it; `reset` on success.
+
+        The verification awaits the database: if failures were recorded after
+        it, many parallel requests would all pass `check` first.
+        """
+        self.check(key)
+        self.record_failure(key, limit, first_block, max_block)
+
+    def reset(self, key: str | None = None) -> None:
+        """Forget the failures of `key`, or of every key if `key` is None."""
+        if key is None:
+            self._failures.clear()
+        else:
+            self._failures.pop(key, None)
+
+
 def _log_rate_limited(key: str, retry_after: int) -> None:
     """Keys are `<action>:<kind>:<value>`. The value is logged by kind: an
     email only as a pseudonym, never as typed."""
@@ -113,6 +199,7 @@ def _log_rate_limited(key: str, retry_after: int) -> None:
 
 
 rate_limiter = SlidingWindowRateLimiter()
+failure_blocker = ProgressiveBlocker()
 
 
 def client_ip(request: Request) -> str:

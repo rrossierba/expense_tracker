@@ -226,7 +226,13 @@ Other protections:
   `Authorization: Bearer` header and send no cookies are not checked.
 - Login is limited per IP and per email (failed attempts), registration per IP;
   over the limit the API answers `429` with `Retry-After`. Counters are kept in
-  memory, per process.
+  memory, per process: a restart clears them.
+- Blocks on an account grow. After 5 failed logins an email is blocked for 15
+  minutes; from then on each new failure doubles the wait, up to 1 hour
+  (`LOGIN_MAX_BLOCK_SECONDS`). Wrong 2FA codes work the same way, up to 4 hours
+  (`TWO_FACTOR_MAX_BLOCK_SECONDS`): a year of guessing codes with a stolen
+  password has less than a 1% chance. A success, or 24 hours without failures
+  (`FAILURE_MEMORY_SECONDS`), starts over.
 - `COOKIE_SECURE` must stay `true` wherever the API is served over HTTPS; the
   development setup sets it to `false` because it runs on plain HTTP.
 - Content Security Policy: `frontend/proxy.ts` sets it on every page with a
@@ -263,8 +269,9 @@ is the email address. The check is local: nothing about the password leaves
 the server.
 
 `POST /api/v1/auth/password` (Settings > Password) changes the password. It
-needs the current password and, with 2FA enabled, a code; wrong attempts
-count towards the same per-user limit as the 2FA codes. Every other session
+needs the current password and, with 2FA enabled, a code; wrong attempts are
+limited per user, separately from the codes at login, so whoever stole only
+the password cannot stop the owner from changing it. Every other session
 of the user is logged out, the current one stays open. There is no password
 reset by email: the app sends no email.
 
@@ -285,8 +292,9 @@ Users can enable TOTP codes (RFC 6238, any authenticator app) from Settings:
 
 Secrets are encrypted with `TOTP_ENCRYPTION_KEY` (Fernet), separate from
 `SECRET_KEY`; recovery codes are stored as Argon2 hashes. Each app code is
-accepted once, and wrong passwords or codes are limited per user
-(`TWO_FACTOR_MAX_FAILURES` per `TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS`).
+accepted once, and wrong passwords or codes are limited per user: after
+`TWO_FACTOR_MAX_FAILURES` the first block lasts
+`TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS`, the next ones longer.
 `TOTP_ENCRYPTION_KEY` is required in production: back it up, because losing or
 changing it locks out every user with 2FA enabled.
 

@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import AppException, BadRequestException, ConflictException
-from src.core.rate_limit import rate_limiter
+from src.core.rate_limit import failure_blocker
 from src.core.security import get_password_hash, verify_password
 from src.core.security_log import log_security_event
 from src.modules.auth.models import RecoveryCode, RefreshToken, User
@@ -118,27 +118,32 @@ def _qr_code_svg(uri: str) -> str:
     return segno.make(uri, error="m").svg_data_uri(scale=5, border=2)
 
 
-def _rate_limit_key(user_id: uuid.UUID) -> str:
-    """Rate limiter key of the 2FA failures of a user."""
-    return f"2fa:user:{user_id}"
+def _login_key(user: User) -> str:
+    """Codes at login: anyone who knows the password can try them."""
+    return f"2fa:user:{user.id}"
 
 
-def _check_rate_limit(user: User) -> None:
-    """Refuse further 2FA attempts of a user with too many recent failures.
+def _confirm_key(user: User) -> str:
+    """Password and codes asked inside a session (password change, 2FA settings).
+
+    Separate from the login: whoever stole only the password can block the
+    second step of the login, but not stop the owner from changing it.
+    """
+    return f"confirm:user:{user.id}"
+
+
+def _attempt(key: str) -> None:
+    """Count a password or code attempt on `key` before verifying it.
 
     Raises:
-        TooManyRequestsException: if the user had too many recent 2FA failures.
+        TooManyRequestsException: if `key` is blocked.
     """
-    rate_limiter.check(
-        _rate_limit_key(user.id),
-        settings.TWO_FACTOR_MAX_FAILURES,
-        settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS,
+    failure_blocker.attempt(
+        key,
+        limit=settings.TWO_FACTOR_MAX_FAILURES,
+        first_block=settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS,
+        max_block=settings.TWO_FACTOR_MAX_BLOCK_SECONDS,
     )
-
-
-def _record_failure(user: User) -> None:
-    """Count a wrong password or code against the user's 2FA rate limit."""
-    rate_limiter.hit(_rate_limit_key(user.id), settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS)
 
 
 class TwoFactorService:
@@ -195,17 +200,23 @@ class TwoFactorService:
         return None
 
     @classmethod
-    async def verify_second_factor(cls, db: AsyncSession, user: User, code: str) -> bool:
-        """Check a TOTP or recovery code of a user with 2FA enabled (rate limited).
+    async def verify_login_code(cls, db: AsyncSession, user: User, code: str) -> bool:
+        """The second step of the login. The caller commits (see _verify_code)."""
+        return await cls._verify_code(db, user, code, _login_key(user))
+
+    @classmethod
+    async def _verify_code(cls, db: AsyncSession, user: User, code: str, key: str) -> bool:
+        """Check a TOTP or recovery code of a user with 2FA enabled, counting
+        failures on `key`.
 
         The caller commits, so a used recovery code or TOTP step is saved.
         """
-        _check_rate_limit(user)
         if not user.two_factor_enabled:
             return False
+        _attempt(key)
         factor = await cls._check_code(db, user, code, allow_recovery=True)
         if factor is not None:
-            rate_limiter.reset(_rate_limit_key(user.id))
+            failure_blocker.reset(key)
             # A recovery code in use may mean a lost phone, or a stolen code sheet
             log_security_event(
                 "two_factor_verified",
@@ -214,21 +225,21 @@ class TwoFactorService:
                 factor=factor,
             )
             return True
-        _record_failure(user)
         log_security_event("two_factor_failed", user_id=user.id, level=logging.WARNING)
         return False
 
     @classmethod
     def _require_password(cls, user: User, password: str) -> None:
-        """Check the user's password, counting failures against the 2FA rate limit.
+        """Check the user's password, counting failures against the confirmation limit.
 
         Raises:
-            TooManyRequestsException: if the user is rate limited.
+            TooManyRequestsException: if the user is blocked.
             BadRequestException: if the password is wrong.
         """
-        _check_rate_limit(user)
+        # No await between check and count: parallel requests cannot slip through
+        failure_blocker.check(_confirm_key(user))
         if not verify_password(password, user.password_hash):
-            _record_failure(user)
+            _attempt(_confirm_key(user))
             log_security_event(
                 "password_confirmation_failed", user_id=user.id, level=logging.WARNING
             )
@@ -248,7 +259,7 @@ class TwoFactorService:
         if not user.two_factor_enabled:
             raise BadRequestException("Two-factor authentication is not enabled")
         cls._require_password(user, password)
-        if not await cls.verify_second_factor(db, user, code):
+        if not await cls._verify_code(db, user, code, _confirm_key(user)):
             raise BadRequestException("Invalid authentication code")
 
     @classmethod
@@ -256,13 +267,14 @@ class TwoFactorService:
         cls, db: AsyncSession, user: User, password: str, code: str | None
     ) -> None:
         """For sensitive changes: the password, plus a code when 2FA is enabled.
-        Failures count towards the same per-user limit as the 2FA codes."""
+        Failures of both count towards the same per-user limit."""
         cls._require_password(user, password)
         if not user.two_factor_enabled:
+            failure_blocker.reset(_confirm_key(user))
             return
         if not code:
             raise BadRequestException("Authentication code required")
-        if not await cls.verify_second_factor(db, user, code):
+        if not await cls._verify_code(db, user, code, _confirm_key(user)):
             raise BadRequestException("Invalid authentication code")
 
     # --------------------------------------------------------------------------
@@ -352,14 +364,13 @@ class TwoFactorService:
         if user.two_factor_secret is None:
             raise BadRequestException("Start the two-factor setup first")
 
-        _check_rate_limit(user)
+        _attempt(_confirm_key(user))
         if await cls._check_code(db, user, code, allow_recovery=False) is None:
-            _record_failure(user)
             log_security_event(
                 "two_factor_failed", user_id=user.id, level=logging.WARNING, reason="setup"
             )
             raise BadRequestException("Invalid authentication code")
-        rate_limiter.reset(_rate_limit_key(user.id))
+        failure_blocker.reset(_confirm_key(user))
 
         user.two_factor_enabled_at = datetime.now(UTC)
         codes = await cls._replace_recovery_codes(db, user)
