@@ -3,10 +3,13 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
 from dateutil.relativedelta import relativedelta
 from httpx import AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.modules.transactions.models import RecurringTransaction
 from src.modules.transactions.service import recurring_service
 from tests.integration.helpers import AuthHeaders, create_account, get_balance
 
@@ -143,3 +146,83 @@ async def test_invalid_items_are_refused(
     item = await _create(client, owner, **base)
     response = await client.post(f"/recurring-transactions/{item['id']}/confirm", headers=other)
     assert response.status_code == 404
+
+
+async def test_a_failing_item_does_not_block_the_others(
+    client: AsyncClient, create_user, db_session: AsyncSession
+) -> None:
+    """One user's broken item must not stop the job for everybody."""
+    items = {}
+    accounts = {}
+    users = {name: await create_user() for name in ("before", "broken", "after")}
+    for name, headers in users.items():
+        accounts[name] = await create_account(client, headers, initial_balance="100.00")
+        items[name] = await _create(
+            client,
+            headers,
+            account_id=accounts[name]["id"],
+            amount="10.00",
+            type="EXPENSE",
+            frequency="YEARLY",
+            start_date=TODAY.isoformat(),
+            auto_create=True,
+        )
+    # Local noon of this day is before year 1 in UTC: the database refuses it.
+    # The API does not accept such a date, so it is written directly.
+    await client.patch("/auth/me", json={"timezone": "Etc/GMT-14"}, headers=users["broken"])
+    await db_session.execute(
+        update(RecurringTransaction)
+        .where(RecurringTransaction.id == items["broken"]["id"])
+        .values(start_date=date.min, next_execution_date=date.min)
+    )
+    await db_session.commit()
+
+    assert await recurring_service.process_due(db_session) == 2
+
+    for name, expected in (("before", "90.00"), ("broken", "100.00"), ("after", "90.00")):
+        balance = await get_balance(client, users[name], accounts[name]["id"])
+        assert balance == Decimal(expected), name
+
+
+@pytest.mark.parametrize("bad_date", ["0001-01-01", "1999-12-31", "2101-01-01", "9999-12-31"])
+async def test_dates_out_of_range_are_refused(
+    client: AsyncClient, auth_headers: AuthHeaders, bad_date: str
+) -> None:
+    account = await create_account(client, auth_headers)
+    base = {
+        "account_id": account["id"],
+        "amount": "10.00",
+        "type": "EXPENSE",
+        "frequency": "MONTHLY",
+        "start_date": TODAY.isoformat(),
+    }
+    created = await client.post(
+        "/recurring-transactions", json={**base, "start_date": bad_date}, headers=auth_headers
+    )
+    assert created.status_code == 422
+
+    item = await _create(client, auth_headers, **base)
+    for field in ("next_execution_date", "end_date"):
+        updated = await client.patch(
+            f"/recurring-transactions/{item['id']}", json={field: bad_date}, headers=auth_headers
+        )
+        assert updated.status_code == 422, field
+
+
+async def test_transaction_dates_are_limited(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    account = await create_account(client, auth_headers)
+    base = {"account_id": account["id"], "amount": "10.00", "type": "EXPENSE"}
+
+    async def create(when: str) -> int:
+        response = await client.post(
+            "/transactions", json={**base, "date": when}, headers=auth_headers
+        )
+        return response.status_code
+
+    # Midnight of 1 January 2000 in Rome, sent in UTC
+    assert await create("1999-12-31T23:00:00Z") == 201
+    assert await create("2100-12-31T12:00:00Z") == 201
+    assert await create("1999-12-30T12:00:00Z") == 422
+    assert await create("2101-01-02T12:00:00Z") == 422

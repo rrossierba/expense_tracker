@@ -577,7 +577,8 @@ class RecurringTransactionService:
 
         Missed occurrences are caught up (at most MAX_CATCH_UP per item).
         Rows are locked with SKIP LOCKED, so several workers never create the
-        same occurrence twice. Returns the number of transactions created.
+        same occurrence twice. An item that fails is logged and left as it was,
+        without stopping the others. Returns the number of transactions created.
         """
         now = now or datetime.now(UTC)
         # No time zone is more than 14 hours ahead of UTC
@@ -594,16 +595,29 @@ class RecurringTransactionService:
         )
         created = 0
         for item, timezone_name in (await db.execute(stmt)).all():
+            item_id = item.id  # a rollback expires the item
             today = _local_today(timezone_name, now)
             count = 0
-            while (
-                item.is_active
-                and item.next_execution_date <= today
-                and count < MAX_CATCH_UP
-            ):
-                db.add(_transaction_for(item, item.next_execution_date, timezone_name))
-                _advance(item)
-                count += 1
+            try:
+                async with db.begin_nested():  # flushed at the end of the block
+                    while (
+                        item.is_active
+                        and item.next_execution_date <= today
+                        and count < MAX_CATCH_UP
+                    ):
+                        db.add(
+                            _transaction_for(item, item.next_execution_date, timezone_name)
+                        )
+                        _advance(item)
+                        count += 1
+            except Exception as exc:
+                # Only the type: a database error's text includes the user's data
+                logger.error(
+                    "Could not process recurring transaction %s: %s",
+                    item_id,
+                    type(exc).__name__,
+                )
+                continue
             created += count
         await db.commit()
         return created

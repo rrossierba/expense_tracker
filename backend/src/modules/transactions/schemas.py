@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.core.periods import InputDate, InputDateTime
 from src.modules.categories.schemas import TagResponse
 from src.modules.transactions.models import RecurrenceFrequency, TransactionType
 
@@ -36,6 +37,7 @@ class TransactionBase(BaseModel):
 class TransactionCreate(TransactionBase):
     """Data to record a transaction, with the ids of its tags."""
 
+    date: InputDateTime
     tag_ids: list[uuid.UUID] = []
 
 
@@ -51,7 +53,7 @@ class TransactionUpdate(BaseModel):
     amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
     exchange_rate: Decimal | None = Field(default=None, gt=0)
     type: TransactionType | None = None
-    date: datetime | None = None
+    date: InputDateTime | None = None
     payee: str | None = Field(default=None, max_length=150)
     description: str | None = None
     receipt_url: str | None = Field(default=None, max_length=500)
@@ -97,7 +99,9 @@ class RecurringTransactionBase(BaseModel):
 class RecurringTransactionCreate(RecurringTransactionBase):
     """Data to register a recurring transaction."""
 
-    next_execution_date: date | None = Field(
+    start_date: InputDate
+    end_date: InputDate | None = None
+    next_execution_date: InputDate | None = Field(
         default=None, description="Defaults to start_date"
     )
 
@@ -129,8 +133,8 @@ class RecurringTransactionUpdate(BaseModel):
     description: str | None = None
     type: TransactionType | None = None
     frequency: RecurrenceFrequency | None = None
-    next_execution_date: date | None = None
-    end_date: date | None = None
+    next_execution_date: InputDate | None = None
+    end_date: InputDate | None = None
     auto_create: bool | None = None
     is_active: bool | None = None
 

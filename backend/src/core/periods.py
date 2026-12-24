@@ -8,13 +8,37 @@ PostgreSQL timestamps), so `date >= start AND date <= end` covers the period
 exactly.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
+from typing import Annotated
 from zoneinfo import ZoneInfo, available_timezones
 
 from dateutil.relativedelta import relativedelta
+from pydantic import AfterValidator, Field
 
 _ONE_MICROSECOND = timedelta(microseconds=1)
+
+# Dates accepted from clients. Extreme ones overflow when converted between time
+# zones or moved to the next occurrence. Responses are not limited, so rows
+# saved before this check can still be read.
+MIN_DATE = date(2000, 1, 1)
+MAX_DATE = date(2100, 12, 31)
+
+
+def _check_datetime_range(value: datetime) -> datetime:
+    """Accept MIN_DATE to MAX_DATE, with a day of margin for the time zone.
+
+    Raises:
+        ValueError: if the date is out of range.
+    """
+    margin = timedelta(days=1)
+    if not MIN_DATE - margin <= value.date() <= MAX_DATE + margin:
+        raise ValueError(f"The date must be between {MIN_DATE} and {MAX_DATE}")
+    return value
+
+
+InputDate = Annotated[date, Field(ge=MIN_DATE, le=MAX_DATE)]
+InputDateTime = Annotated[datetime, AfterValidator(_check_datetime_range)]
 
 
 @lru_cache(maxsize=1)
