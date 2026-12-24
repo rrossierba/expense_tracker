@@ -25,6 +25,7 @@ import type {
 import { useAuth } from "../providers/auth-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
+import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -68,6 +69,7 @@ function dateToLocalInput(value: string) {
 export default function TransactionsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [search, setSearch] = useState("");
@@ -197,6 +199,19 @@ export default function TransactionsPage() {
     } else {
       createTransaction.mutate(payload as TransactionCreatePayload);
     }
+  };
+
+  const askDelete = (transaction: Transaction) => {
+    const currency =
+      accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";
+    const name = transaction.payee || transaction.description || "Movimento";
+    confirm({
+      title: "Eliminare il movimento?",
+      message: `“${name}” del ${formatDate(transaction.date)}, ${formatCurrency(transaction.amount, currency)}, verrà eliminato definitivamente e i saldi saranno ricalcolati.`,
+      confirmLabel: "Elimina movimento",
+      danger: true,
+      onConfirm: () => deleteTransaction.mutateAsync(transaction.id),
+    });
   };
 
   const openForm = () => {
@@ -360,11 +375,7 @@ export default function TransactionsPage() {
                             aria-label="Elimina movimento"
                             title="Elimina"
                             disabled={deleteTransaction.isPending}
-                            onClick={() => {
-                              if (window.confirm("Eliminare definitivamente questo movimento?")) {
-                                deleteTransaction.mutate(transaction.id);
-                              }
-                            }}
+                            onClick={() => askDelete(transaction)}
                             className="rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -572,6 +583,8 @@ export default function TransactionsPage() {
           </form>
         )}
       </Modal>
+
+      {confirmDialog}
     </div>
   );
 }

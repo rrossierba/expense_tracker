@@ -13,6 +13,7 @@ import type {
 } from "../../types/category";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
+import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -31,6 +32,7 @@ function errorMessage(error: unknown) {
 /** Management of the user's categories and tags. */
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
   const [categoryModal, setCategoryModal] = useState(false);
   const [tagModal, setTagModal] = useState(false);
   const [categoryName, setCategoryName] = useState("");
@@ -74,6 +76,18 @@ export default function CategoriesPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tags"] }),
   });
 
+  const openCategoryForm = () => {
+    setCategoryName("");
+    setCategoryType("EXPENSE");
+    setCategoryColor("#10b981");
+    setCategoryModal(true);
+  };
+  const openTagForm = () => {
+    setTagName("");
+    setTagColor("#6366f1");
+    setTagModal(true);
+  };
+
   const submitCategory = (event: FormEvent) => {
     event.preventDefault();
     createCategory.mutate({
@@ -86,6 +100,23 @@ export default function CategoriesPage() {
     event.preventDefault();
     createTag.mutate({ name: tagName.trim(), color: tagColor });
   };
+
+  const askArchiveCategory = (category: Category) =>
+    confirm({
+      title: "Archiviare la categoria?",
+      message: `“${category.name}” non sarà più selezionabile e i suoi movimenti compariranno senza categoria nell'elenco. Dall'app non si può ripristinare.`,
+      confirmLabel: "Archivia categoria",
+      danger: true,
+      onConfirm: () => archiveCategory.mutateAsync(category.id),
+    });
+  const askDeleteTag = (tag: Tag) =>
+    confirm({
+      title: "Eliminare il tag?",
+      message: `“${tag.name}” verrà eliminato definitivamente e tolto da tutti i movimenti che lo usano.`,
+      confirmLabel: "Elimina tag",
+      danger: true,
+      onConfirm: () => deleteTag.mutateAsync(tag.id),
+    });
 
   return (
     <div className="space-y-8">
@@ -102,7 +133,7 @@ export default function CategoriesPage() {
               <h2 className="font-bold text-gray-950">Categorie</h2>
               <p className="mt-1 text-xs text-gray-400">Classifica entrate e uscite.</p>
             </div>
-            <button className={primaryButtonClass} onClick={() => setCategoryModal(true)}>
+            <button className={primaryButtonClass} onClick={openCategoryForm}>
               <Plus className="h-4 w-4" /> Categoria
             </button>
           </div>
@@ -132,7 +163,7 @@ export default function CategoriesPage() {
                       type="button"
                       aria-label={`Archivia ${category.name}`}
                       title="Archivia"
-                      onClick={() => archiveCategory.mutate(category.id)}
+                      onClick={() => askArchiveCategory(category)}
                       className="rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
                     >
                       <Archive className="h-4 w-4" />
@@ -150,7 +181,7 @@ export default function CategoriesPage() {
               <h2 className="font-bold text-gray-950">Tag personali</h2>
               <p className="mt-1 text-xs text-gray-400">Etichette trasversali e flessibili.</p>
             </div>
-            <button className={secondaryButtonClass} onClick={() => setTagModal(true)}>
+            <button className={secondaryButtonClass} onClick={openTagForm}>
               <Plus className="h-4 w-4" /> Tag
             </button>
           </div>
@@ -172,7 +203,7 @@ export default function CategoriesPage() {
                   <button
                     type="button"
                     aria-label={`Elimina tag ${tag.name}`}
-                    onClick={() => deleteTag.mutate(tag.id)}
+                    onClick={() => askDeleteTag(tag)}
                     className="rounded-full p-1 text-gray-300 transition hover:bg-red-100 hover:text-red-500"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -223,6 +254,8 @@ export default function CategoriesPage() {
           </div>
         </form>
       </Modal>
+
+      {confirmDialog}
     </div>
   );
 }

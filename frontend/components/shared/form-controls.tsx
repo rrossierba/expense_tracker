@@ -48,3 +48,7 @@ export const primaryButtonClass =
 /** Tailwind classes of secondary buttons (cancel, back). */
 export const secondaryButtonClass =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60";
+
+/** Tailwind classes of buttons that confirm a loss of data (delete, discard). */
+export const dangerButtonClass =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-red-200 transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60";

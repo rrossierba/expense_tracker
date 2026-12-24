@@ -16,6 +16,7 @@ import type {
 import { useAuth } from "../providers/auth-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
+import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -62,6 +63,7 @@ function errorMessage(error: unknown) {
 export default function RecurringPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
   const today = todayIn(user?.timezone);
 
   const [open, setOpen] = useState(false);
@@ -175,6 +177,29 @@ export default function RecurringPage() {
     });
   };
 
+  const itemLabel = (item: RecurringTransaction) =>
+    item.payee ||
+    item.description ||
+    categoriesById.get(item.category_id ?? "")?.name ||
+    typeLabels[item.type];
+
+  const askSkip = (item: RecurringTransaction) =>
+    confirm({
+      title: "Saltare la scadenza?",
+      message: `“${itemLabel(item)}” del ${formatDate(item.next_execution_date)} non verrà registrato e si passerà alla scadenza successiva. Dall'app non si può tornare indietro.`,
+      confirmLabel: "Salta scadenza",
+      danger: true,
+      onConfirm: () => skipItem.mutateAsync(item.id),
+    });
+  const askDelete = (item: RecurringTransaction) =>
+    confirm({
+      title: "Eliminare la ricorrenza?",
+      message: `“${itemLabel(item)}” verrà eliminata definitivamente e non creerà altri movimenti. Quelli già registrati restano.`,
+      confirmLabel: "Elimina ricorrenza",
+      danger: true,
+      onConfirm: () => deleteItem.mutateAsync(item.id),
+    });
+
   const items = recurringQuery.data ?? [];
   const actionError = [confirmItem, skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
 
@@ -221,11 +246,7 @@ export default function RecurringPage() {
               {items.map((item) => {
                 const account = accountsById.get(item.account_id);
                 const isDue = item.is_active && item.next_execution_date <= today;
-                const label =
-                  item.payee ||
-                  item.description ||
-                  categoriesById.get(item.category_id ?? "")?.name ||
-                  typeLabels[item.type];
+                const label = itemLabel(item);
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
                     <td className="px-5 py-4">
@@ -262,7 +283,7 @@ export default function RecurringPage() {
                             </button>
                             <button
                               title="Salta questa scadenza"
-                              onClick={() => skipItem.mutate(item.id)}
+                              onClick={() => askSkip(item)}
                               className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
                             >
                               <SkipForward className="h-4 w-4" />
@@ -278,7 +299,7 @@ export default function RecurringPage() {
                         </button>
                         <button
                           title="Elimina"
-                          onClick={() => deleteItem.mutate(item.id)}
+                          onClick={() => askDelete(item)}
                           className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -472,6 +493,8 @@ export default function RecurringPage() {
           </div>
         </form>
       </Modal>
+
+      {confirmDialog}
     </div>
   );
 }

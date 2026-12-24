@@ -17,6 +17,7 @@ import { formatCurrency } from "../../lib/utils";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
+import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -51,6 +52,7 @@ function errorMessage(error: unknown) {
 /** List of the user's financial accounts with balances, and a form to add one. */
 export default function AccountsPage() {
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("CHECKING");
@@ -87,6 +89,24 @@ export default function AccountsPage() {
     },
   });
 
+  const openForm = () => {
+    setName("");
+    setType("CHECKING");
+    setCurrency("EUR");
+    setInitialBalance("0");
+    setColor("#10b981");
+    setOpen(true);
+  };
+
+  const askArchive = (account: Account) =>
+    confirm({
+      title: "Archiviare il conto?",
+      message: `“${account.name}” uscirà dall'elenco e dal saldo complessivo; i suoi movimenti restano. Dall'app non si può ripristinare. Eventuali ricorrenze collegate restano attive: se non servono più, mettile in pausa.`,
+      confirmLabel: "Archivia conto",
+      danger: true,
+      onConfirm: () => archiveAccount.mutateAsync(account.id),
+    });
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     createAccount.mutate({
@@ -110,7 +130,7 @@ export default function AccountsPage() {
         title="Conti finanziari"
         description="Riunisci conti, carte e liquidità in un'unica vista aggiornata."
         action={
-          <button className={primaryButtonClass} onClick={() => setOpen(true)}>
+          <button className={primaryButtonClass} onClick={openForm}>
             <Plus className="h-4 w-4" /> Nuovo conto
           </button>
         }
@@ -167,11 +187,7 @@ export default function AccountsPage() {
                     title="Archivia conto"
                     aria-label={`Archivia ${account.name}`}
                     disabled={archiveAccount.isPending}
-                    onClick={() => {
-                      if (window.confirm(`Archiviare il conto “${account.name}”?`)) {
-                        archiveAccount.mutate(account.id);
-                      }
-                    }}
+                    onClick={() => askArchive(account)}
                     className="rounded-xl p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
                   >
                     <Archive className="h-4 w-4" />
@@ -272,6 +288,8 @@ export default function AccountsPage() {
           </div>
         </form>
       </Modal>
+
+      {confirmDialog}
     </div>
   );
 }

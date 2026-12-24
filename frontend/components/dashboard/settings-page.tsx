@@ -12,6 +12,7 @@ import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../type
 import { PageHeader } from "../shared/page-header";
 import { PasswordSettings } from "./password-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
+import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import {
   Field,
@@ -33,6 +34,16 @@ function todayValue() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
+/** Rate value in Italian format, with all its decimals. */
+function formatRate(rate: number | string) {
+  return Number(rate).toLocaleString("it-IT", { maximumFractionDigits: 10 });
+}
+
+/** A manual rate as text, e.g. `1 USD = 0,92 EUR`. */
+function rateLabel(rate: ExchangeRate) {
+  return `1 ${rate.base_currency} = ${formatRate(rate.rate)} ${rate.quote_currency}`;
+}
+
 /** Queries whose amounts depend on the base currency or the exchange rates. */
 const ANALYTICS_KEYS = [
   ["dashboard-summary"],
@@ -49,6 +60,7 @@ const ANALYTICS_KEYS = [
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirm();
 
   // Kept here: the preferences form remounts after a change is saved
   const [profileSaved, setProfileSaved] = useState(false);
@@ -89,13 +101,39 @@ export default function SettingsPage() {
 
   const handleRate = (event: FormEvent) => {
     event.preventDefault();
-    saveRate.mutate({
+    const payload: ManualRatePayload = {
       base_currency: rateBase,
       quote_currency: rateQuote,
       rate: Number(rateValue),
       rate_date: rateDate,
+    };
+    // The backend replaces the rate of the same pair and date
+    const existing = manualRates.data?.find(
+      (rate) =>
+        rate.base_currency === rateBase &&
+        rate.quote_currency === rateQuote &&
+        rate.rate_date === rateDate
+    );
+    if (!existing || Number(existing.rate) === payload.rate) {
+      saveRate.mutate(payload);
+      return;
+    }
+    confirm({
+      title: "Sostituire il tasso?",
+      message: `Dal ${formatDate(rateDate)} esiste già il tasso ${rateLabel(existing)}. Verrà sostituito con ${formatRate(rateValue)}.`,
+      confirmLabel: "Sostituisci tasso",
+      onConfirm: () => saveRate.mutateAsync(payload),
     });
   };
+
+  const askDeleteRate = (rate: ExchangeRate) =>
+    confirm({
+      title: "Eliminare il tasso?",
+      message: `Il tasso ${rateLabel(rate)} dal ${formatDate(rate.rate_date)} verrà eliminato definitivamente. Totali, budget e grafici potrebbero cambiare.`,
+      confirmLabel: "Elimina tasso",
+      danger: true,
+      onConfirm: () => deleteRate.mutateAsync(rate.id),
+    });
 
   const sourceLabel = (rate: ConversionRate) =>
     rate.source === "MANUAL" ? "Manuale" : rate.source === "ECB" ? "BCE" : "—";
@@ -241,15 +279,13 @@ export default function SettingsPage() {
               {(manualRates.data ?? []).map((rate) => (
                 <li key={rate.id} className="flex items-center justify-between py-2.5 text-sm">
                   <span className="text-gray-800">
-                    1 {rate.base_currency} ={" "}
-                    {Number(rate.rate).toLocaleString("it-IT", { maximumFractionDigits: 10 })}{" "}
-                    {rate.quote_currency}
+                    {rateLabel(rate)}
                     <span className="ml-2 text-gray-400">dal {formatDate(rate.rate_date)}</span>
                   </span>
                   <button
                     type="button"
                     title="Elimina tasso"
-                    onClick={() => deleteRate.mutate(rate.id)}
+                    onClick={() => askDeleteRate(rate)}
                     className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -260,6 +296,8 @@ export default function SettingsPage() {
           )}
         </div>
       </section>
+
+      {confirmDialog}
     </div>
   );
 }
