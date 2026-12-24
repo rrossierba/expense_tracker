@@ -36,6 +36,8 @@ export default function BudgetsPage() {
   const [threshold, setThreshold] = useState("80");
   const [goalName, setGoalName] = useState("");
   const [goalTarget, setGoalTarget] = useState("");
+  const [depositTarget, setDepositTarget] = useState<SavingsGoal | null>(null);
+  const [depositAmount, setDepositAmount] = useState("");
 
   const budgetsQuery = useQuery<Budget[]>({ queryKey: ["budgets"], queryFn: () => api.get<Budget[]>("/budgets") });
   const goalsQuery = useQuery<SavingsGoal[]>({ queryKey: ["savings-goals"], queryFn: () => api.get<SavingsGoal[]>("/savings-goals") });
@@ -74,7 +76,10 @@ export default function BudgetsPage() {
   const depositGoal = useMutation({
     mutationFn: ({ id, amount }: { id: string; amount: number }) =>
       api.post<SavingsGoal>(`/savings-goals/${id}/deposit`, { amount }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savings-goals"] }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+      setDepositTarget(null);
+    },
   });
 
   const budgetName = (budget: Budget) =>
@@ -92,6 +97,11 @@ export default function BudgetsPage() {
     setGoalTarget("");
     setGoalModal(true);
   };
+  const openDepositForm = (goal: SavingsGoal) => {
+    setDepositAmount("");
+    depositGoal.reset();
+    setDepositTarget(goal);
+  };
 
   const submitBudget = (event: FormEvent) => {
     event.preventDefault();
@@ -100,6 +110,10 @@ export default function BudgetsPage() {
   const submitGoal = (event: FormEvent) => {
     event.preventDefault();
     createGoal.mutate({ name: goalName.trim(), target_amount: Number(goalTarget), color: "#10b981", icon: "target" });
+  };
+  const submitDeposit = (event: FormEvent) => {
+    event.preventDefault();
+    if (depositTarget) depositGoal.mutate({ id: depositTarget.id, amount: Number(depositAmount) });
   };
 
   const askDeleteBudget = (budget: Budget) =>
@@ -166,7 +180,7 @@ export default function BudgetsPage() {
                   <div className="flex items-start justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300"><Target className="h-5 w-5" /></div><div><p className="text-sm font-bold">{goal.name}</p><p className="mt-0.5 text-xs text-gray-400">{goal.progress_percentage.toFixed(0)}% completato</p></div></div><button aria-label="Elimina obiettivo" onClick={() => askDeleteGoal(goal)} className="rounded-lg p-2 text-gray-500 transition hover:bg-white/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button></div>
                   <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.min(goal.progress_percentage, 100)}%` }} /></div>
                   <div className="mt-4 flex items-end justify-between"><p className="text-lg font-extrabold">{formatCurrency(goal.current_amount, currency)}</p><p className="text-xs text-gray-400">Obiettivo {formatCurrency(goal.target_amount, currency)}</p></div>
-                  {!goal.is_completed && <button type="button" onClick={() => { const value = window.prompt("Quanto vuoi aggiungere?"); const amount = Number(value); if (amount > 0) depositGoal.mutate({ id: goal.id, amount }); }} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/15"><Wallet className="h-3.5 w-3.5" /> Aggiungi fondi</button>}
+                  {!goal.is_completed && <button type="button" onClick={() => openDepositForm(goal)} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/15"><Wallet className="h-3.5 w-3.5" /> Aggiungi fondi</button>}
                 </article>
               ))}
             </div>
@@ -191,6 +205,22 @@ export default function BudgetsPage() {
           <FormError message={createGoal.isError ? errorMessage(createGoal.error) : null} />
           <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setGoalModal(false)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={createGoal.isPending}>Crea obiettivo</button></div>
         </form>
+      </Modal>
+
+      <Modal open={depositTarget !== null} onClose={() => setDepositTarget(null)} title="Aggiungi fondi" description={depositTarget?.name}>
+        {depositTarget && (
+          <form className="space-y-5" onSubmit={submitDeposit}>
+            <Field
+              label="Importo da aggiungere"
+              htmlFor="deposit-amount"
+              hint={`Nuovo totale: ${formatCurrency(Number(depositTarget.current_amount) + Number(depositAmount), currency)} di ${formatCurrency(depositTarget.target_amount, currency)}`}
+            >
+              <TextInput id="deposit-amount" autoFocus required min="0.01" step="0.01" type="number" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} />
+            </Field>
+            <FormError message={depositGoal.isError ? errorMessage(depositGoal.error) : null} />
+            <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setDepositTarget(null)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={depositGoal.isPending}>Aggiungi fondi</button></div>
+          </form>
+        )}
       </Modal>
 
       {confirmDialog}
