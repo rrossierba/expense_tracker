@@ -36,10 +36,27 @@ development):
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Then start the services:
+Then start the database and the backend:
 
 ```bash
 docker compose up --build
+```
+
+and, in another terminal, the frontend on the host, so that every change shows
+up immediately without rebuilding an image:
+
+```bash
+cd frontend
+cp .env.local.example .env.local   # first time only
+npm install                        # first time, or when dependencies change
+npm run dev
+```
+
+To run the frontend in a container too, use the `full` profile instead of
+`npm run dev` (both use port 3000):
+
+```bash
+docker compose --profile full up --build
 ```
 
 The services are available at:
@@ -55,13 +72,14 @@ the frontend). If containers created before this change are still around,
 recreate their anonymous volumes once so they are not owned by root:
 
 ```bash
-docker compose up --build --renew-anon-volumes
+docker compose --profile full up --build --renew-anon-volumes
 ```
 
-To stop the services:
+To stop the services (without `--profile full`, a running frontend container is
+left up):
 
 ```bash
-docker compose down
+docker compose --profile full down
 ```
 
 ## Run services locally

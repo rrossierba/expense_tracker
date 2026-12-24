@@ -1,4 +1,7 @@
 # Development stack: hot reload, debug, plain HTTP. See compose.prod.yaml for production.
+#
+#   docker compose up                  database and backend (run the frontend with `npm run dev`)
+#   docker compose --profile full up   the frontend container too
 services:
   db:
     image: postgres:16-alpine
@@ -59,6 +62,8 @@ services:
       dockerfile: Dockerfile
       target: dev
     container_name: expense_tracker_frontend
+    # Started only with `--profile full`: by default the frontend runs on the host
+    profiles: ["full"]
     restart: unless-stopped
     depends_on:
       - backend
