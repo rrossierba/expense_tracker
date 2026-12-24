@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { dueOccurrences } from "../../lib/recurrence";
 import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
@@ -54,6 +55,13 @@ const MOVEMENT_KEYS = [
 /** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
+}
+
+/** Tells how many past-due movements an automatic item is about to create. */
+function createdMessage(count: number) {
+  return count === 1
+    ? "entro un'ora verrà registrato 1 movimento."
+    : `entro un'ora inizierà la registrazione di ${count} movimenti.`;
 }
 
 /**
@@ -161,7 +169,7 @@ export default function RecurringPage() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    createItem.mutate({
+    const payload: RecurringTransactionCreatePayload = {
       type,
       account_id: accountId,
       destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
@@ -174,6 +182,21 @@ export default function RecurringPage() {
       payee: payee.trim() || null,
       description: description.trim() || null,
       auto_create: autoCreate,
+    };
+    // An automatic item that starts in the past records its past occurrences too
+    if (!autoCreate || startDate >= today) {
+      createItem.mutate(payload);
+      return;
+    }
+    const count = dueOccurrences(
+      { start: startDate, next: startDate, end: endDate || null, frequency },
+      today
+    );
+    confirm({
+      title: "Registrare anche gli arretrati?",
+      message: `La data di inizio è passata: ${createdMessage(count)}`,
+      confirmLabel: "Salva ricorrenza",
+      onConfirm: () => createItem.mutateAsync(payload),
     });
   };
 
@@ -183,6 +206,27 @@ export default function RecurringPage() {
     categoriesById.get(item.category_id ?? "")?.name ||
     typeLabels[item.type];
 
+  const handleToggle = (item: RecurringTransaction) => {
+    if (item.is_active || !item.auto_create || item.next_execution_date >= today) {
+      toggleItem.mutate(item);
+      return;
+    }
+    const count = dueOccurrences(
+      {
+        start: item.start_date,
+        next: item.next_execution_date,
+        end: item.end_date ?? null,
+        frequency: item.frequency,
+      },
+      today
+    );
+    confirm({
+      title: "Riattivare la ricorrenza?",
+      message: `“${itemLabel(item)}” ha scadenze arretrate dal ${formatDate(item.next_execution_date)}: ${createdMessage(count)}`,
+      confirmLabel: "Riattiva",
+      onConfirm: () => toggleItem.mutateAsync(item),
+    });
+  };
   const askSkip = (item: RecurringTransaction) =>
     confirm({
       title: "Saltare la scadenza?",
@@ -292,7 +336,7 @@ export default function RecurringPage() {
                         )}
                         <button
                           title={item.is_active ? "Metti in pausa" : "Riattiva"}
-                          onClick={() => toggleItem.mutate(item)}
+                          onClick={() => handleToggle(item)}
                           className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
                         >
                           {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
