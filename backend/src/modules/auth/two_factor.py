@@ -103,8 +103,9 @@ def _normalize(code: str) -> str:
 
 
 def _is_totp_code(code: str) -> bool:
-    """True if a normalized code has the TOTP format (6 digits)."""
-    return len(code) == 6 and code.isdigit()
+    """True if a normalized code has the TOTP format (6 ASCII digits)."""
+    # isdigit() alone also accepts other scripts, which compare_digest refuses
+    return len(code) == 6 and code.isascii() and code.isdigit()
 
 
 def _new_recovery_code() -> str:

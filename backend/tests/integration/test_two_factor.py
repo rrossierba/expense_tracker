@@ -445,3 +445,17 @@ async def test_change_password_needs_a_code(client: AsyncClient, clock: FakeCloc
     await _logout(client, account)
     account.password = new_password
     await _login_step_one(client, account)
+
+
+@pytest.mark.parametrize("code", ["١٢٣٤٥٦", "１２３４５６", "²²²²²²"])
+async def test_codes_with_non_ascii_digits_are_just_wrong(
+    client: AsyncClient, clock: FakeClock, code: str, security_events
+) -> None:
+    account = await _enable(client, await _register_and_login(client), clock)
+    await _logout(client, account)
+    await _login_step_one(client, account)
+
+    response = await client.post("/auth/login/2fa", json={"code": code})
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid authentication code"
+    assert len(security_events.named("two_factor_failed")) == 1
