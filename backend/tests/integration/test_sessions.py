@@ -1,12 +1,20 @@
 """Session cookies, refresh token rotation and revocation, CSRF origin check."""
 
+import asyncio
 import secrets
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from src.core.config import settings
 from src.core.csrf import CSRF_HEADER_NAME
+from src.core.exceptions import UnauthorizedException
+from src.modules.auth.models import User
+from src.modules.auth.service import auth_service
+from src.modules.auth.two_factor import two_factor_service
 
 ACCESS = settings.ACCESS_COOKIE_NAME
 REFRESH = settings.REFRESH_COOKIE_NAME
@@ -87,6 +95,83 @@ async def test_concurrent_refresh_is_tolerated_within_the_grace_period(
 
     # A second tab refreshes with the same token a moment later
     assert await _refresh_with(client, shared) == 204
+
+
+async def test_grace_period_does_not_reopen_a_session_after_logout(
+    client: AsyncClient,
+) -> None:
+    csrf = await _login(client)
+    rotated = client.cookies[REFRESH]
+    assert (await client.post("/auth/refresh", headers=csrf)).status_code == 204
+    assert (await client.post("/auth/logout", headers=csrf)).status_code == 204
+
+    assert await _refresh_with(client, rotated) == 401
+
+
+async def test_grace_period_does_not_reopen_a_session_after_password_change(
+    client: AsyncClient,
+) -> None:
+    credentials = {
+        "email": f"session-{secrets.token_hex(6)}@example.com",
+        "password": secrets.token_urlsafe(16),
+    }
+    assert (await client.post("/auth/register", json=credentials)).status_code == 201
+    other = await client.post("/auth/login", json=credentials)
+    rotated = client.cookies[REFRESH]
+    csrf = {CSRF_HEADER_NAME: other.headers[CSRF_HEADER_NAME]}
+    assert (await client.post("/auth/refresh", headers=csrf)).status_code == 204
+
+    client.cookies.clear()
+    current = await client.post("/auth/login", json=credentials)
+    response = await client.post(
+        "/auth/password",
+        json={
+            "current_password": credentials["password"],
+            "new_password": secrets.token_urlsafe(16),
+        },
+        headers={CSRF_HEADER_NAME: current.headers[CSRF_HEADER_NAME]},
+    )
+    assert response.status_code == 204, response.text
+
+    assert await _refresh_with(client, rotated) == 401
+
+
+async def test_refresh_waits_for_a_revocation_in_progress(migrated_database: str) -> None:
+    """A refresh that starts while the sessions are being revoked cannot leave
+    a new token behind. Needs two real connections, so the data is committed
+    and deleted at the end."""
+    engine = create_async_engine(migrated_database, poolclass=NullPool)
+    try:
+        async with (
+            AsyncSession(engine, expire_on_commit=False) as revoking,
+            AsyncSession(engine, expire_on_commit=False) as refreshing,
+        ):
+            user = User(
+                email=f"race-{secrets.token_hex(6)}@example.com", password_hash="unused"
+            )
+            revoking.add(user)
+            await revoking.commit()
+            try:
+                tokens = await auth_service.start_session(revoking, user)
+                # Revoked, not committed yet
+                await two_factor_service.revoke_other_sessions(
+                    revoking, user, keep_family=None
+                )
+                refresh = asyncio.create_task(
+                    auth_service.rotate_refresh_token(refreshing, tokens.refresh_token)
+                )
+                done, _ = await asyncio.wait({refresh}, timeout=0.5)
+                assert not done, "the refresh did not wait for the revocation"
+
+                await revoking.commit()
+                with pytest.raises(UnauthorizedException):
+                    await refresh
+            finally:
+                await refreshing.rollback()
+                await revoking.execute(delete(User).where(User.id == user.id))
+                await revoking.commit()
+    finally:
+        await engine.dispose()
 
 
 async def test_logout_revokes_the_refresh_token_and_clears_cookies(

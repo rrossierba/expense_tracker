@@ -32,7 +32,7 @@ from src.core.security import (
 from src.core.security_log import email_hash, log_security_event
 from src.modules.auth.models import RefreshToken, User
 from src.modules.auth.schemas import PasswordChange, UserCreate, UserUpdate
-from src.modules.auth.two_factor import two_factor_service
+from src.modules.auth.two_factor import lock_user_sessions, two_factor_service
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +239,17 @@ class AuthService:
         )
 
     @staticmethod
+    async def _is_family_open(db: AsyncSession, family_id: uuid.UUID) -> bool:
+        """True while the session has a refresh token that is not revoked."""
+        stmt = select(
+            exists().where(
+                RefreshToken.family_id == family_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+        )
+        return bool(await db.scalar(stmt))
+
+    @staticmethod
     def _decode_refresh_token(refresh_token: str) -> dict[str, Any]:
         """Return the claims of a valid refresh token.
 
@@ -279,6 +290,7 @@ class AuthService:
         except (KeyError, TypeError, ValueError):
             raise UnauthorizedException("Invalid refresh token") from None
 
+        await lock_user_sessions(db, user_id)
         stored = await db.get(RefreshToken, jti)
         if stored is None or stored.user_id != user_id:
             raise UnauthorizedException("Invalid refresh token") from None
@@ -286,8 +298,13 @@ class AuthService:
         now = datetime.now(UTC)
         if stored.revoked_at is not None:
             grace = timedelta(seconds=settings.REFRESH_TOKEN_REUSE_GRACE_SECONDS)
-            if stored.revoked_reason == "rotated" and now - stored.revoked_at <= grace:
-                # Concurrent refresh (e.g. two tabs): allow it within the grace period
+            if (
+                stored.revoked_reason == "rotated"
+                and now - stored.revoked_at <= grace
+                and await cls._is_family_open(db, stored.family_id)
+            ):
+                # Concurrent refresh (e.g. two tabs): allow it within the grace
+                # period, unless the session was closed in the meantime
                 tokens = await cls._issue_tokens(db, user_id, stored.family_id)
                 await db.commit()
                 return tokens
@@ -326,11 +343,13 @@ class AuthService:
         try:
             payload = cls._decode_refresh_token(refresh_token)
             family_id = uuid.UUID(payload["fam"])
+            user_id = uuid.UUID(payload["sub"])
         except (UnauthorizedException, KeyError, TypeError, ValueError):
             return  # nothing valid to revoke: the cookies are cleared anyway
+        await lock_user_sessions(db, user_id)
         await cls._revoke_family(db, family_id, reason="logout")
         await db.commit()
-        log_security_event("logout", user_id=payload.get("sub"), family_id=family_id)
+        log_security_event("logout", user_id=user_id, family_id=family_id)
 
 
 auth_service = AuthService()

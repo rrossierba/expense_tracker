@@ -146,6 +146,18 @@ def _attempt(key: str) -> None:
     )
 
 
+async def lock_user_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Make refreshes and revocations of a user's sessions run one at a time.
+
+    Without it, a refresh in progress could add a new token right after the
+    revocation, which would not see it. The lock is on the user row and lasts
+    until the caller commits or rolls back.
+    """
+    await db.execute(
+        select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+    )
+
+
 class TwoFactorService:
     """Setup, verification and removal of TOTP two-factor authentication."""
 
@@ -299,6 +311,7 @@ class TwoFactorService:
     ) -> None:
         """Log out every other session at once: once its refresh tokens are
         revoked, get_current_user refuses its access tokens too."""
+        await lock_user_sessions(db, user.id)
         stmt = update(RefreshToken).where(
             RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)
         )
