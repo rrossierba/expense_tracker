@@ -1,10 +1,12 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
+/** Join class names, resolving conflicting Tailwind classes (the last one wins). */
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
+/** Format an amount as currency with two decimals; invalid amounts show as `0,00 €`. */
 export function formatCurrency(
   amount: number | string,
   currency: string = "EUR",
@@ -21,6 +23,7 @@ export function formatCurrency(
   }).format(numericAmount);
 }
 
+/** Format a date as day, short month and year; empty string if invalid. */
 export function formatDate(
   dateString: string | Date,
   locale: string = "it-IT"
@@ -35,6 +38,7 @@ export function formatDate(
   }).format(date);
 }
 
+/** Like {@link formatDate}, with hours and minutes. */
 export function formatDateTime(
   dateString: string | Date,
   locale: string = "it-IT"

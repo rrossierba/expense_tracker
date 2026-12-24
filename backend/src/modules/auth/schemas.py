@@ -1,3 +1,5 @@
+"""Request and response schemas of authentication and the user profile."""
+
 import uuid
 from datetime import datetime
 from typing import Literal
@@ -8,6 +10,11 @@ from src.core.periods import is_valid_timezone
 
 
 def _check_currency(value: str | None) -> str | None:
+    """Normalize a currency code to upper case; None passes through.
+
+    Raises:
+        ValueError: if it is not three ASCII letters.
+    """
     if value is None:
         return None
     code = value.upper()
@@ -17,12 +24,19 @@ def _check_currency(value: str | None) -> str | None:
 
 
 def _check_timezone(value: str | None) -> str | None:
+    """Accept only IANA time zone names; None passes through.
+
+    Raises:
+        ValueError: if the time zone is unknown.
+    """
     if value is not None and not is_valid_timezone(value):
         raise ValueError("Unknown time zone, use an IANA name such as Europe/Rome")
     return value
 
 
 class UserBase(BaseModel):
+    """Profile fields shared by registration and responses."""
+
     email: EmailStr
     base_currency: str = Field(default="EUR", min_length=3, max_length=3)
     timezone: str = Field(default="UTC", max_length=64)
@@ -32,6 +46,8 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
+    """Data to register a new user."""
+
     password: str = Field(
         ...,
         min_length=8,
@@ -51,6 +67,8 @@ class UserUpdate(BaseModel):
 
 
 class UserResponse(UserBase):
+    """The user's profile. Never includes the password or 2FA secrets."""
+
     id: uuid.UUID
     is_active: bool
     two_factor_enabled: bool
@@ -61,17 +79,23 @@ class UserResponse(UserBase):
 
 
 class UserLogin(BaseModel):
+    """Credentials of the first login step."""
+
     email: EmailStr
     password: str
 
 
 class TokenPayload(BaseModel):
+    """Standard claims of the JWTs issued by the API."""
+
     sub: str
     type: str
     exp: int | None = None
 
 
 class CsrfTokenResponse(BaseModel):
+    """CSRF token of the current session, for the X-CSRF-Token header."""
+
     csrf_token: str
 
 
@@ -85,6 +109,8 @@ class TwoFactorChallengeResponse(BaseModel):
 
 
 class TwoFactorCode(BaseModel):
+    """A code that confirms the second factor."""
+
     code: str = Field(
         ...,
         min_length=6,
@@ -94,6 +120,8 @@ class TwoFactorCode(BaseModel):
 
 
 class PasswordConfirmation(BaseModel):
+    """The current password, asked again for sensitive changes."""
+
     password: str = Field(..., min_length=1, max_length=128)
 
 
@@ -114,19 +142,27 @@ class PasswordChange(BaseModel):
 
 
 class PasswordAndCode(PasswordConfirmation, TwoFactorCode):
+    """Password and second factor, both needed for sensitive 2FA changes."""
+
     pass
 
 
 class TwoFactorSetupResponse(BaseModel):
+    """A new TOTP secret, to add to an authenticator app."""
+
     secret: str = Field(description="Base32 secret, for manual entry in the app")
     otpauth_uri: str
     qr_code_svg: str = Field(description="The otpauth URI as an SVG QR code (data URI)")
 
 
 class RecoveryCodesResponse(BaseModel):
+    """Newly generated one-time recovery codes."""
+
     recovery_codes: list[str] = Field(description="Shown only once: store them safely")
 
 
 class TwoFactorStatusResponse(BaseModel):
+    """2FA state of the current user."""
+
     enabled: bool
     recovery_codes_remaining: int

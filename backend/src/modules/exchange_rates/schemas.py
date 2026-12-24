@@ -1,3 +1,5 @@
+"""Request and response schemas of the exchange rates."""
+
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -8,6 +10,11 @@ from src.modules.exchange_rates.models import RateSource
 
 
 def _currency(value: str) -> str:
+    """Normalize a currency code to upper case.
+
+    Raises:
+        ValueError: if it is not three ASCII letters.
+    """
     code = value.upper()
     if not (len(code) == 3 and code.isascii() and code.isalpha()):
         raise ValueError("Currency must be an ISO 4217 code such as EUR or USD")
@@ -27,12 +34,19 @@ class ManualRateCreate(BaseModel):
 
     @model_validator(mode="after")
     def different_currencies(self) -> "ManualRateCreate":
+        """Refuse a rate between a currency and itself.
+
+        Raises:
+            ValueError: if both currencies are the same.
+        """
         if self.base_currency == self.quote_currency:
             raise ValueError("base_currency and quote_currency must be different")
         return self
 
 
 class ExchangeRateResponse(BaseModel):
+    """A stored exchange rate (ECB or manual)."""
+
     id: uuid.UUID
     base_currency: str
     quote_currency: str

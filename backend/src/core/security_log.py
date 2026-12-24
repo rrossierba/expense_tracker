@@ -46,6 +46,7 @@ Detail = str | int | bool | uuid.UUID | None
 
 
 def _pseudonym_key() -> bytes:
+    """HMAC key of the `email_hash` pseudonyms."""
     # Separate key from the JWT signing key, derived from the same secret
     return hmac.new(
         settings.SECRET_KEY.encode(), b"expense-tracker-log-pseudonym-v1", hashlib.sha256
@@ -59,6 +60,7 @@ def email_hash(email: str) -> str:
 
 
 def _clean(value: Detail) -> str | int | bool | None:
+    """Value as logged: scalars unchanged, other values as text cut to 200 chars."""
     if value is None or isinstance(value, bool | int):
         return value
     text = str(value)
@@ -72,6 +74,14 @@ def log_security_event(
     level: int = logging.INFO,
     **details: Detail,
 ) -> None:
+    """Log a security event as one JSON line on the `src.security` logger.
+
+    `user_id` and the client IP of the current request are added to the
+    line; `details` must be fields of ALLOWED_DETAILS.
+
+    Raises:
+        ValueError: if a detail is not an allowed field.
+    """
     unknown = set(details) - ALLOWED_DETAILS
     if unknown:
         # A programming error: refuse rather than risk logging a secret

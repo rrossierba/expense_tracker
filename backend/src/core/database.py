@@ -1,3 +1,5 @@
+"""Async SQLAlchemy engine, session factory and declarative base."""
+
 from collections.abc import AsyncGenerator
 from datetime import datetime
 
@@ -26,10 +28,14 @@ async_session_maker = async_sessionmaker(
 
 
 class Base(DeclarativeBase):
+    """Declarative base class of all ORM models."""
+
     pass
 
 
 class TimestampMixin:
+    """Adds `created_at` and `updated_at` columns, both set by the database."""
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -44,6 +50,11 @@ class TimestampMixin:
 
 
 async def get_db() -> AsyncGenerator[AsyncSession]:
+    """FastAPI dependency yielding a database session for one request.
+
+    The session is rolled back if the request raises and is always closed;
+    committing is left to the services.
+    """
     async with async_session_maker() as session:
         try:
             yield session

@@ -1,3 +1,7 @@
+"""FastAPI dependencies shared by the routers: database session and the
+authenticated user of the request.
+"""
+
 import uuid
 from typing import Annotated
 
@@ -31,6 +35,18 @@ async def get_current_user(
     bearer: BearerDep = None,
     access_cookie: AccessCookie = None,
 ) -> User:
+    """Return the user authenticated by the access token of the request.
+
+    The token comes from the Authorization header if present, otherwise
+    from the access cookie. It must be an access token that belongs to a
+    login session still open. The session family id is stored in
+    `request.state.session_family`.
+
+    Raises:
+        UnauthorizedException: if the token is missing, invalid, expired,
+            of the wrong type, or its user or session no longer exists.
+        ForbiddenException: if the user account is inactive.
+    """
     token = bearer.credentials if bearer else access_cookie
     if not token:
         raise UnauthorizedException("Not authenticated")

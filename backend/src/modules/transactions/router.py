@@ -1,3 +1,7 @@
+"""API routes of the transactions (`/transactions`) and recurring
+transactions (`/recurring-transactions`).
+"""
+
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
@@ -36,6 +40,13 @@ async def create_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
+    """Record a transaction on one of the user's accounts.
+
+    A transfer needs a different destination account of the user; other
+    types must not have one. `exchange_rate` must be 1 except for transfers
+    between accounts in different currencies. Category and tags must be
+    visible to the user.
+    """
     return await transaction_service.create_transaction(
         db=db,
         user_id=current_user.id,
@@ -62,6 +73,11 @@ async def list_transactions(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> Sequence[Transaction]:
+    """List the user's transactions, newest first, with optional filters.
+
+    `account_id` matches both the source and the destination of transfers;
+    `category_id` also matches its subcategories.
+    """
     return await transaction_service.get_transactions(
         db=db,
         user_id=current_user.id,
@@ -86,6 +102,7 @@ async def get_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
+    """Return one of the user's transactions with its tags."""
     return await transaction_service.get_transaction_by_id(
         db=db,
         tx_id=tx_id,
@@ -104,6 +121,11 @@ async def update_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
+    """Change the fields sent of a transaction; `tag_ids`, if sent, replaces the tags.
+
+    The same rules as on creation apply to the result. A transaction that is
+    no longer a transfer loses its destination account.
+    """
     return await transaction_service.update_transaction(
         db=db,
         tx_id=tx_id,
@@ -122,6 +144,7 @@ async def delete_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> None:
+    """Delete one of the user's transactions."""
     await transaction_service.delete_transaction(
         db=db,
         tx_id=tx_id,
@@ -143,6 +166,11 @@ async def create_recurring_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
+    """Register a recurring transaction; the first occurrence defaults to `start_date`.
+
+    Accounts, category and exchange rate follow the same rules as a
+    single transaction.
+    """
     return await recurring_service.create_recurring(
         db=db,
         user_id=current_user.id,
@@ -159,6 +187,7 @@ async def list_recurring_transactions(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Sequence[RecurringTransaction]:
+    """List the user's recurring transactions, the next due first."""
     return await recurring_service.get_user_recurring(
         db=db,
         user_id=current_user.id,
@@ -175,6 +204,7 @@ async def get_recurring_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
+    """Return one of the user's recurring transactions."""
     return await recurring_service.get_by_id(
         db=db,
         recurring_id=recurring_id,
@@ -193,6 +223,10 @@ async def update_recurring_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
+    """Change the fields sent of a recurring transaction.
+
+    The same rules as on creation apply to the result.
+    """
     return await recurring_service.update_recurring(
         db=db,
         recurring_id=recurring_id,
@@ -211,6 +245,7 @@ async def delete_recurring_transaction(
     current_user: CurrentUser,
     db: DBSession,
 ) -> None:
+    """Delete a recurring transaction; transactions already created are kept."""
     await recurring_service.delete_recurring(
         db=db,
         recurring_id=recurring_id,
@@ -230,6 +265,10 @@ async def confirm_recurring_occurrence(
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
+    """Create the transaction of the due occurrence and return it.
+
+    The occurrence must be active and due in the user's time zone.
+    """
     return await recurring_service.confirm_occurrence(db, recurring_id, current_user)
 
 
@@ -243,4 +282,7 @@ async def skip_recurring_occurrence(
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
+    """Move a due recurring transaction to its next occurrence without
+    creating a transaction.
+    """
     return await recurring_service.skip_occurrence(db, recurring_id, current_user)

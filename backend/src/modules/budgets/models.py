@@ -1,3 +1,5 @@
+"""ORM models of the budgets and savings goals."""
+
 import enum
 import uuid
 from decimal import Decimal
@@ -14,11 +16,19 @@ if TYPE_CHECKING:
 
 
 class BudgetPeriod(str, enum.Enum):
+    """Length of a budget period, following the user's calendar."""
+
     MONTHLY = "MONTHLY"
     YEARLY = "YEARLY"
 
 
 class Budget(Base, TimestampMixin):
+    """A spending limit per month or year, in the user's base currency.
+
+    With a category it covers that category and its subcategories; without
+    one it covers all expenses. Spending is computed, not stored.
+    """
+
     __tablename__ = "budgets"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -61,6 +71,12 @@ class Budget(Base, TimestampMixin):
 
 
 class SavingsGoal(Base, TimestampMixin):
+    """A savings target with the amount set aside so far.
+
+    The amount is moved by explicit deposits and withdrawals; it is not
+    linked to the accounts or their transactions.
+    """
+
     __tablename__ = "savings_goals"
 
     id: Mapped[uuid.UUID] = mapped_column(

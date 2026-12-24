@@ -1,3 +1,5 @@
+"""ORM models of the users, their refresh tokens and 2FA recovery codes."""
+
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -13,6 +15,12 @@ if TYPE_CHECKING:
 
 
 class User(Base, TimestampMixin):
+    """A registered user, identified by a lower-case email.
+
+    Only the Argon2id hash of the password is stored. `base_currency` and
+    `timezone` decide how the dashboard converts amounts and splits periods.
+    """
+
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -69,6 +77,7 @@ class User(Base, TimestampMixin):
 
     @property
     def two_factor_enabled(self) -> bool:
+        """True once 2FA setup was confirmed with a first code."""
         return self.two_factor_enabled_at is not None
 
     def __repr__(self) -> str:

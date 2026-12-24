@@ -1,3 +1,5 @@
+"""Budgets and savings goals."""
+
 from decimal import Decimal
 
 from httpx import AsyncClient

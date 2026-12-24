@@ -1,3 +1,5 @@
+"""Business logic of the financial accounts."""
+
 import uuid
 from collections.abc import Sequence
 from decimal import Decimal
@@ -11,6 +13,12 @@ from src.modules.accounts.schemas import AccountCreate, AccountResponse, Account
 
 
 class AccountService:
+    """CRUD of the accounts and computation of their balances.
+
+    Every query is scoped to the owner: accounts of other users are
+    reported as not found.
+    """
+
     @staticmethod
     async def build_responses(
         db: AsyncSession,
@@ -90,6 +98,7 @@ class AccountService:
         db: AsyncSession,
         account: Account,
     ) -> AccountResponse:
+        """Build the API response of one account (see `build_responses`)."""
         return (await cls.build_responses(db, [account]))[0]
 
     @staticmethod
@@ -98,6 +107,7 @@ class AccountService:
         user_id: uuid.UUID,
         account_in: AccountCreate,
     ) -> Account:
+        """Create an account for `user_id`; the currency code is stored in upper case."""
         account = Account(
             user_id=user_id,
             name=account_in.name,
@@ -118,6 +128,7 @@ class AccountService:
         user_id: uuid.UUID,
         include_archived: bool = False,
     ) -> Sequence[Account]:
+        """List the accounts of `user_id` by name, archived ones only if requested."""
         stmt = select(Account).where(Account.user_id == user_id)
         if not include_archived:
             stmt = stmt.where(Account.is_archived.is_(False))
@@ -131,6 +142,11 @@ class AccountService:
         account_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> Account:
+        """Return the account `account_id` of `user_id`.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = select(Account).where(
             Account.id == account_id,
             Account.user_id == user_id,
@@ -149,6 +165,11 @@ class AccountService:
         user_id: uuid.UUID,
         account_in: AccountUpdate,
     ) -> Account:
+        """Apply the fields set in `account_in` to the account and save it.
+
+        Raises:
+            NotFoundException: if the account is not one of the user's.
+        """
         account = await cls.get_account_by_id(db, account_id, user_id)
         update_data = account_in.model_dump(exclude_unset=True)
 
@@ -166,6 +187,11 @@ class AccountService:
         account_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> Account:
+        """Archive the account instead of deleting it, keeping its transactions.
+
+        Raises:
+            NotFoundException: if the account is not one of the user's.
+        """
         account = await cls.get_account_by_id(db, account_id, user_id)
         account.is_archived = True
         await db.commit()

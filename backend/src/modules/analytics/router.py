@@ -1,3 +1,5 @@
+"""API routes of the dashboard analytics (`/analytics`)."""
+
 from datetime import datetime
 
 from fastapi import APIRouter, Query
@@ -30,6 +32,11 @@ async def get_dashboard_summary(
         description="Period end (defaults to last day of current month)",
     ),
 ) -> DashboardSummaryResponse:
+    """Income, expenses and net balance of a period, plus the current balance
+    of every account and the net worth, all in the user's base currency.
+
+    Without both dates the period is the current month in the user's time zone.
+    """
     return await analytics_service.get_dashboard_summary(
         db=db,
         user=current_user,
@@ -49,6 +56,12 @@ async def get_category_breakdown(
     start_date: datetime | None = Query(default=None),
     end_date: datetime | None = Query(default=None),
 ) -> CategoryBreakdownResponse:
+    """Expenses of a period per top-level category, in the user's base currency.
+
+    Subcategories count towards their parent; expenses without a category
+    are grouped as "Uncategorized". Without both dates the period is the
+    current month in the user's time zone.
+    """
     return await analytics_service.get_category_breakdown(
         db=db,
         user=current_user,
@@ -72,6 +85,9 @@ async def get_monthly_trend(
         description="Number of past months to include in the trend",
     ),
 ) -> MonthlyTrendResponse:
+    """Income and expenses of each of the last `months` calendar months,
+    including the current one, in the user's base currency.
+    """
     return await analytics_service.get_monthly_trend(
         db=db,
         user=current_user,

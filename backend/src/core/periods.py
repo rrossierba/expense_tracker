@@ -19,10 +19,12 @@ _ONE_MICROSECOND = timedelta(microseconds=1)
 
 @lru_cache(maxsize=1)
 def _known_timezones() -> frozenset[str]:
+    """IANA time zone names available on this system (cached)."""
     return frozenset(available_timezones())
 
 
 def is_valid_timezone(name: str) -> bool:
+    """True if `name` is a known IANA time zone, e.g. `Europe/Rome`."""
     return name in _known_timezones()
 
 
@@ -34,10 +36,12 @@ def user_zone(name: str | None) -> ZoneInfo:
 
 
 def _local_now(tz: ZoneInfo, now: datetime | None) -> datetime:
+    """`now` (default: the current time) converted to the zone `tz`."""
     return (now or datetime.now(UTC)).astimezone(tz)
 
 
 def _to_utc_bounds(local_start: datetime, local_next: datetime) -> tuple[datetime, datetime]:
+    """Inclusive UTC bounds of the period from `local_start` up to `local_next`."""
     return (
         local_start.astimezone(UTC),
         local_next.astimezone(UTC) - _ONE_MICROSECOND,

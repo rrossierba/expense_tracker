@@ -1,3 +1,5 @@
+"""Business logic of the budgets and savings goals."""
+
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -93,6 +95,7 @@ def _build_budget_response(
     budget: Budget,
     spent: Decimal,
 ) -> BudgetResponse:
+    """API response of `budget` given the amount `spent` in its current period."""
     remaining = max(budget.amount_limit - spent, Decimal("0.00"))
     usage_pct = float((spent / budget.amount_limit) * 100) if budget.amount_limit else 0.0
     response = BudgetResponse.model_validate(budget)
@@ -103,12 +106,19 @@ def _build_budget_response(
 
 
 class BudgetService:
+    """CRUD of the budgets of a user, with the spending of their period."""
+
     @staticmethod
     async def create_budget(
         db: AsyncSession,
         user: User,
         budget_in: BudgetCreate,
     ) -> BudgetResponse:
+        """Create a budget for `user` and return it with its current spending.
+
+        Raises:
+            NotFoundException: if the category is not visible to the user.
+        """
         if budget_in.category_id:
             await category_service.get_category_by_id(
                 db, budget_in.category_id, user.id
@@ -132,6 +142,7 @@ class BudgetService:
         db: AsyncSession,
         user: User,
     ) -> list[BudgetResponse]:
+        """List the budgets of `user` with their current spending."""
         stmt = select(Budget).where(Budget.user_id == user.id)
         budgets = (await db.execute(stmt)).scalars().all()
         spent = await _compute_spent(db, user, budgets)
@@ -143,6 +154,11 @@ class BudgetService:
         budget_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> Budget:
+        """Return the budget `budget_id` of `user_id`.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = select(Budget).where(
             Budget.id == budget_id,
             Budget.user_id == user_id,
@@ -161,6 +177,11 @@ class BudgetService:
         user: User,
         budget_in: BudgetUpdate,
     ) -> BudgetResponse:
+        """Apply the fields set in `budget_in` and return the budget with its spending.
+
+        Raises:
+            NotFoundException: if the budget is not one of the user's.
+        """
         budget = await cls.get_budget_by_id(db, budget_id, user.id)
         update_data = budget_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
@@ -178,12 +199,18 @@ class BudgetService:
         budget_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> None:
+        """Delete one of the user's budgets.
+
+        Raises:
+            NotFoundException: if the budget is not one of the user's.
+        """
         budget = await cls.get_budget_by_id(db, budget_id, user_id)
         await db.delete(budget)
         await db.commit()
 
 
 def _build_goal_response(goal: SavingsGoal) -> SavingsGoalResponse:
+    """API response of `goal`, with its progress percentage."""
     pct = float((goal.current_amount / goal.target_amount) * 100) if goal.target_amount else 0.0
     response = SavingsGoalResponse.model_validate(goal)
     response.progress_percentage = round(min(pct, 100.0), 2)
@@ -191,12 +218,15 @@ def _build_goal_response(goal: SavingsGoal) -> SavingsGoalResponse:
 
 
 class SavingsGoalService:
+    """CRUD of the savings goals of a user, plus deposits and withdrawals."""
+
     @staticmethod
     async def create_goal(
         db: AsyncSession,
         user_id: uuid.UUID,
         goal_in: SavingsGoalCreate,
     ) -> SavingsGoalResponse:
+        """Create a savings goal for `user_id`."""
         goal = SavingsGoal(
             user_id=user_id,
             name=goal_in.name,
@@ -214,6 +244,7 @@ class SavingsGoalService:
         db: AsyncSession,
         user_id: uuid.UUID,
     ) -> list[SavingsGoalResponse]:
+        """List the savings goals of `user_id`."""
         stmt = select(SavingsGoal).where(SavingsGoal.user_id == user_id)
         result = await db.execute(stmt)
         return [_build_goal_response(g) for g in result.scalars().all()]
@@ -224,6 +255,11 @@ class SavingsGoalService:
         goal_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> SavingsGoal:
+        """Return the savings goal `goal_id` of `user_id`.
+
+        Raises:
+            NotFoundException: if it does not exist or belongs to another user.
+        """
         stmt = select(SavingsGoal).where(
             SavingsGoal.id == goal_id,
             SavingsGoal.user_id == user_id,
@@ -242,6 +278,11 @@ class SavingsGoalService:
         user_id: uuid.UUID,
         goal_in: SavingsGoalUpdate,
     ) -> SavingsGoalResponse:
+        """Apply the fields set in `goal_in` to one of the user's goals.
+
+        Raises:
+            NotFoundException: if the goal is not one of the user's.
+        """
         goal = await cls.get_goal_by_id(db, goal_id, user_id)
         update_data = goal_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
@@ -258,6 +299,11 @@ class SavingsGoalService:
         user_id: uuid.UUID,
         payload: SavingsGoalDepositWithdraw,
     ) -> SavingsGoalResponse:
+        """Add `payload.amount` to the goal; mark it completed once the target is reached.
+
+        Raises:
+            NotFoundException: if the goal is not one of the user's.
+        """
         goal = await cls.get_goal_by_id(db, goal_id, user_id)
         goal.current_amount += payload.amount
         if goal.current_amount >= goal.target_amount:
@@ -274,6 +320,12 @@ class SavingsGoalService:
         user_id: uuid.UUID,
         payload: SavingsGoalDepositWithdraw,
     ) -> SavingsGoalResponse:
+        """Take `payload.amount` out of the goal and clear its completed flag.
+
+        Raises:
+            NotFoundException: if the goal is not one of the user's.
+            BadRequestException: if the amount exceeds the goal's current amount.
+        """
         goal = await cls.get_goal_by_id(db, goal_id, user_id)
         if payload.amount > goal.current_amount:
             raise BadRequestException(
@@ -292,6 +344,11 @@ class SavingsGoalService:
         goal_id: uuid.UUID,
         user_id: uuid.UUID,
     ) -> None:
+        """Delete one of the user's savings goals.
+
+        Raises:
+            NotFoundException: if the goal is not one of the user's.
+        """
         goal = await cls.get_goal_by_id(db, goal_id, user_id)
         await db.delete(goal)
         await db.commit()

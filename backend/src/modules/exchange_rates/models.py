@@ -1,3 +1,5 @@
+"""ORM model of the exchange rates."""
+
 import enum
 import uuid
 from datetime import date
@@ -11,6 +13,8 @@ from src.core.database import Base, TimestampMixin
 
 
 class RateSource(str, enum.Enum):
+    """Origin of an exchange rate."""
+
     ECB = "ECB"  # euro foreign exchange reference rates, shared by all users
     MANUAL = "MANUAL"  # entered by one user, visible and used only for them
 

@@ -1,3 +1,5 @@
+"""ORM model of the financial accounts."""
+
 import enum
 import uuid
 from decimal import Decimal
@@ -14,6 +16,8 @@ if TYPE_CHECKING:
 
 
 class AccountType(str, enum.Enum):
+    """Kind of financial account."""
+
     CHECKING = "CHECKING"
     SAVINGS = "SAVINGS"
     CREDIT_CARD = "CREDIT_CARD"
@@ -22,6 +26,13 @@ class AccountType(str, enum.Enum):
 
 
 class Account(Base, TimestampMixin):
+    """A financial account owned by one user, in a single currency.
+
+    The current balance is not stored: it is derived from
+    `initial_balance` and the account's transactions (see
+    `AccountService.build_responses`). Archived accounts keep their history.
+    """
+
     __tablename__ = "accounts"
 
     id: Mapped[uuid.UUID] = mapped_column(

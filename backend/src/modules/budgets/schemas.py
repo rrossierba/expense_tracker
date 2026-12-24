@@ -1,3 +1,5 @@
+"""Request and response schemas of the budgets and savings goals."""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -8,6 +10,8 @@ from src.modules.budgets.models import BudgetPeriod
 
 
 class BudgetBase(BaseModel):
+    """Fields shared by budget creation and responses."""
+
     category_id: uuid.UUID | None = Field(
         default=None,
         description="Target category (NULL means global budget for all expenses)",
@@ -25,16 +29,28 @@ class BudgetBase(BaseModel):
 
 
 class BudgetCreate(BudgetBase):
+    """Data to create a budget."""
+
     pass
 
 
 class BudgetUpdate(BaseModel):
+    """Partial update of a budget: only the fields sent are changed.
+
+    The category cannot be changed.
+    """
+
     amount_limit: Decimal | None = Field(default=None, gt=0, decimal_places=2)
     period: BudgetPeriod | None = None
     notify_threshold: int | None = Field(default=None, ge=1, le=100)
 
 
 class BudgetResponse(BudgetBase):
+    """A budget with the spending of its current period, in the base currency.
+
+    `usage_percentage` is capped at 100 and `remaining_amount` at zero.
+    """
+
     id: uuid.UUID
     user_id: uuid.UUID
     created_at: datetime
@@ -48,6 +64,8 @@ class BudgetResponse(BudgetBase):
 
 
 class SavingsGoalBase(BaseModel):
+    """Fields shared by savings goal creation and responses."""
+
     name: str = Field(..., min_length=1, max_length=100)
     target_amount: Decimal = Field(..., gt=0, decimal_places=2)
     icon: str | None = Field(default=None, max_length=50)
@@ -55,10 +73,14 @@ class SavingsGoalBase(BaseModel):
 
 
 class SavingsGoalCreate(SavingsGoalBase):
+    """Data to create a savings goal."""
+
     pass
 
 
 class SavingsGoalUpdate(BaseModel):
+    """Partial update of a savings goal: only the fields sent are changed."""
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     target_amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
     icon: str | None = None
@@ -67,10 +89,14 @@ class SavingsGoalUpdate(BaseModel):
 
 
 class SavingsGoalDepositWithdraw(BaseModel):
+    """Amount to add to or take from a savings goal."""
+
     amount: Decimal = Field(..., gt=0, decimal_places=2)
 
 
 class SavingsGoalResponse(SavingsGoalBase):
+    """A savings goal with its progress towards the target (capped at 100%)."""
+
     id: uuid.UUID
     user_id: uuid.UUID
     current_amount: Decimal

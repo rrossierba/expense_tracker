@@ -2,6 +2,7 @@
 // the scripts and styles that Next.js renders run, and nothing else: an
 // injected <script> or one loaded from another domain is blocked.
 
+/** Origin of the API URL, or null if it is relative (same origin) or invalid. */
 function apiOrigin(apiUrl: string | undefined): string | null {
   if (!apiUrl || apiUrl.startsWith("/")) {
     return null; // same origin: covered by 'self'
@@ -13,6 +14,13 @@ function apiOrigin(apiUrl: string | undefined): string | null {
   }
 }
 
+/**
+ * Content-Security-Policy header value for one page response.
+ *
+ * @param nonce - Fresh per request; allows the scripts and styles Next.js renders.
+ * @param options - `isDev` relaxes the policy for the dev server; `apiUrl`
+ *   is added to `connect-src` when the API is on another origin.
+ */
 export function buildContentSecurityPolicy(
   nonce: string,
   options: { isDev: boolean; apiUrl: string | undefined }

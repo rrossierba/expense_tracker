@@ -16,6 +16,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+/**
+ * Login form. When the account has 2FA enabled, a second step asks for the
+ * authenticator code or a recovery code. Signed-in users go to the dashboard.
+ */
 export default function LoginPage() {
   const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();

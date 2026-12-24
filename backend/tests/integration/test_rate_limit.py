@@ -1,3 +1,5 @@
+"""Rate limits of login and registration."""
+
 import secrets
 
 from httpx import AsyncClient

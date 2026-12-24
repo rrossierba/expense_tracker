@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   description: "Traccia entrate, spese, trasferimenti e pianifica i tuoi budget personali",
 };
 
+/** Root layout: font, global styles and the query and auth providers. */
 export default function RootLayout({
   children,
 }: {

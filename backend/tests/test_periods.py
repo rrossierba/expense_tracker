@@ -1,3 +1,5 @@
+"""Calendar period bounds in the user's time zone."""
+
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 

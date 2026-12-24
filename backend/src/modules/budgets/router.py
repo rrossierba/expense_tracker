@@ -1,3 +1,5 @@
+"""API routes of the budgets (`/budgets`) and savings goals (`/savings-goals`)."""
+
 import uuid
 
 from fastapi import APIRouter, status
@@ -31,6 +33,10 @@ async def create_budget(
     current_user: CurrentUser,
     db: DBSession,
 ) -> BudgetResponse:
+    """Create a budget, optionally on one of the user's categories.
+
+    The response includes the spending of the current period.
+    """
     return await budget_service.create_budget(
         db=db, user=current_user, budget_in=budget_in
     )
@@ -45,6 +51,9 @@ async def list_budgets(
     current_user: CurrentUser,
     db: DBSession,
 ) -> list[BudgetResponse]:
+    """List the user's budgets with spending, remainder and usage of the
+    current period, in the base currency.
+    """
     return await budget_service.get_user_budgets(db=db, user=current_user)
 
 
@@ -59,6 +68,7 @@ async def update_budget(
     current_user: CurrentUser,
     db: DBSession,
 ) -> BudgetResponse:
+    """Change the limit, period or warning threshold of a budget."""
     return await budget_service.update_budget(
         db=db,
         budget_id=budget_id,
@@ -77,6 +87,7 @@ async def delete_budget(
     current_user: CurrentUser,
     db: DBSession,
 ) -> None:
+    """Delete one of the user's budgets."""
     await budget_service.delete_budget(
         db=db, budget_id=budget_id, user_id=current_user.id
     )
@@ -96,6 +107,7 @@ async def create_savings_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> SavingsGoalResponse:
+    """Create a savings goal, starting from zero."""
     return await savings_goal_service.create_goal(
         db=db, user_id=current_user.id, goal_in=goal_in
     )
@@ -110,6 +122,7 @@ async def list_savings_goals(
     current_user: CurrentUser,
     db: DBSession,
 ) -> list[SavingsGoalResponse]:
+    """List the user's savings goals with their progress."""
     return await savings_goal_service.get_user_goals(db=db, user_id=current_user.id)
 
 
@@ -123,6 +136,7 @@ async def get_savings_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> SavingsGoalResponse:
+    """Return one of the user's savings goals with its progress."""
     goal = await savings_goal_service.get_goal_by_id(
         db=db, goal_id=goal_id, user_id=current_user.id
     )
@@ -141,6 +155,7 @@ async def update_savings_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> SavingsGoalResponse:
+    """Change the fields sent of a savings goal."""
     return await savings_goal_service.update_goal(
         db=db, goal_id=goal_id, user_id=current_user.id, goal_in=goal_in
     )
@@ -157,6 +172,7 @@ async def deposit_to_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> SavingsGoalResponse:
+    """Add an amount to a savings goal; reaching the target marks it completed."""
     return await savings_goal_service.deposit(
         db=db, goal_id=goal_id, user_id=current_user.id, payload=payload
     )
@@ -173,6 +189,10 @@ async def withdraw_from_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> SavingsGoalResponse:
+    """Take an amount out of a savings goal; it is no longer marked completed.
+
+    The amount cannot exceed what is currently in the goal.
+    """
     return await savings_goal_service.withdraw(
         db=db, goal_id=goal_id, user_id=current_user.id, payload=payload
     )
@@ -188,6 +208,7 @@ async def delete_savings_goal(
     current_user: CurrentUser,
     db: DBSession,
 ) -> None:
+    """Delete one of the user's savings goals."""
     await savings_goal_service.delete_goal(
         db=db, goal_id=goal_id, user_id=current_user.id
     )

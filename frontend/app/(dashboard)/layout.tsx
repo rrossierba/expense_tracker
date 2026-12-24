@@ -5,6 +5,7 @@ import { ProtectedRoute } from "../../components/shared/protected-route";
 import { Sidebar } from "../../components/shared/sidebar";
 import { Header } from "../../components/shared/header";
 
+/** Layout of the signed-in pages: sidebar, header and content, behind {@link ProtectedRoute}. */
 export default function DashboardLayout({
   children,
 }: {

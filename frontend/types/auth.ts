@@ -2,6 +2,7 @@ import type { components } from "./generated";
 
 export type User = components["schemas"]["UserResponse"];
 export type LoginCredentials = components["schemas"]["UserLogin"];
+/** Body of `POST /auth/register`; currency and time zone default on the server. */
 export type RegisterPayload = Omit<
   components["schemas"]["UserCreate"],
   "base_currency" | "timezone"

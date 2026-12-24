@@ -1,3 +1,7 @@
+"""Shared fixtures: test settings, a migrated PostgreSQL database rolled
+back after each test, an HTTP client on the app, users and security logs.
+"""
+
 import os
 
 # SECRET_KEY is required by Settings and has no default. Set a fixed test value
@@ -107,11 +111,17 @@ async def db_session(migrated_database: str) -> AsyncIterator[AsyncSession]:
 # ------------------------------------------------------------------------------
 @pytest_asyncio.fixture
 async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
+    """HTTP client on the app, bound to the test's database session.
+
+    Requests go to `https://test/api/v1` with an allowed Origin header, as
+    the frontend sends them.
+    """
     from src.core.config import settings
     from src.core.database import get_db
     from src.main import app
 
     async def override_get_db() -> AsyncIterator[AsyncSession]:
+        """Replacement of `get_db` that yields the test's session."""
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
@@ -131,6 +141,7 @@ async def client(db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
 
 @pytest.fixture(autouse=True)
 def reset_rate_limiter() -> Iterator[None]:
+    """Clear the in-memory rate limiter before and after every test."""
     from src.core.rate_limit import rate_limiter
 
     rate_limiter.reset()
@@ -145,6 +156,7 @@ def create_user(client: AsyncClient) -> Callable[[], Awaitable[AuthHeaders]]:
     from src.core.config import settings
 
     async def _create_user() -> AuthHeaders:
+        """Register and log in a random user; return its Authorization header."""
         email = f"user-{secrets.token_hex(6)}@example.com"
         password = secrets.token_urlsafe(16)
         response = await client.post(
@@ -168,10 +180,13 @@ def create_user(client: AsyncClient) -> Callable[[], Awaitable[AuthHeaders]]:
 async def auth_headers(
     create_user: Callable[[], Awaitable[AuthHeaders]],
 ) -> AuthHeaders:
+    """Authorization header of a new user, for tests that need only one."""
     return await create_user()
 
 
 class _ListHandler(logging.Handler):
+    """Logging handler that keeps the records in a list."""
+
     def __init__(self) -> None:
         super().__init__(level=logging.INFO)
         self.records: list[logging.LogRecord] = []
@@ -188,16 +203,20 @@ class SecurityEvents:
 
     @property
     def records(self) -> list[logging.LogRecord]:
+        """The log records collected so far."""
         return list(self._handler.records)
 
     @property
     def lines(self) -> list[str]:
+        """The collected events as logged (JSON strings)."""
         return [record.getMessage() for record in self.records]
 
     def all(self) -> list[dict]:
+        """The collected events, parsed."""
         return [json.loads(line) for line in self.lines]
 
     def named(self, event: str) -> list[dict]:
+        """The collected events called `event`, parsed."""
         return [record for record in self.all() if record["event"] == event]
 
 

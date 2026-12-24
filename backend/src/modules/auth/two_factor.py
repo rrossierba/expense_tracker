@@ -42,11 +42,15 @@ _TOTP_VALID_WINDOW = 1
 
 
 class TwoFactorUnavailableException(AppException):
+    """503: 2FA cannot be used because the encryption key is missing or changed."""
+
     def __init__(self, detail: str) -> None:
         super().__init__(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
 
 
 class TwoFactorSetup(NamedTuple):
+    """A new TOTP secret, with its otpauth URI and QR code."""
+
     secret: str
     otpauth_uri: str
     qr_code_svg: str
@@ -56,6 +60,11 @@ class TwoFactorSetup(NamedTuple):
 # Secret encryption
 # ------------------------------------------------------------------------------
 def _fernet() -> Fernet:
+    """Fernet cipher of the TOTP secrets.
+
+    Raises:
+        TwoFactorUnavailableException: if TOTP_ENCRYPTION_KEY is not set.
+    """
     key = settings.TOTP_ENCRYPTION_KEY
     if key is None:
         raise TwoFactorUnavailableException(
@@ -65,10 +74,17 @@ def _fernet() -> Fernet:
 
 
 def _encrypt_secret(secret: str) -> str:
+    """Encrypt a TOTP secret for storage."""
     return _fernet().encrypt(secret.encode()).decode()
 
 
 def _decrypt_secret(encrypted: str) -> str:
+    """Decrypt a stored TOTP secret.
+
+    Raises:
+        TwoFactorUnavailableException: if the key cannot decrypt it, e.g.
+            because TOTP_ENCRYPTION_KEY was changed.
+    """
     try:
         return _fernet().decrypt(encrypted.encode()).decode()
     except InvalidToken:
@@ -82,14 +98,17 @@ def _decrypt_secret(encrypted: str) -> str:
 # Codes
 # ------------------------------------------------------------------------------
 def _normalize(code: str) -> str:
+    """Code as compared: without spaces and dashes, in lower case."""
     return "".join(code.split()).replace("-", "").lower()
 
 
 def _is_totp_code(code: str) -> bool:
+    """True if a normalized code has the TOTP format (6 digits)."""
     return len(code) == 6 and code.isdigit()
 
 
 def _new_recovery_code() -> str:
+    """A random recovery code in the form `xxxxx-xxxxx`."""
     raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(RECOVERY_CODE_LENGTH))
     return f"{raw[:5]}-{raw[5:]}"
 
@@ -100,10 +119,16 @@ def _qr_code_svg(uri: str) -> str:
 
 
 def _rate_limit_key(user_id: uuid.UUID) -> str:
+    """Rate limiter key of the 2FA failures of a user."""
     return f"2fa:user:{user_id}"
 
 
 def _check_rate_limit(user: User) -> None:
+    """Refuse further 2FA attempts of a user with too many recent failures.
+
+    Raises:
+        TooManyRequestsException: if the user had too many recent 2FA failures.
+    """
     rate_limiter.check(
         _rate_limit_key(user.id),
         settings.TWO_FACTOR_MAX_FAILURES,
@@ -112,10 +137,13 @@ def _check_rate_limit(user: User) -> None:
 
 
 def _record_failure(user: User) -> None:
+    """Count a wrong password or code against the user's 2FA rate limit."""
     rate_limiter.hit(_rate_limit_key(user.id), settings.TWO_FACTOR_RATE_LIMIT_WINDOW_SECONDS)
 
 
 class TwoFactorService:
+    """Setup, verification and removal of TOTP two-factor authentication."""
+
     @staticmethod
     def _verify_totp(user: User, secret: str, code: str) -> bool:
         """Accept a code once; remember its time step so it cannot be replayed."""
@@ -131,6 +159,11 @@ class TwoFactorService:
 
     @staticmethod
     async def _use_recovery_code(db: AsyncSession, user: User, code: str) -> bool:
+        """Mark an unused recovery code of the user as used if `code` matches one.
+
+        Returns:
+            True if a code matched. The caller commits.
+        """
         if len(code) != RECOVERY_CODE_LENGTH:
             return False
         result = await db.execute(
@@ -187,6 +220,12 @@ class TwoFactorService:
 
     @classmethod
     def _require_password(cls, user: User, password: str) -> None:
+        """Check the user's password, counting failures against the 2FA rate limit.
+
+        Raises:
+            TooManyRequestsException: if the user is rate limited.
+            BadRequestException: if the password is wrong.
+        """
         _check_rate_limit(user)
         if not verify_password(password, user.password_hash):
             _record_failure(user)
@@ -199,6 +238,13 @@ class TwoFactorService:
     async def _require_password_and_code(
         cls, db: AsyncSession, user: User, password: str, code: str
     ) -> None:
+        """Check password and second factor before a sensitive 2FA change.
+
+        Raises:
+            BadRequestException: if 2FA is not enabled, or the password or the
+                code is wrong.
+            TooManyRequestsException: if the user is rate limited.
+        """
         if not user.two_factor_enabled:
             raise BadRequestException("Two-factor authentication is not enabled")
         cls._require_password(user, password)
@@ -224,6 +270,11 @@ class TwoFactorService:
     # --------------------------------------------------------------------------
     @staticmethod
     async def _replace_recovery_codes(db: AsyncSession, user: User) -> list[str]:
+        """Delete the user's recovery codes and create new ones; the caller commits.
+
+        Returns:
+            The new codes in clear text: they are not stored and cannot be shown again.
+        """
         await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
         codes = [_new_recovery_code() for _ in range(RECOVERY_CODE_COUNT)]
         for code in codes:
@@ -250,6 +301,7 @@ class TwoFactorService:
 
     @staticmethod
     async def remaining_recovery_codes(db: AsyncSession, user: User) -> int:
+        """Number of unused recovery codes of the user."""
         result = await db.execute(
             select(func.count())
             .select_from(RecoveryCode)
@@ -282,6 +334,19 @@ class TwoFactorService:
     async def enable(
         cls, db: AsyncSession, user: User, code: str, current_family: str | None
     ) -> list[str]:
+        """Confirm the setup with a TOTP code and enable 2FA.
+
+        Recovery codes are generated and every other session of the user is
+        logged out; the session `current_family` is kept.
+
+        Returns:
+            The recovery codes, in clear text for this one time.
+
+        Raises:
+            ConflictException: if 2FA is already enabled.
+            BadRequestException: if setup was not started or the code is wrong.
+            TooManyRequestsException: if the user is rate limited.
+        """
         if user.two_factor_enabled:
             raise ConflictException("Two-factor authentication is already enabled")
         if user.two_factor_secret is None:
@@ -312,6 +377,16 @@ class TwoFactorService:
         code: str,
         current_family: str | None,
     ) -> None:
+        """Disable 2FA after checking password and code.
+
+        The secret and the recovery codes are deleted and every other session
+        of the user is logged out; the session `current_family` is kept.
+
+        Raises:
+            BadRequestException: if 2FA is not enabled, or the password or the
+                code is wrong.
+            TooManyRequestsException: if the user is rate limited.
+        """
         await cls._require_password_and_code(db, user, password, code)
         user.two_factor_secret = None
         user.two_factor_enabled_at = None
@@ -325,6 +400,16 @@ class TwoFactorService:
     async def regenerate_recovery_codes(
         cls, db: AsyncSession, user: User, password: str, code: str
     ) -> list[str]:
+        """Replace the recovery codes after checking password and code.
+
+        Returns:
+            The new codes; the previous ones stop working.
+
+        Raises:
+            BadRequestException: if 2FA is not enabled, or the password or the
+                code is wrong.
+            TooManyRequestsException: if the user is rate limited.
+        """
         await cls._require_password_and_code(db, user, password, code)
         codes = await cls._replace_recovery_codes(db, user)
         await db.commit()

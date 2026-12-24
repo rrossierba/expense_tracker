@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   "Two-factor authentication is not enabled": "La verifica in due passaggi non è attiva.",
 };
 
+/** Italian message for an error of a two-factor operation, for display in forms. */
 export function twoFactorErrorMessage(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.status === 429) {
@@ -26,6 +27,10 @@ export function twoFactorErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Operazione non riuscita.";
 }
 
+/**
+ * True if the two-factor login step failed because the login ticket expired
+ * and the user must enter email and password again.
+ */
 export function isLoginExpired(error: unknown): boolean {
   return (
     error instanceof ApiClientError &&

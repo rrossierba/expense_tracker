@@ -1,2 +1,1 @@
-# Package root for src
-
+"""Expense Tracker API backend."""

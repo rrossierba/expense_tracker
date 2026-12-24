@@ -41,6 +41,7 @@ FLOWS = (TransactionType.INCOME, TransactionType.EXPENSE)
 
 
 def _today() -> date:
+    """Today's date in UTC."""
     return datetime.now(UTC).date()
 
 
@@ -53,12 +54,15 @@ def _rate_day(period_end: datetime, user: User) -> date:
 def _resolve_period(
     user: User, start_date: datetime | None, end_date: datetime | None
 ) -> tuple[datetime, datetime]:
+    """The requested period, or the user's current local month if either bound is missing."""
     if start_date and end_date:
         return start_date, end_date
     return month_bounds(user_zone(user.timezone))
 
 
 class AnalyticsService:
+    """Computes the dashboard figures (see the module docstring)."""
+
     @staticmethod
     async def get_dashboard_summary(
         db: AsyncSession,
@@ -66,6 +70,11 @@ class AnalyticsService:
         start_date: datetime | None = None,
         end_date: datetime | None = None,
     ) -> DashboardSummaryResponse:
+        """Period income and expenses, account balances and net worth of `user`.
+
+        Currencies without a known rate are left out of the totals and listed in
+        `unconverted_currencies`.
+        """
         start_date, end_date = _resolve_period(user, start_date, end_date)
         base = user.base_currency
         book = await load_rate_book(
@@ -140,6 +149,7 @@ class AnalyticsService:
         start_date: datetime | None = None,
         end_date: datetime | None = None,
     ) -> CategoryBreakdownResponse:
+        """Expenses of the period per top-level category, sorted by total."""
         start_date, end_date = _resolve_period(user, start_date, end_date)
         base = user.base_currency
         book = await load_rate_book(
@@ -201,6 +211,7 @@ class AnalyticsService:
         user: User,
         months: int = 6,
     ) -> MonthlyTrendResponse:
+        """Income, expense and net of the last `months` local calendar months."""
         tz = user_zone(user.timezone)
         base = user.base_currency
         book = await load_rate_book(

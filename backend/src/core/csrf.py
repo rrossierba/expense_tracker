@@ -39,6 +39,7 @@ TOKEN_EXEMPT_PATHS = frozenset(
 
 
 def _csrf_key() -> bytes:
+    """HMAC key of the CSRF tokens."""
     # Separate key from the JWT signing key, derived from the same secret
     return hmac.new(
         settings.SECRET_KEY.encode(), b"expense-tracker-csrf-v1", hashlib.sha256
@@ -46,6 +47,10 @@ def _csrf_key() -> bytes:
 
 
 def csrf_token_for_family(family_id: str) -> str:
+    """CSRF token of the login session `family_id` (hex HMAC-SHA256).
+
+    The same session always gets the same token, so it needs no storage.
+    """
     return hmac.new(_csrf_key(), family_id.encode(), hashlib.sha256).hexdigest()
 
 

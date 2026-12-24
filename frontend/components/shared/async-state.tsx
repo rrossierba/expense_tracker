@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, Loader2 } from "lucide-react";
 
+/** Spinner with a label, shown while data loads. */
 export function LoadingState({ label = "Caricamento dati…" }: { label?: string }) {
   return (
     <div className="flex min-h-48 items-center justify-center gap-3 text-sm font-medium text-gray-500">
@@ -10,6 +11,7 @@ export function LoadingState({ label = "Caricamento dati…" }: { label?: string
   );
 }
 
+/** Error box with a message, shown when data cannot be loaded. */
 export function ErrorState({ message }: { message: string }) {
   return (
     <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-red-100 bg-red-50/60 p-8 text-center">
@@ -19,6 +21,7 @@ export function ErrorState({ message }: { message: string }) {
   );
 }
 
+/** Placeholder with icon, title and description for an empty list. */
 export function EmptyState({
   icon: Icon,
   title,

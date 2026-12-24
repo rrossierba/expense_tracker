@@ -1,3 +1,5 @@
+"""Validation of the settings, in particular of the secrets."""
+
 import pytest
 from pydantic import ValidationError
 

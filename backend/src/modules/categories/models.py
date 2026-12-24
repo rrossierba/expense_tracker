@@ -1,3 +1,5 @@
+"""ORM models of the categories and tags."""
+
 import enum
 import uuid
 
@@ -9,11 +11,19 @@ from src.core.database import Base, TimestampMixin
 
 
 class CategoryType(str, enum.Enum):
+    """Whether a category classifies income or expenses."""
+
     INCOME = "INCOME"
     EXPENSE = "EXPENSE"
 
 
 class Category(Base, TimestampMixin):
+    """A category of income or expenses, optionally under a parent category.
+
+    Categories without `user_id` are system defaults, visible to every user
+    and read-only. Nesting is limited to one level (enforced by the service).
+    """
+
     __tablename__ = "categories"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -72,6 +82,8 @@ class Category(Base, TimestampMixin):
 
 
 class Tag(Base, TimestampMixin):
+    """A free label of one user, attachable to any number of transactions."""
+
     __tablename__ = "tags"
 
     id: Mapped[uuid.UUID] = mapped_column(

@@ -1,3 +1,5 @@
+"""ORM models of the transactions and recurring transactions."""
+
 import enum
 import uuid
 from datetime import date, datetime
@@ -28,12 +30,16 @@ if TYPE_CHECKING:
 
 
 class TransactionType(str, enum.Enum):
+    """Kind of movement: money in, money out, or between two of the user's accounts."""
+
     INCOME = "INCOME"
     EXPENSE = "EXPENSE"
     TRANSFER = "TRANSFER"
 
 
 class RecurrenceFrequency(str, enum.Enum):
+    """How often a recurring transaction repeats."""
+
     DAILY = "DAILY"
     WEEKLY = "WEEKLY"
     MONTHLY = "MONTHLY"
@@ -60,6 +66,14 @@ transaction_tags = Table(
 
 
 class Transaction(Base, TimestampMixin):
+    """One movement of money on an account of the user.
+
+    `amount` is always positive and in the currency of `account_id`; the
+    type decides its sign in the balance. A transfer also credits
+    `destination_account_id` with `amount * exchange_rate`, where the rate
+    is 1 unless the two accounts have different currencies.
+    """
+
     __tablename__ = "transactions"
     __table_args__ = (
         # Every list and aggregate filters by user and date range
@@ -153,6 +167,14 @@ class Transaction(Base, TimestampMixin):
 
 
 class RecurringTransaction(Base, TimestampMixin):
+    """A template that produces a transaction at every occurrence.
+
+    `next_execution_date` is the next due occurrence. With `auto_create`
+    the transactions are created by a background job; otherwise the user
+    confirms or skips each occurrence. Once past `end_date` the item is
+    deactivated.
+    """
+
     __tablename__ = "recurring_transactions"
 
     id: Mapped[uuid.UUID] = mapped_column(

@@ -1,3 +1,5 @@
+"""Registration, login and access to protected routes."""
+
 import secrets
 
 from httpx import AsyncClient

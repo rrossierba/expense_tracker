@@ -24,6 +24,7 @@ interface SidebarProps {
   onClose: () => void;
 }
 
+/** Dashboard sections shown in the navigation. */
 const navItems = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Movimenti", href: "/transactions", icon: ArrowLeftRight },
@@ -35,6 +36,12 @@ const navItems = [
   { label: "Impostazioni", href: "/settings", icon: Settings },
 ];
 
+/**
+ * Navigation of the dashboard, with the current user and the logout button.
+ *
+ * Fixed on large screens; on small ones it slides in when `isOpen` and
+ * closes on navigation or on a click on the backdrop.
+ */
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();

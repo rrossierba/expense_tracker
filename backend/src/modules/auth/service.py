@@ -1,3 +1,9 @@
+"""Users and login sessions.
+
+A session is an access token plus a refresh token that is rotated at
+every use and stored, so it can be revoked (see `RefreshToken`).
+"""
+
 import asyncio
 import logging
 import uuid
@@ -42,20 +48,26 @@ _DUMMY_PASSWORD_HASH = get_password_hash("dummy-password-for-constant-time-login
 
 
 class SessionTokens(NamedTuple):
+    """Tokens of a login session, ready to be set as cookies."""
+
     access_token: str
     refresh_token: str
     family_id: str
 
 
 class AuthService:
+    """Registration, login and the lifecycle of login sessions."""
+
     @staticmethod
     async def get_by_email(db: AsyncSession, email: str) -> User | None:
+        """Return the user with this email (case-insensitive), or None."""
         stmt = select(User).where(User.email == email.lower())
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
 
     @staticmethod
     async def get_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
+        """Return the user with this id, or None."""
         stmt = select(User).where(User.id == user_id)
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
@@ -88,6 +100,11 @@ class AuthService:
 
     @classmethod
     async def register_user(cls, db: AsyncSession, user_in: UserCreate) -> User:
+        """Create a user with a hashed password and log the registration.
+
+        Raises:
+            ConflictException: if the email is already registered.
+        """
         existing_user = await cls.get_by_email(db, user_in.email)
         if existing_user:
             raise ConflictException("An account with this email already exists")
@@ -107,6 +124,7 @@ class AuthService:
 
     @staticmethod
     async def update_profile(db: AsyncSession, user: User, user_in: UserUpdate) -> User:
+        """Apply the preferences set in `user_in` to `user` and save them."""
         for field, value in user_in.model_dump(exclude_unset=True, exclude_none=True).items():
             setattr(user, field, value)
         await db.commit()
@@ -139,6 +157,15 @@ class AuthService:
     async def authenticate_user(
         cls, db: AsyncSession, email: str, password: str
     ) -> User:
+        """Return the user if email and password match.
+
+        Unknown emails and wrong passwords get the same error and take the same
+        time, so they do not reveal which accounts exist. Failures are logged.
+
+        Raises:
+            UnauthorizedException: if the email or the password is wrong.
+            ForbiddenException: if the account is inactive.
+        """
         user = await cls.get_by_email(db, email)
         if not user:
             verify_password(password, _DUMMY_PASSWORD_HASH)
@@ -170,6 +197,10 @@ class AuthService:
     async def _issue_tokens(
         db: AsyncSession, user_id: uuid.UUID, family_id: uuid.UUID
     ) -> SessionTokens:
+        """Create an access and refresh token pair in the session `family_id`.
+
+        The refresh token is added to the database session; the caller commits.
+        """
         jti = uuid.uuid4()
         db.add(
             RefreshToken(
@@ -194,6 +225,10 @@ class AuthService:
     async def _revoke_family(
         db: AsyncSession, family_id: uuid.UUID, reason: str
     ) -> None:
+        """Mark every unrevoked refresh token of a session as revoked for `reason`.
+
+        The caller commits.
+        """
         await db.execute(
             update(RefreshToken)
             .where(
@@ -205,6 +240,12 @@ class AuthService:
 
     @staticmethod
     def _decode_refresh_token(refresh_token: str) -> dict[str, Any]:
+        """Return the claims of a valid refresh token.
+
+        Raises:
+            UnauthorizedException: if the token is invalid, expired or not a
+                refresh token.
+        """
         try:
             payload = decode_token(refresh_token)
         except jwt.PyJWTError:

@@ -1,3 +1,5 @@
+"""Occurrence dates of recurring transactions."""
+
 from datetime import date
 
 from src.modules.transactions.models import RecurrenceFrequency as F

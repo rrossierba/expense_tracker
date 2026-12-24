@@ -15,6 +15,12 @@ const NO_REFRESH_ENDPOINTS = [
   "/auth/logout",
 ];
 
+/**
+ * Error thrown by {@link apiClient} for network failures and non-2xx responses.
+ *
+ * `status` is the HTTP status (0 for network errors) and `data` the parsed
+ * JSON body, if any; the message is the backend's `detail` when present.
+ */
 export class ApiClientError extends Error {
   status: number;
   data: unknown;
@@ -27,6 +33,13 @@ export class ApiClientError extends Error {
   }
 }
 
+/**
+ * Options of {@link apiClient}: `fetch` options plus query parameters.
+ *
+ * `params` with null, undefined or empty values are left out of the URL.
+ * `skipAuth` disables the session refresh on 401; `authRetried` marks the
+ * single retry after a refresh or a new CSRF token.
+ */
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | null | undefined>;
   skipAuth?: boolean;
@@ -43,6 +56,7 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let csrfToken: string | null = null;
 let csrfPromise: Promise<string | null> | null = null;
 
+/** Store the CSRF token if the response carries one in its header. */
 function rememberCsrfToken(response: Response): void {
   const token = response.headers.get(CSRF_HEADER);
   if (token) {
@@ -50,10 +64,16 @@ function rememberCsrfToken(response: Response): void {
   }
 }
 
+/** Forget the CSRF token, e.g. at logout or when the session ends. */
 export function clearCsrfToken(): void {
   csrfToken = null;
 }
 
+/**
+ * Ask the backend for the CSRF token of the current session.
+ *
+ * @returns The token, or null if there is no session.
+ */
 async function fetchCsrfToken(): Promise<string | null> {
   const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
     credentials: "include",
@@ -66,6 +86,10 @@ async function fetchCsrfToken(): Promise<string | null> {
   return csrfToken;
 }
 
+/**
+ * The CSRF token in memory, or fetched once if missing; concurrent callers
+ * share the same request.
+ */
 function ensureCsrfToken(): Promise<string | null> {
   if (csrfToken) {
     return Promise.resolve(csrfToken);
@@ -82,6 +106,14 @@ function ensureCsrfToken(): Promise<string | null> {
 // One refresh at a time: concurrent 401s wait for the same request.
 let refreshPromise: Promise<void> | null = null;
 
+/**
+ * Rotate the session cookies with the refresh cookie.
+ *
+ * On failure the CSRF token is cleared and an `auth:expired` window event
+ * is dispatched, so the app returns to the login page.
+ *
+ * @throws {ApiClientError} If the session cannot be refreshed.
+ */
 async function refreshSession(): Promise<void> {
   const token = await ensureCsrfToken();
   const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -100,6 +132,7 @@ async function refreshSession(): Promise<void> {
   }
 }
 
+/** Run {@link refreshSession}, sharing one request among concurrent callers. */
 function refreshSessionOnce(): Promise<void> {
   if (!refreshPromise) {
     refreshPromise = refreshSession().finally(() => {
@@ -109,6 +142,16 @@ function refreshSessionOnce(): Promise<void> {
   return refreshPromise;
 }
 
+/**
+ * Call the backend API and return the parsed JSON body (null for 204).
+ *
+ * Requests carry the session cookies and, for writes, the CSRF token. On a
+ * 401 the session is refreshed once and the request retried; on a 403 for
+ * a stale CSRF token the token is fetched again and the request retried.
+ *
+ * @param endpoint - Path relative to `NEXT_PUBLIC_API_URL`, e.g. `/accounts`.
+ * @throws {ApiClientError} If the request fails or the response is not 2xx.
+ */
 export async function apiClient<T = unknown>(
   endpoint: string,
   options: RequestOptions = {}
@@ -203,7 +246,7 @@ export async function apiClient<T = unknown>(
   return response.json();
 }
 
-// Convenience REST methods
+/** Shorthands of {@link apiClient} per HTTP method; request bodies are sent as JSON. */
 export const api = {
   get: <T = unknown>(endpoint: string, options?: RequestOptions) =>
     apiClient<T>(endpoint, { ...options, method: "GET" }),

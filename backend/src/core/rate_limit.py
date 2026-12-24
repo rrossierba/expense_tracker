@@ -17,6 +17,13 @@ from src.core.security_log import email_hash, log_security_event
 
 
 class SlidingWindowRateLimiter:
+    """Counts hits per key and refuses a key with too many in the last window.
+
+    Keys are free-form strings, by convention `<action>:<kind>:<value>`
+    (e.g. `login:ip:203.0.113.5`). Idle keys are removed every
+    `_SWEEP_EVERY` hits, so memory stays bounded.
+    """
+
     _SWEEP_EVERY = 1000  # hits between removals of idle keys
 
     def __init__(self) -> None:
@@ -36,18 +43,28 @@ class SlidingWindowRateLimiter:
         return max(1, int(hits[0] + window - now) + 1)
 
     def hit(self, key: str, window: int) -> None:
+        """Record one hit for `key` now."""
         self._hits[key].append(time.monotonic())
         self._hits_since_sweep += 1
         if self._hits_since_sweep >= self._SWEEP_EVERY:
             self._sweep(window)
 
     def reset(self, key: str | None = None) -> None:
+        """Forget the hits of `key`, or of every key if `key` is None."""
         if key is None:
             self._hits.clear()
         else:
             self._hits.pop(key, None)
 
     def check(self, key: str, limit: int, window: int) -> None:
+        """Raise if `key` already used `limit` hits in the last `window` seconds.
+
+        Does not record a hit (see `hit`) and does nothing when rate limiting is
+        disabled. A refusal is logged as a security event.
+
+        Raises:
+            TooManyRequestsException: with the seconds to wait.
+        """
         if not settings.RATE_LIMIT_ENABLED:
             return
         retry_after = self.retry_after(key, limit, window)
@@ -56,6 +73,7 @@ class SlidingWindowRateLimiter:
             raise TooManyRequestsException(retry_after)
 
     def _sweep(self, window: int) -> None:
+        """Remove keys with no hit within the longest configured window."""
         cutoff = time.monotonic() - max(
             window,
             settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
