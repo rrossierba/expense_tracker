@@ -61,8 +61,21 @@ run_check "semgrep (multi-language SAST)" \
 run_check "gitleaks (secrets in git history)" \
   gitleaks git --redact --no-banner .
 
+# `--pre-commit` alone only sees unstaged changes of tracked files: staged changes
+# and new files (not ignored by git) need their own scan.
+scan_uncommitted_secrets() {
+  local status=0 file
+  gitleaks git --pre-commit --staged --redact --no-banner . || status=1
+  gitleaks git --pre-commit --redact --no-banner . || status=1
+  while IFS= read -r -d '' file; do
+    [ -f "$file" ] || continue
+    gitleaks dir --redact --no-banner --log-level warn "$file" || status=1
+  done < <(git ls-files --others --exclude-standard -z)
+  return "$status"
+}
+
 run_check "gitleaks (secrets in uncommitted changes)" \
-  gitleaks git --pre-commit --redact --no-banner .
+  scan_uncommitted_secrets
 
 # --- Containers -------------------------------------------------------------
 # No anonymous usage data to Aqua, no announcements in the output
