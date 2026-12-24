@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.schemas import InputModel, PartialUpdate
 from src.modules.budgets.models import BudgetPeriod
 
 
@@ -17,7 +18,11 @@ class BudgetBase(BaseModel):
         description="Target category (NULL means global budget for all expenses)",
     )
     amount_limit: Decimal = Field(
-        ..., gt=0, decimal_places=2, description="Limit in the user's base currency"
+        ...,
+        gt=0,
+        max_digits=14,
+        decimal_places=2,
+        description="Limit in the user's base currency",
     )
     period: BudgetPeriod = Field(default=BudgetPeriod.MONTHLY)
     notify_threshold: int = Field(
@@ -34,13 +39,13 @@ class BudgetCreate(BudgetBase):
     pass
 
 
-class BudgetUpdate(BaseModel):
+class BudgetUpdate(PartialUpdate):
     """Partial update of a budget: only the fields sent are changed.
 
     The category cannot be changed.
     """
 
-    amount_limit: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    amount_limit: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     period: BudgetPeriod | None = None
     notify_threshold: int | None = Field(default=None, ge=1, le=100)
 
@@ -67,31 +72,33 @@ class SavingsGoalBase(BaseModel):
     """Fields shared by savings goal creation and responses."""
 
     name: str = Field(..., min_length=1, max_length=100)
-    target_amount: Decimal = Field(..., gt=0, decimal_places=2)
+    target_amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
     icon: str | None = Field(default=None, max_length=50)
     color: str | None = Field(default=None, max_length=30)
 
 
-class SavingsGoalCreate(SavingsGoalBase):
+class SavingsGoalCreate(SavingsGoalBase, InputModel):
     """Data to create a savings goal."""
 
     pass
 
 
-class SavingsGoalUpdate(BaseModel):
+class SavingsGoalUpdate(PartialUpdate):
     """Partial update of a savings goal: only the fields sent are changed."""
 
+    nullable_fields = frozenset({"icon", "color"})
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    target_amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
-    icon: str | None = None
-    color: str | None = None
+    target_amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    icon: str | None = Field(default=None, max_length=50)
+    color: str | None = Field(default=None, max_length=30)
     is_completed: bool | None = None
 
 
 class SavingsGoalDepositWithdraw(BaseModel):
     """Amount to add to or take from a savings goal."""
 
-    amount: Decimal = Field(..., gt=0, decimal_places=2)
+    amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
 
 
 class SavingsGoalResponse(SavingsGoalBase):

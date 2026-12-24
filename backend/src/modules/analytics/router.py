@@ -1,10 +1,9 @@
 """API routes of the dashboard analytics (`/analytics`)."""
 
-from datetime import datetime
-
 from fastapi import APIRouter, Query
 
 from src.core.dependencies import CurrentUser, DBSession
+from src.core.periods import InputDateTime
 from src.modules.analytics.schemas import (
     CategoryBreakdownResponse,
     DashboardSummaryResponse,
@@ -23,11 +22,11 @@ router = APIRouter(prefix="/analytics", tags=["Analytics & Dashboard"])
 async def get_dashboard_summary(
     current_user: CurrentUser,
     db: DBSession,
-    start_date: datetime | None = Query(
+    start_date: InputDateTime | None = Query(
         default=None,
         description="Period start (defaults to first day of current month)",
     ),
-    end_date: datetime | None = Query(
+    end_date: InputDateTime | None = Query(
         default=None,
         description="Period end (defaults to last day of current month)",
     ),
@@ -53,8 +52,8 @@ async def get_dashboard_summary(
 async def get_category_breakdown(
     current_user: CurrentUser,
     db: DBSession,
-    start_date: datetime | None = Query(default=None),
-    end_date: datetime | None = Query(default=None),
+    start_date: InputDateTime | None = Query(default=None),
+    end_date: InputDateTime | None = Query(default=None),
 ) -> CategoryBreakdownResponse:
     """Expenses of a period per top-level category, in the user's base currency.
 

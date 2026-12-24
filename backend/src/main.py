@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 
 from src.core.config import settings
 from src.core.csrf import CSRF_HEADER_NAME, csrf_failure
@@ -30,6 +31,8 @@ from src.modules.transactions.router import router as transactions_router
 from src.modules.transactions.service import run_recurring_scheduler
 
 configure_logging()
+
+logger = logging.getLogger(__name__)
 
 
 @contextlib.asynccontextmanager
@@ -65,6 +68,24 @@ app = FastAPI(
     redoc_url="/redoc" if settings.API_DOCS_ENABLED else None,
     openapi_url="/openapi.json" if settings.API_DOCS_ENABLED else None,
 )
+
+
+@app.exception_handler(DBAPIError)
+async def database_error(request: Request, exc: DBAPIError) -> JSONResponse:
+    """Answer 500 to an unexpected database error, without logging its message.
+
+    PostgreSQL's messages can quote the values of the row. The SQLSTATE code
+    and the route are enough to find the cause.
+    """
+    logger.error(
+        "Database error in %s %s: %s, SQLSTATE %s",
+        request.method,
+        getattr(request.scope.get("route"), "path", "?"),
+        type(exc).__name__,
+        getattr(exc.orig, "sqlstate", None),
+    )
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
 
 @app.middleware("http")
 async def csrf_protection(request: Request, call_next):

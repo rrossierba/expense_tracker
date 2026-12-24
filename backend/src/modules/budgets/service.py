@@ -31,6 +31,8 @@ from src.modules.exchange_rates.service import (
 )
 from src.modules.transactions.models import Transaction, TransactionType
 
+MAX_AMOUNT = Decimal("999999999999.99")  # largest value of a Numeric(14, 2) column
+
 
 def _period_bounds(period: BudgetPeriod, user: User) -> tuple[datetime, datetime]:
     """Bounds of the current budget period in the user's time zone."""
@@ -303,8 +305,11 @@ class SavingsGoalService:
 
         Raises:
             NotFoundException: if the goal is not one of the user's.
+            BadRequestException: if the total would be too large to store.
         """
         goal = await cls.get_goal_by_id(db, goal_id, user_id)
+        if goal.current_amount + payload.amount > MAX_AMOUNT:
+            raise BadRequestException("The savings goal balance would be too large")
         goal.current_amount += payload.amount
         if goal.current_amount >= goal.target_amount:
             goal.is_completed = True

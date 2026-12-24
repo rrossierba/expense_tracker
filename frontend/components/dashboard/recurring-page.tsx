@@ -440,6 +440,7 @@ export default function RecurringPage() {
             <Field label="Descrizione" htmlFor="recurring-description">
               <TextInput
                 id="recurring-description"
+                maxLength={1000}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 placeholder="Dettaglio facoltativo"

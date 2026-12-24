@@ -17,6 +17,8 @@ engine = create_async_engine(
     settings.ASYNC_DATABASE_URL,
     echo=settings.DEBUG,
     pool_pre_ping=True,
+    # Errors end up in the logs: leave the users' data out of them
+    hide_parameters=True,
 )
 
 async_session_maker = async_sessionmaker(

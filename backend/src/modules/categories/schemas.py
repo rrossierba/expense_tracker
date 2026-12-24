@@ -5,6 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.schemas import InputModel, PartialUpdate
 from src.modules.categories.models import CategoryType
 
 
@@ -21,20 +22,22 @@ class CategoryBase(BaseModel):
     color: str | None = Field(default=None, max_length=30)
 
 
-class CategoryCreate(CategoryBase):
+class CategoryCreate(CategoryBase, InputModel):
     """Data to create a category or subcategory."""
 
     pass
 
 
-class CategoryUpdate(BaseModel):
+class CategoryUpdate(PartialUpdate):
     """Partial update of a category: only the fields sent are changed."""
+
+    nullable_fields = frozenset({"parent_id", "icon", "color"})
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     type: CategoryType | None = None
     parent_id: uuid.UUID | None = None
-    icon: str | None = None
-    color: str | None = None
+    icon: str | None = Field(default=None, max_length=50)
+    color: str | None = Field(default=None, max_length=30)
     is_archived: bool | None = None
 
 
@@ -58,17 +61,19 @@ class TagBase(BaseModel):
     color: str | None = Field(default=None, max_length=30)
 
 
-class TagCreate(TagBase):
+class TagCreate(TagBase, InputModel):
     """Data to create a tag."""
 
     pass
 
 
-class TagUpdate(BaseModel):
+class TagUpdate(PartialUpdate):
     """Partial update of a tag: only the fields sent are changed."""
 
+    nullable_fields = frozenset({"color"})
+
     name: str | None = Field(default=None, min_length=1, max_length=50)
-    color: str | None = None
+    color: str | None = Field(default=None, max_length=30)
 
 
 class TagResponse(TagBase):

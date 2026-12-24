@@ -4,11 +4,12 @@ transactions (`/recurring-transactions`).
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
 
 from fastapi import APIRouter, Query, status
 
 from src.core.dependencies import CurrentUser, DBSession
+from src.core.periods import InputDateTime
+from src.core.schemas import QueryText
 from src.modules.transactions.models import RecurringTransaction, Transaction, TransactionType
 from src.modules.transactions.schemas import (
     RecurringTransactionCreate,
@@ -62,16 +63,16 @@ async def create_transaction(
 async def list_transactions(
     current_user: CurrentUser,
     db: DBSession,
-    start_date: datetime | None = Query(default=None),
-    end_date: datetime | None = Query(default=None),
+    start_date: InputDateTime | None = Query(default=None),
+    end_date: InputDateTime | None = Query(default=None),
     account_id: uuid.UUID | None = Query(default=None),
     category_id: uuid.UUID | None = Query(default=None),
     tx_type: TransactionType | None = Query(default=None),
-    search: str | None = Query(
+    search: QueryText | None = Query(
         default=None, description="Search by payee or description"
     ),
     limit: int = Query(default=50, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=2**31 - 1),
 ) -> Sequence[Transaction]:
     """List the user's transactions, newest first, with optional filters.
 

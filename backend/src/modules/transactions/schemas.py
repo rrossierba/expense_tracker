@@ -7,8 +7,12 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.core.periods import InputDate, InputDateTime
+from src.core.schemas import InputModel, PartialUpdate
 from src.modules.categories.schemas import TagResponse
 from src.modules.transactions.models import RecurrenceFrequency, TransactionType
+
+# Accepted from clients; the column itself has no limit
+MAX_DESCRIPTION_LENGTH = 1000
 
 
 class TransactionBase(BaseModel):
@@ -24,8 +28,10 @@ class TransactionBase(BaseModel):
         description="Required when type is TRANSFER",
     )
     category_id: uuid.UUID | None = None
-    amount: Decimal = Field(..., gt=0, decimal_places=2)
-    exchange_rate: Decimal = Field(default=Decimal("1.000000"), gt=0)
+    amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
+    exchange_rate: Decimal = Field(
+        default=Decimal("1.000000"), gt=0, max_digits=10, decimal_places=6
+    )
     type: TransactionType = Field(default=TransactionType.EXPENSE)
     date: datetime
     payee: str | None = Field(default=None, max_length=150)
@@ -34,28 +40,42 @@ class TransactionBase(BaseModel):
     is_cleared: bool = True
 
 
-class TransactionCreate(TransactionBase):
+class TransactionCreate(TransactionBase, InputModel):
     """Data to record a transaction, with the ids of its tags."""
 
     date: InputDateTime
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     tag_ids: list[uuid.UUID] = []
 
 
-class TransactionUpdate(BaseModel):
+class TransactionUpdate(PartialUpdate):
     """Partial update of a transaction: only the fields sent are changed.
 
-    `tag_ids`, when sent, replaces all the tags.
+    `tag_ids`, when sent, replaces all the tags; null leaves them as they are.
     """
+
+    nullable_fields = frozenset(
+        {
+            "destination_account_id",
+            "category_id",
+            "payee",
+            "description",
+            "receipt_url",
+            "tag_ids",
+        }
+    )
 
     account_id: uuid.UUID | None = None
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
-    amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
-    exchange_rate: Decimal | None = Field(default=None, gt=0)
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    exchange_rate: Decimal | None = Field(
+        default=None, gt=0, max_digits=10, decimal_places=6
+    )
     type: TransactionType | None = None
     date: InputDateTime | None = None
     payee: str | None = Field(default=None, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     receipt_url: str | None = Field(default=None, max_length=500)
     is_cleared: bool | None = None
     tag_ids: list[uuid.UUID] | None = None
@@ -79,8 +99,10 @@ class RecurringTransactionBase(BaseModel):
     account_id: uuid.UUID
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
-    amount: Decimal = Field(..., gt=0, decimal_places=2)
-    exchange_rate: Decimal = Field(default=Decimal("1.000000"), gt=0)
+    amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
+    exchange_rate: Decimal = Field(
+        default=Decimal("1.000000"), gt=0, max_digits=10, decimal_places=6
+    )
     payee: str | None = Field(default=None, max_length=150)
     description: str | None = None
     type: TransactionType
@@ -96,9 +118,10 @@ class RecurringTransactionBase(BaseModel):
     )
 
 
-class RecurringTransactionCreate(RecurringTransactionBase):
+class RecurringTransactionCreate(RecurringTransactionBase, InputModel):
     """Data to register a recurring transaction."""
 
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     start_date: InputDate
     end_date: InputDate | None = None
     next_execution_date: InputDate | None = Field(
@@ -121,16 +144,28 @@ class RecurringTransactionCreate(RecurringTransactionBase):
         return self
 
 
-class RecurringTransactionUpdate(BaseModel):
+class RecurringTransactionUpdate(PartialUpdate):
     """Partial update of a recurring transaction: only the fields sent are changed."""
+
+    nullable_fields = frozenset(
+        {
+            "destination_account_id",
+            "category_id",
+            "payee",
+            "description",
+            "end_date",
+        }
+    )
 
     account_id: uuid.UUID | None = None
     destination_account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
-    amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
-    exchange_rate: Decimal | None = Field(default=None, gt=0)
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    exchange_rate: Decimal | None = Field(
+        default=None, gt=0, max_digits=10, decimal_places=6
+    )
     payee: str | None = Field(default=None, max_length=150)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)
     type: TransactionType | None = None
     frequency: RecurrenceFrequency | None = None
     next_execution_date: InputDate | None = None

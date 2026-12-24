@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.schemas import InputModel, PartialUpdate
 from src.modules.accounts.models import AccountType
 
 
@@ -40,23 +41,26 @@ class AccountBase(BaseModel):
     )
 
 
-class AccountCreate(AccountBase):
+class AccountCreate(AccountBase, InputModel):
     """Data to create an account."""
 
     initial_balance: Decimal = Field(
         default=Decimal("0.00"),
+        max_digits=14,
         decimal_places=2,
         description="Starting balance when account is initialized",
     )
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(PartialUpdate):
     """Partial update of an account: only the fields sent are changed."""
+
+    nullable_fields = frozenset({"color", "icon"})
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     type: AccountType | None = None
-    color: str | None = None
-    icon: str | None = None
+    color: str | None = Field(default=None, max_length=30)
+    icon: str | None = Field(default=None, max_length=50)
     is_archived: bool | None = None
 
 

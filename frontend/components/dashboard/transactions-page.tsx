@@ -524,6 +524,7 @@ export default function TransactionsPage() {
               <Field label="Nota" htmlFor="transaction-description">
                 <TextInput
                   id="transaction-description"
+                  maxLength={1000}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   placeholder="Dettaglio facoltativo"

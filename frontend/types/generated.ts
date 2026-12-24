@@ -1926,7 +1926,7 @@ export interface components {
          * TransactionUpdate
          * @description Partial update of a transaction: only the fields sent are changed.
          *
-         *     `tag_ids`, when sent, replaces all the tags.
+         *     `tag_ids`, when sent, replaces all the tags; null leaves them as they are.
          */
         TransactionUpdate: {
             /** Account Id */
