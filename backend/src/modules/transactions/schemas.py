@@ -30,7 +30,7 @@ class TransactionBase(BaseModel):
     category_id: uuid.UUID | None = None
     amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
     exchange_rate: Decimal = Field(
-        default=Decimal("1.000000"), gt=0, max_digits=10, decimal_places=6
+        default=Decimal("1.000000"), gt=0, max_digits=20, decimal_places=10
     )
     type: TransactionType = Field(default=TransactionType.EXPENSE)
     date: datetime
@@ -70,7 +70,7 @@ class TransactionUpdate(PartialUpdate):
     category_id: uuid.UUID | None = None
     amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     exchange_rate: Decimal | None = Field(
-        default=None, gt=0, max_digits=10, decimal_places=6
+        default=None, gt=0, max_digits=20, decimal_places=10
     )
     type: TransactionType | None = None
     date: InputDateTime | None = None
@@ -101,7 +101,7 @@ class RecurringTransactionBase(BaseModel):
     category_id: uuid.UUID | None = None
     amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
     exchange_rate: Decimal = Field(
-        default=Decimal("1.000000"), gt=0, max_digits=10, decimal_places=6
+        default=Decimal("1.000000"), gt=0, max_digits=20, decimal_places=10
     )
     payee: str | None = Field(default=None, max_length=150)
     description: str | None = None
@@ -162,7 +162,7 @@ class RecurringTransactionUpdate(PartialUpdate):
     category_id: uuid.UUID | None = None
     amount: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     exchange_rate: Decimal | None = Field(
-        default=None, gt=0, max_digits=10, decimal_places=6
+        default=None, gt=0, max_digits=20, decimal_places=10
     )
     payee: str | None = Field(default=None, max_length=150)
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_LENGTH)

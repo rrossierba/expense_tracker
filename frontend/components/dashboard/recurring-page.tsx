@@ -385,8 +385,8 @@ export default function RecurringPage() {
                 required
                 type="number"
                 inputMode="decimal"
-                min="0.000001"
-                step="0.000001"
+                min="0.0000000001"
+                step="0.0000000001"
                 value={exchangeRate}
                 onChange={(event) => setExchangeRate(event.target.value)}
               />

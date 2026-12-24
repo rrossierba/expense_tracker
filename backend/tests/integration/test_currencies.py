@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -156,3 +157,48 @@ async def test_manual_rates_are_private(
     assert response.status_code == 404
     response = await client.delete(f"/exchange-rates/manual/{rate_id}", headers=owner)
     assert response.status_code == 204
+
+
+@pytest.mark.parametrize(
+    ("source", "destination", "amount", "rate", "received"),
+    [
+        ("EUR", "IDR", "100.00", "19531.25", "1953125.00"),
+        # With 6 decimals the rate would become 0.000051: 99.61 EUR
+        ("IDR", "EUR", "1953125.00", "0.0000512", "100.00"),
+    ],
+)
+async def test_transfers_with_very_different_currencies(
+    client: AsyncClient,
+    auth_headers: AuthHeaders,
+    source: str,
+    destination: str,
+    amount: str,
+    rate: str,
+    received: str,
+) -> None:
+    origin = await create_account(
+        client, auth_headers, initial_balance=amount, currency=source
+    )
+    target = await create_account(client, auth_headers, currency=destination)
+    transfer = {
+        "account_id": origin["id"],
+        "destination_account_id": target["id"],
+        "amount": amount,
+        "type": "TRANSFER",
+        "exchange_rate": rate,
+    }
+    response = await client.post(
+        "/transactions",
+        json={**transfer, "date": "2026-12-01T10:00:00Z"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    assert await get_balance(client, auth_headers, target["id"]) == Decimal(received)
+
+    recurring = await client.post(
+        "/recurring-transactions",
+        json={**transfer, "frequency": "MONTHLY", "start_date": "2026-12-01"},
+        headers=auth_headers,
+    )
+    assert recurring.status_code == 201, recurring.text
+    assert Decimal(recurring.json()["exchange_rate"]) == Decimal(rate)

@@ -71,8 +71,8 @@ async def test_oversized_values_are_refused_on_creation(
     for path, base in (("/transactions", transaction), ("/recurring-transactions", recurring)):
         cases += [
             (path, {**base, "amount": TOO_MUCH}),
-            (path, {**base, "exchange_rate": "10000"}),  # Numeric(10, 6)
-            (path, {**base, "exchange_rate": "0.0000001"}),
+            (path, {**base, "exchange_rate": "10000000000"}),  # Numeric(20, 10)
+            (path, {**base, "exchange_rate": "0.00000000001"}),
             (path, {**base, "description": "d" * 1001}),
         ]
     for path, body in cases:
@@ -95,7 +95,7 @@ async def test_oversized_values_are_refused_on_update(
     style = [{"color": LONG_COLOR}, {"icon": LONG_ICON}]
     movement = [
         {"amount": TOO_MUCH},
-        {"exchange_rate": "10000"},
+        {"exchange_rate": "10000000000"},
         {"description": "d" * 1001},
     ]
     cases = {

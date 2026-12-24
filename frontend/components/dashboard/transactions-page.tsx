@@ -220,7 +220,7 @@ export default function TransactionsPage() {
     setDestinationAccountId(transaction.destination_account_id ?? "");
     setCategoryId(transaction.category_id ?? "");
     setAmount(String(transaction.amount));
-    setExchangeRate(String(transaction.exchange_rate ?? 1));
+    setExchangeRate(String(Number(transaction.exchange_rate ?? 1))); // without trailing zeros
     setDate(dateToLocalInput(transaction.date));
     setPayee(transaction.payee ?? "");
     setDescription(transaction.description ?? "");
@@ -495,8 +495,8 @@ export default function TransactionsPage() {
                   required
                   type="number"
                   inputMode="decimal"
-                  min="0.000001"
-                  step="0.000001"
+                  min="0.0000000001"
+                  step="0.0000000001"
                   value={exchangeRate}
                   onChange={(event) => setExchangeRate(event.target.value)}
                 />

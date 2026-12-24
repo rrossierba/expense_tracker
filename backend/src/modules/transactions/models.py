@@ -115,7 +115,7 @@ class Transaction(Base, TimestampMixin):
         nullable=False,
     )
     exchange_rate: Mapped[Decimal] = mapped_column(
-        Numeric(10, 6),
+        Numeric(20, 10),
         default=Decimal("1.000000"),
         nullable=False,
     )
@@ -209,7 +209,7 @@ class RecurringTransaction(Base, TimestampMixin):
     )
     # Same meaning as Transaction.exchange_rate
     exchange_rate: Mapped[Decimal] = mapped_column(
-        Numeric(10, 6),
+        Numeric(20, 10),
         default=Decimal("1.000000"),
         server_default="1",
         nullable=False,
