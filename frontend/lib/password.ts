@@ -3,8 +3,9 @@ import { twoFactorErrorMessage } from "./two-factor";
 
 export const MIN_PASSWORD_LENGTH = 8;
 
-// Backend messages about passwords, shown in Italian
+// Backend messages about registration and passwords, shown in Italian
 const MESSAGES: Record<string, string> = {
+  "An account with this email already exists": "Esiste già un account con questa email.",
   "This password is too common, choose another one":
     "Questa password è tra le più usate e facili da indovinare: scegline un'altra.",
   "The password cannot be the email address": "La password non può essere l'indirizzo email.",

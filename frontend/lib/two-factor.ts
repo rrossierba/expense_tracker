@@ -1,7 +1,8 @@
 import { ApiClientError } from "./api-client";
 
-// Backend messages for two-factor flows, shown in Italian
+// Backend messages for the login and two-factor flows, shown in Italian
 const MESSAGES: Record<string, string> = {
+  "Invalid email or password": "Email o password non corretta.",
   "Incorrect password": "Password non corretta.",
   "Invalid authentication code": "Codice non valido o già usato.",
   "Login expired, sign in again": "Accesso scaduto: inserisci di nuovo email e password.",

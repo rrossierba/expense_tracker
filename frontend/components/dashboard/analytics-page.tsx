@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, BarChart3, PieChart, Scale } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { formatCurrency } from "../../lib/utils";
-import type { CategoryBreakdownResponse, DashboardSummary, MonthlyTrendResponse } from "../../types/analytics";
+import type { CategoryBreakdownItem, CategoryBreakdownResponse, DashboardSummary, MonthlyTrendResponse } from "../../types/analytics";
 import { useAuth } from "../providers/auth-provider";
 import { PageHeader } from "../shared/page-header";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
@@ -13,6 +13,11 @@ import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 /** Message to show when the analytics cannot be loaded. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Impossibile caricare le analisi";
+}
+
+/** Name of a category; the backend sends the expenses without one in English. */
+function categoryLabel(item: CategoryBreakdownItem) {
+  return item.category_id ? item.category_name : "Senza categoria";
 }
 
 /** Colors of the category breakdown, assigned in order. Neighbours stay distinct with color blindness. */
@@ -82,11 +87,11 @@ export default function AnalyticsPage() {
               {!categoriesQuery.data?.breakdown.length ? <EmptyState icon={PieChart} title="Nessuna spesa" description="Registra qualche uscita per vedere la distribuzione." /> : (
                 <div className="flex flex-col items-center gap-7 sm:flex-row lg:flex-col xl:flex-row">
                   <div className="relative h-44 w-44 shrink-0 rounded-full" style={{ background: `conic-gradient(${categoriesQuery.data.breakdown.map((item, index) => `${sliceColor(index)} ${categoriesQuery.data!.breakdown.slice(0, index).reduce((sum, current) => sum + current.percentage, 0)}% ${categoriesQuery.data!.breakdown.slice(0, index + 1).reduce((sum, current) => sum + current.percentage, 0)}%`).join(",")})` }}><div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-surface"><span className="text-xs font-semibold text-muted">Totale</span><span className="mt-1 text-sm font-extrabold text-ink">{formatCurrency(categoriesQuery.data.total_expense, currency)}</span></div></div>
-                  <div className="w-full space-y-3">{categoriesQuery.data.breakdown.slice(0, 7).map((item, index) => <div key={item.category_id ?? item.category_name} className="flex items-center justify-between gap-4 text-sm"><span className="flex min-w-0 items-center gap-2.5 font-medium text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: sliceColor(index) }} /><span className="truncate">{item.category_name}</span></span><span className="font-bold text-ink">{item.percentage.toFixed(0)}%</span></div>)}</div>
+                  <div className="w-full space-y-3">{categoriesQuery.data.breakdown.slice(0, 7).map((item, index) => <div key={item.category_id ?? item.category_name} className="flex items-center justify-between gap-4 text-sm"><span className="flex min-w-0 items-center gap-2.5 font-medium text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: sliceColor(index) }} /><span className="truncate">{categoryLabel(item)}</span></span><span className="font-bold text-ink">{item.percentage.toFixed(0)}%</span></div>)}</div>
                 </div>
               )}
             </article>
-            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"><h2 className="font-bold text-ink">Dettaglio per categoria</h2><p className="mt-1 text-xs text-muted">Categorie ordinate per incidenza sulla spesa del mese.</p><div className="mt-6 space-y-5">{categoriesQuery.data?.breakdown.map((item, index) => <div key={item.category_id ?? item.category_name}><div className="mb-2 flex justify-between gap-4 text-sm"><span className="font-semibold text-ink">{item.category_name}</span><span className="font-bold text-ink">{formatCurrency(item.total, currency)}</span></div><div className="h-2 overflow-hidden rounded-full bg-panel"><div className="h-full rounded-full" style={{ width: `${Math.min(item.percentage, 100)}%`, backgroundColor: sliceColor(index) }} /></div></div>)}</div></article>
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"><h2 className="font-bold text-ink">Dettaglio per categoria</h2><p className="mt-1 text-xs text-muted">Categorie ordinate per incidenza sulla spesa del mese.</p><div className="mt-6 space-y-5">{categoriesQuery.data?.breakdown.map((item, index) => <div key={item.category_id ?? item.category_name}><div className="mb-2 flex justify-between gap-4 text-sm"><span className="font-semibold text-ink">{categoryLabel(item)}</span><span className="font-bold text-ink">{formatCurrency(item.total, currency)}</span></div><div className="h-2 overflow-hidden rounded-full bg-panel"><div className="h-full rounded-full" style={{ width: `${Math.min(item.percentage, 100)}%`, backgroundColor: sliceColor(index) }} /></div></div>)}</div></article>
           </section>
         </>
       )}

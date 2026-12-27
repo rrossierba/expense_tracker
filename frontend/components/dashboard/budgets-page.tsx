@@ -160,7 +160,7 @@ export default function BudgetsPage() {
                     </div>
                     <div className="mt-4 flex items-end justify-between"><p className="text-xl font-extrabold text-ink">{formatCurrency(budget.spent_amount, currency)}</p><p className="text-xs font-semibold text-muted">di {formatCurrency(budget.amount_limit, currency)}</p></div>
                     <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-panel"><div className={`h-full rounded-full transition-all ${exceeded ? "bg-danger" : warning ? "bg-warning" : "bg-action"}`} style={{ width: `${progress}%` }} /></div>
-                    <p className={`mt-2 text-xs font-semibold ${exceeded ? "text-danger" : warning ? "text-warning" : "text-muted"}`}>{budget.usage_percentage.toFixed(0)}% utilizzato · {formatCurrency(budget.remaining_amount, currency)} disponibili</p>
+                    <p className={`mt-2 text-xs font-semibold ${exceeded ? "text-danger" : warning ? "text-warning" : "text-muted"}`}>{exceeded ? `Superato di ${formatCurrency(Number(budget.spent_amount) - Number(budget.amount_limit), currency)}` : `${budget.usage_percentage.toFixed(0)}% utilizzato · ${formatCurrency(budget.remaining_amount, currency)} disponibili`}</p>
                   </article>
                 );
               })}
