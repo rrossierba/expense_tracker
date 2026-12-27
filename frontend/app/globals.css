@@ -1,32 +1,82 @@
 @import "tailwindcss";
 
+/*
+ * Colors by role, inspired by the lira banknotes. Use the roles
+ * (bg-surface, text-muted, bg-action...), not the Tailwind palettes.
+ */
 :root {
-  --background: #f9fafb;
-  --foreground: #171717;
+  color-scheme: light;
+  --surface: #ffffff; /* page */
+  --panel: #e9edf4; /* navigation, tracks, hover */
+  --ink: #18223f; /* text */
+  --muted: #55607d; /* secondary text */
+  --line: #d3dae6; /* separators */
+  --control: #7e8aa5; /* borders of inputs and secondary buttons */
+  --action: #23479a; /* buttons, links, expenses in charts */
+  --action-hover: #1b3a80;
+  --on-action: #ffffff;
+  --upcoming: #e3eaf8; /* expected, not yet recorded */
+  --income: #2f7355;
+  --transfer: #8a4f8f;
+  --warning: #8a5a00;
+  --danger: #b3261e; /* errors, deletions, exceeded budgets: nothing else */
+  --on-danger: #ffffff;
+}
+
+/* Not enabled yet: nothing sets data-theme until every page uses the roles above */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #121a30;
+  --panel: #0b1122;
+  --ink: #e8ecf6;
+  --muted: #a6b0c9;
+  --line: #2a3654;
+  --control: #6f7c9c;
+  --action: #8fb0f5;
+  --action-hover: #b0c8fa;
+  --on-action: #0b1122;
+  --upcoming: #22305a;
+  --income: #7cc7a3;
+  --transfer: #d3a3d8;
+  --warning: #e5b657;
+  --danger: #ff9a8f;
+  --on-danger: #0b1122;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), "Avenir Next", "Segoe UI", sans-serif;
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-upcoming: var(--upcoming);
+  --color-income: var(--income);
+  --color-transfer: var(--transfer);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
+  --font-sans: var(--font-archivo), "Avenir Next", "Segoe UI", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, monospace;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-inter), "Avenir Next", "Segoe UI", Arial, sans-serif;
-}
+@layer base {
+  /* Titles use the wide cut of Archivo */
+  h1,
+  h2 {
+    font-stretch: 112%;
+  }
 
-button,
-a,
-input,
-select,
-textarea {
-  outline-color: #10b981;
-}
+  :focus-visible {
+    outline: 3px solid var(--action);
+    outline-offset: 2px;
+  }
 
-button:not(:disabled),
-select:not(:disabled) {
-  cursor: pointer;
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
 }
