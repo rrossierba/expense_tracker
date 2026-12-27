@@ -43,6 +43,22 @@
   --on-danger: #0b1122;
 }
 
+/* Blue sheet at the top of the dashboard, the same in both themes */
+.hero {
+  --surface: #23479a;
+  --panel: #ffffff33;
+  --ink: #ffffff;
+  --muted: #d3dff9;
+  --line: #4668b5;
+  --control: #a9bdeb;
+  --action: #ffffff;
+  --action-hover: #dce6fb;
+  --on-action: #1d3c86;
+  --upcoming: #f4bed638;
+  --upcoming-line: #f4bed6;
+  --income: #8fe3b8;
+}
+
 @theme inline {
   --color-surface: var(--surface);
   --color-panel: var(--panel);
@@ -61,6 +77,13 @@
   --color-on-danger: var(--on-danger);
   --font-sans: var(--font-archivo), "Avenir Next", "Segoe UI", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, monospace;
+  --animate-grow: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
 }
 
 @layer base {

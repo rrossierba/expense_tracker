@@ -7,4 +7,5 @@ export type CategoryBreakdownResponse =
   components["schemas"]["CategoryBreakdownResponse"];
 export type MonthlyTrendItem = components["schemas"]["MonthlyTrend"];
 export type MonthlyTrendResponse = components["schemas"]["MonthlyTrendResponse"];
-
+export type DailyFlowResponse = components["schemas"]["DailyFlowResponse"];
+export type UpcomingOccurrence = components["schemas"]["UpcomingOccurrence"];

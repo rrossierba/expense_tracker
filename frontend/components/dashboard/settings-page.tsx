@@ -47,6 +47,7 @@ function rateLabel(rate: ExchangeRate) {
 /** Queries whose amounts depend on the base currency or the exchange rates. */
 const ANALYTICS_KEYS = [
   ["dashboard-summary"],
+  ["dashboard-daily"],
   ["dashboard-categories"],
   ["analytics-trends"],
   ["budgets"],

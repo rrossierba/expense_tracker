@@ -48,6 +48,7 @@ const MOVEMENT_KEYS = [
   ["recent-transactions"],
   ["accounts"],
   ["dashboard-summary"],
+  ["dashboard-daily"],
   ["dashboard-categories"],
   ["budgets"],
 ];

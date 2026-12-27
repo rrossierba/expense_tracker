@@ -1,469 +1,412 @@
 "use client";
 
-import React from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftRight, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { useAuth } from "../../components/providers/auth-provider";
-import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
-import {
-  DashboardSummary,
+import { readablePair } from "../../lib/colors";
+import { cn, formatCurrency, formatDay, formatSigned, monthName, todayIn } from "../../lib/utils";
+import type { Account } from "../../types/account";
+import type {
+  AccountBalance,
   CategoryBreakdownResponse,
+  DailyFlowResponse,
+  DashboardSummary,
 } from "../../types/analytics";
-import { RecurringTransaction, Transaction } from "../../types/transaction";
-import {
-  Landmark,
-  TrendingUp,
-  TrendingDown,
-  PiggyBank,
-  PlusCircle,
-  ArrowUpRight,
-  ArrowDownLeft,
-  ArrowRightLeft,
-  ArrowLeftRight,
-  ChevronRight,
-  CreditCard,
-  PieChart as PieChartIcon,
-  Loader2,
-  Wallet,
-} from "lucide-react";
+import type { Category } from "../../types/category";
+import type { RecurringTransaction, Transaction } from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
+import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { primaryButtonClass } from "../shared/form-controls";
+import { Rosette } from "../shared/rosette";
+import { MonthStrip } from "./month-strip";
+
+const linkClass = "font-medium text-action underline hover:text-action-hover";
 
 /**
- * Home of the dashboard: month totals and net worth, account balances,
- * expenses per category, recent transactions and recurring items to confirm.
+ * Home of the dashboard: the month day by day with what is still expected,
+ * account balances, recent transactions, expenses per category and the
+ * recurring items to confirm.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
   const baseCurrency = user?.base_currency || "EUR";
 
-  // Fetch Dashboard KPI Summary
-  const { data: summary, isLoading: isSummaryLoading } = useQuery<DashboardSummary>({
+  const dailyQuery = useQuery<DailyFlowResponse>({
+    queryKey: ["dashboard-daily"],
+    queryFn: () => api.get<DailyFlowResponse>("/analytics/daily"),
+  });
+  const summaryQuery = useQuery<DashboardSummary>({
     queryKey: ["dashboard-summary"],
     queryFn: () => api.get<DashboardSummary>("/analytics/summary"),
   });
-
-  const accountCurrencies = new Map(
-    (summary?.account_balances ?? []).map((acc) => [acc.account_id, acc.currency])
-  );
-  const unconvertedCurrencies = summary?.unconverted_currencies ?? [];
-
-  // Recurring items waiting for the user's confirmation
   const { data: recurringItems } = useQuery<RecurringTransaction[]>({
     queryKey: ["recurring"],
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
-  const today = todayIn(user?.timezone);
+
+  const today = dailyQuery.data?.today ?? todayIn(user?.timezone);
   const dueRecurring = (recurringItems ?? []).filter(
     (item) => item.is_active && !item.auto_create && item.next_execution_date <= today
   ).length;
-
-  // Fetch Category Breakdown for current month
-  const { data: categoryData, isLoading: isCategoriesLoading } =
-    useQuery<CategoryBreakdownResponse>({
-      queryKey: ["dashboard-categories"],
-      queryFn: () => api.get<CategoryBreakdownResponse>("/analytics/categories"),
-    });
-
-  // Fetch Recent Transactions (last 6)
-  const { data: recentTransactions, isLoading: isTxLoading } = useQuery<
-    Transaction[]
-  >({
-    queryKey: ["recent-transactions"],
-    queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
-  });
+  const unconvertedCurrencies = [
+    ...new Set([
+      ...(summaryQuery.data?.unconverted_currencies ?? []),
+      ...(dailyQuery.data?.unconverted_currencies ?? []),
+    ]),
+  ];
 
   return (
-    <div className="space-y-8">
-      {dueRecurring > 0 && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {dueRecurring === 1
-            ? "Hai 1 movimento ricorrente da confermare."
-            : `Hai ${dueRecurring} movimenti ricorrenti da confermare.`}{" "}
-          <Link href="/recurring" className="font-semibold underline">
-            Vai ai ricorrenti
-          </Link>
+    <>
+      {/* As wide as the page: it leaves the content column of the layout */}
+      <section className="hero relative col-span-full! -mt-6 grid grid-cols-subgrid overflow-hidden bg-surface pb-5 pt-7 text-ink sm:-mt-8 lg:-mt-10 lg:pb-7 lg:pt-11">
+        <Rosette
+          lobes={12}
+          lines={18}
+          strokeWidth={0.16}
+          className="pointer-events-none absolute -right-48 -top-48 h-100 w-100 text-[#c9d8ff] opacity-20 mask-b-from-60% mask-b-to-88% lg:-right-32 lg:-top-80 lg:h-175 lg:w-175"
+        />
+        <div className="relative col-start-2">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+            <h1 className="text-[clamp(2.5rem,12vw,5rem)] font-bold leading-[.92] tracking-[-.04em] font-stretch-[125%] lg:text-[clamp(5rem,8.6vw,7.75rem)]">
+              {monthName(today)}
+            </h1>
+            <Link
+              href="/transactions"
+              className={cn(primaryButtonClass, "hover:bg-action-hover")}
+            >
+              Nuovo movimento
+            </Link>
+          </div>
+          {dailyQuery.isError ? (
+            <div role="alert" className="mt-8">
+              <p>I dati del mese non sono stati caricati.</p>
+              <button
+                type="button"
+                onClick={() => dailyQuery.refetch()}
+                className="min-h-11 font-semibold underline"
+              >
+                Riprova
+              </button>
+            </div>
+          ) : (
+            <>
+              <MonthRecap flow={dailyQuery.data} />
+              {dailyQuery.data ? (
+                <MonthStrip flow={dailyQuery.data} />
+              ) : (
+                <div className="h-80" aria-busy="true" />
+              )}
+            </>
+          )}
         </div>
-      )}
-      {unconvertedCurrencies.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Manca il tasso di cambio per {unconvertedCurrencies.join(", ")}: questi importi
-          non sono inclusi nei totali in {baseCurrency}.{" "}
-          <Link href="/settings" className="font-semibold underline">
-            Aggiungi un tasso nelle impostazioni
-          </Link>
-        </div>
-      )}
-      {/* Welcome & Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-            Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Panoramica del tuo patrimonio e andamento delle spese questo mese
-          </p>
-        </div>
+      </section>
 
-        <div className="flex items-center gap-3">
+      <div className="space-y-12 pt-8 lg:pt-11">
+        {(dueRecurring > 0 || unconvertedCurrencies.length > 0) && (
+          <div className="space-y-3">
+            {dueRecurring > 0 && (
+              <p className="rounded-md bg-upcoming px-4 py-3">
+                {dueRecurring === 1
+                  ? "Hai 1 movimento ricorrente da confermare."
+                  : `Hai ${dueRecurring} movimenti ricorrenti da confermare.`}{" "}
+                <Link href="/recurring" className={linkClass}>
+                  Vai ai ricorrenti
+                </Link>
+              </p>
+            )}
+            {unconvertedCurrencies.length > 0 && (
+              <p className="rounded-md bg-warning/10 px-4 py-3 text-warning">
+                Manca il tasso di cambio per {unconvertedCurrencies.join(", ")}: questi importi non
+                sono inclusi nei totali in {baseCurrency}.{" "}
+                <Link href="/settings" className="font-medium underline">
+                  Aggiungi un tasso nelle impostazioni
+                </Link>
+              </p>
+            )}
+          </div>
+        )}
+
+        <section>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 className="text-xl font-bold">Conti</h2>
+            {summaryQuery.data && (
+              <p>
+                Patrimonio{" "}
+                <b className="whitespace-nowrap text-2xl tabular-nums font-stretch-[115%]">
+                  {formatCurrency(summaryQuery.data.net_worth, baseCurrency)}
+                </b>
+              </p>
+            )}
+          </div>
+          {summaryQuery.isError ? (
+            <ErrorState message="I conti non sono stati caricati." />
+          ) : !summaryQuery.data ? (
+            <LoadingState />
+          ) : (
+            <AccountNotes balances={summaryQuery.data.account_balances} baseCurrency={baseCurrency} />
+          )}
+        </section>
+
+        <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <RecentTransactions today={today} baseCurrency={baseCurrency} timeZone={user?.timezone} />
+          <TopCategories baseCurrency={baseCurrency} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Figures of the month; the marks before the names are those of the strip. */
+function MonthRecap({ flow }: { flow: DailyFlowResponse | undefined }) {
+  const show = (amount: number) => (flow ? formatSigned(amount, flow.base_currency) : "…");
+  const upcoming = Number(flow?.upcoming_income) - Number(flow?.upcoming_expense);
+  const figures = [
+    {
+      name: "Entrate",
+      mark: "rounded-full bg-income",
+      value: show(Number(flow?.total_income)),
+    },
+    { name: "Speso", mark: "rounded-xs bg-action", value: show(-Number(flow?.total_expense)) },
+    {
+      name: "In arrivo",
+      mark: "rounded-xs border-[1.5px] border-dashed border-(--upcoming-line) bg-upcoming",
+      value: show(upcoming),
+    },
+  ];
+
+  return (
+    <dl className="mt-6 md:flex md:flex-wrap md:items-end md:gap-x-7 xl:gap-x-11 md:gap-y-4 lg:mt-8">
+      {figures.map(({ name, mark, value }) => (
+        <div key={name} className="flex items-center justify-between py-1.5 md:block md:py-0">
+          <dt className="flex items-center gap-2 text-[15px] text-muted">
+            <span className={cn("h-3 w-3", mark)} />
+            {name}
+          </dt>
+          <dd className="whitespace-nowrap text-lg font-semibold tabular-nums md:mt-1 md:text-[23px] md:leading-tight">
+            {value}
+          </dd>
+        </div>
+      ))}
+      <div className="mt-2 flex items-center justify-between border-t border-control pt-3.5 md:mt-0 md:block md:border-l md:border-t-0 md:pl-7 xl:pl-11 md:pt-0">
+        <dt className="text-[15px] font-semibold">Resta a fine mese</dt>
+        <dd className="whitespace-nowrap text-[28px] font-bold leading-none tracking-tight tabular-nums font-stretch-[115%] md:mt-1 md:text-[40px]">
+          {flow ? formatSigned(flow.projected_net, flow.base_currency, "negative") : "…"}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/** The accounts as banknotes, in the colors chosen by the user. */
+function AccountNotes({
+  balances,
+  baseCurrency,
+}: {
+  balances: AccountBalance[];
+  baseCurrency: string;
+}) {
+  const { data: accounts } = useQuery<Account[]>({
+    queryKey: ["accounts"],
+    queryFn: () => api.get<Account[]>("/accounts"),
+  });
+  const colors = new Map((accounts ?? []).map((account) => [account.id, account.color]));
+
+  if (!balances.length) {
+    return (
+      <>
+        <EmptyState
+          icon={Wallet}
+          title="Nessun conto"
+          description="Aggiungi il conto o il contante che usi di più: i movimenti partono da lì."
+        />
+        <Link href="/accounts" className={cn(primaryButtonClass, "hover:bg-action-hover")}>
+          Crea il primo conto
+        </Link>
+      </>
+    );
+  }
+
+  return (
+    <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+      {balances.map((balance, i) => (
+        <li key={balance.account_id}>
           <Link
             href="/accounts"
-            className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-xs hover:bg-gray-50 transition"
+            className="relative flex h-full min-h-26 flex-col justify-between gap-4 overflow-hidden rounded-lg px-5 py-4 transition-transform hover:-translate-y-0.5 motion-reduce:transition-none sm:min-h-36"
+            style={readablePair(colors.get(balance.account_id))}
           >
-            <CreditCard className="h-4 w-4 text-gray-500" />
-            <span>I miei Conti</span>
+            <Rosette
+              lobes={[7, 9, 5, 8, 6][i % 5]}
+              lines={11}
+              strokeWidth={0.3}
+              className="absolute -right-18 -top-14 h-65 w-65 opacity-20"
+            />
+            <span className="relative font-semibold wrap-anywhere">{balance.account_name}</span>
+            <span className="relative">
+              <b className="block text-[25px] leading-tight tracking-tight tabular-nums font-stretch-[112%]">
+                {formatCurrency(balance.current_balance, balance.currency)}
+              </b>
+              {balance.currency !== baseCurrency && balance.current_balance_base != null && (
+                <span className="text-sm tabular-nums">
+                  circa {formatCurrency(balance.current_balance_base, baseCurrency)}
+                </span>
+              )}
+            </span>
           </Link>
-          <Link
-            href="/transactions"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-200 hover:bg-emerald-700 transition"
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Nuovo Movimento</span>
-          </Link>
-        </div>
-      </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {/* Net Worth Card */}
-        <div className="rounded-2xl bg-white p-5 shadow-xs border border-gray-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Patrimonio Netto
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Landmark className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-4">
-            {isSummaryLoading ? (
-              <div className="h-8 w-36 bg-gray-200 animate-pulse rounded-lg" />
-            ) : (
-              <h2 className="text-2xl font-bold text-gray-900 tracking-tight">
-                {formatCurrency(summary?.net_worth ?? 0, baseCurrency)}
-              </h2>
-            )}
-            <p className="mt-1 text-xs text-gray-400">Totale saldi conti attivi</p>
-          </div>
-        </div>
-
-        {/* Total Income Card */}
-        <div className="rounded-2xl bg-white p-5 shadow-xs border border-gray-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Entrate del Mese
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-green-50 text-green-600">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-4">
-            {isSummaryLoading ? (
-              <div className="h-8 w-36 bg-gray-200 animate-pulse rounded-lg" />
-            ) : (
-              <h2 className="text-2xl font-bold text-green-600 tracking-tight">
-                +{formatCurrency(summary?.total_income ?? 0, baseCurrency)}
-              </h2>
-            )}
-            <p className="mt-1 text-xs text-gray-400">Totale incassato questo mese</p>
-          </div>
-        </div>
-
-        {/* Total Expenses Card */}
-        <div className="rounded-2xl bg-white p-5 shadow-xs border border-gray-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Uscite del Mese
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <TrendingDown className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-4">
-            {isSummaryLoading ? (
-              <div className="h-8 w-36 bg-gray-200 animate-pulse rounded-lg" />
-            ) : (
-              <h2 className="text-2xl font-bold text-red-600 tracking-tight">
-                -{formatCurrency(summary?.total_expense ?? 0, baseCurrency)}
-              </h2>
-            )}
-            <p className="mt-1 text-xs text-gray-400">Totale spese sostenute</p>
-          </div>
-        </div>
-
-        {/* Net Monthly Balance Card */}
-        <div className="rounded-2xl bg-white p-5 shadow-xs border border-gray-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Risparmio Netto
-            </span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <PiggyBank className="h-5 w-5" />
-            </div>
-          </div>
-          <div className="mt-4">
-            {isSummaryLoading ? (
-              <div className="h-8 w-36 bg-gray-200 animate-pulse rounded-lg" />
-            ) : (
-              <h2
-                className={`text-2xl font-bold tracking-tight ${
-                  Number(summary?.net_balance ?? 0) >= 0
-                    ? "text-gray-900"
-                    : "text-red-600"
-                }`}
-              >
-                {formatCurrency(summary?.net_balance ?? 0, baseCurrency)}
-              </h2>
-            )}
-            <p className="mt-1 text-xs text-gray-400">Saldo entrate - uscite mese</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Grid: Accounts & Category Breakdown (Left) vs Recent Transactions (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Accounts Summary & Category Progress */}
-        <div className="lg:col-span-1 space-y-6">
-          {/* Quick Accounts List */}
-          <div className="rounded-2xl bg-white p-6 shadow-xs border border-gray-100">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold text-gray-900">I tuoi Conti</h3>
-              <Link
-                href="/accounts"
-                className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition"
-              >
-                Gestisci
-              </Link>
-            </div>
-
-            {isSummaryLoading ? (
-              <div className="space-y-3">
-                <div className="h-12 bg-gray-100 animate-pulse rounded-xl" />
-                <div className="h-12 bg-gray-100 animate-pulse rounded-xl" />
-              </div>
-            ) : summary?.account_balances.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-200 p-6 text-center">
-                <Wallet className="mx-auto h-8 w-8 text-gray-300" />
-                <p className="mt-2 text-xs font-medium text-gray-500">
-                  Nessun conto configurato
-                </p>
-                <Link
-                  href="/accounts"
-                  className="mt-3 inline-block rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
-                >
-                  Crea il primo conto
-                </Link>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {summary?.account_balances.map((acc) => (
-                  <div
-                    key={acc.account_id}
-                    className="flex items-center justify-between rounded-xl bg-gray-50 p-3 hover:bg-gray-100/70 transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-xs text-gray-600 font-bold text-xs">
-                        {acc.currency}
-                      </div>
-                      <span className="text-sm font-semibold text-gray-800">
-                        {acc.account_name}
-                      </span>
-                    </div>
-                    <span className="text-right">
-                      <span className="block text-sm font-bold text-gray-900">
-                        {formatCurrency(acc.current_balance, acc.currency)}
-                      </span>
-                      {acc.currency !== baseCurrency && acc.current_balance_base != null && (
-                        <span className="block text-xs text-gray-400">
-                          ≈ {formatCurrency(acc.current_balance_base, baseCurrency)}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Category Breakdown Card */}
-          <div className="rounded-2xl bg-white p-6 shadow-xs border border-gray-100">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <PieChartIcon className="h-5 w-5 text-emerald-600" />
-                <h3 className="text-base font-bold text-gray-900">
-                  Spese per Categoria
-                </h3>
-              </div>
-              <Link
-                href="/analytics"
-                className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition"
-              >
-                Dettagli
-              </Link>
-            </div>
-
-            {isCategoriesLoading ? (
-              <div className="space-y-3">
-                <div className="h-8 bg-gray-100 animate-pulse rounded-lg" />
-                <div className="h-8 bg-gray-100 animate-pulse rounded-lg" />
-              </div>
-            ) : !categoryData?.breakdown.length ? (
-              <p className="text-xs text-gray-400 text-center py-4">
-                Nessuna spesa registrata nel mese corrente.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {categoryData.breakdown.slice(0, 5).map((cat, idx) => (
-                  <div key={cat.category_id || idx} className="space-y-1.5">
-                    <div className="flex justify-between text-xs font-medium">
-                      <span className="text-gray-700 truncate max-w-[150px]">
-                        {cat.category_name}
-                      </span>
-                      <span className="text-gray-900 font-semibold">
-                        {formatCurrency(cat.total, baseCurrency)} ({cat.percentage}%)
-                      </span>
-                    </div>
-                    {/* Progress Bar */}
-                    <div className="h-2 w-full rounded-full bg-gray-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                        style={{ width: `${Math.min(cat.percentage, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Recent Transactions Table */}
-        <div className="lg:col-span-2">
-          <div className="rounded-2xl bg-white p-6 shadow-xs border border-gray-100">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h3 className="text-base font-bold text-gray-900">
-                  Movimenti Recenti
-                </h3>
-                <p className="text-xs text-gray-400">
-                  Le ultime transazioni registrate
-                </p>
-              </div>
-              <Link
-                href="/transactions"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition"
-              >
-                <span>Tutti i movimenti</span>
-                <ChevronRight className="h-4 w-4" />
-              </Link>
-            </div>
-
-            {isTxLoading ? (
-              <div className="flex h-48 items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
-              </div>
-            ) : !recentTransactions || recentTransactions.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-200 py-12 text-center">
-                <ArrowLeftRight className="mx-auto h-8 w-8 text-gray-300" />
-                <p className="mt-2 text-sm font-medium text-gray-600">
-                  Ancora nessun movimento registrato
-                </p>
-                <p className="mt-1 text-xs text-gray-400">
-                  Registra la tua prima entrata o spesa per iniziare a monitorare
-                </p>
-                <Link
-                  href="/transactions"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition"
-                >
-                  <PlusCircle className="h-3.5 w-3.5" />
-                  <span>Aggiungi movimento</span>
-                </Link>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-100 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                      <th className="pb-3 pl-1">Tipo</th>
-                      <th className="pb-3">Descrizione / Esercente</th>
-                      <th className="pb-3">Data</th>
-                      <th className="pb-3 text-right pr-1">Importo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {recentTransactions.map((tx) => {
-                      const isIncome = tx.type === "INCOME";
-                      const isTransfer = tx.type === "TRANSFER";
-
-                      return (
-                        <tr
-                          key={tx.id}
-                          className="hover:bg-gray-50/70 transition"
-                        >
-                          {/* Type Icon */}
-                          <td className="py-3.5 pl-1">
-                            <div
-                              className={`flex h-8 w-8 items-center justify-center rounded-xl ${
-                                isIncome
-                                  ? "bg-green-50 text-green-600"
-                                  : isTransfer
-                                  ? "bg-blue-50 text-blue-600"
-                                  : "bg-red-50 text-red-600"
-                              }`}
-                            >
-                              {isIncome ? (
-                                <ArrowDownLeft className="h-4 w-4" />
-                              ) : isTransfer ? (
-                                <ArrowRightLeft className="h-4 w-4" />
-                              ) : (
-                                <ArrowUpRight className="h-4 w-4" />
-                              )}
-                            </div>
-                          </td>
-
-                          {/* Description & Payee */}
-                          <td className="py-3.5">
-                            <div className="font-semibold text-gray-900 truncate max-w-[200px] sm:max-w-[280px]">
-                              {tx.payee || tx.description || "Movimento senza nome"}
-                            </div>
-                            {tx.description && tx.payee && (
-                              <div className="text-xs text-gray-400 truncate max-w-[200px]">
-                                {tx.description}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Date */}
-                          <td className="py-3.5 text-xs text-gray-500 whitespace-nowrap">
-                            {formatDate(tx.date)}
-                          </td>
-
-                          {/* Amount */}
-                          <td
-                            className={`py-3.5 pr-1 text-right font-bold whitespace-nowrap ${
-                              isIncome
-                                ? "text-green-600"
-                                : isTransfer
-                                ? "text-blue-600"
-                                : "text-gray-900"
-                            }`}
-                          >
-                            {isIncome ? "+" : isTransfer ? "" : "-"}
-                            {formatCurrency(
-                              tx.amount,
-                              accountCurrencies.get(tx.account_id) ?? baseCurrency
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+/** Title of a dashboard section, with a link to the full page. */
+function SectionHeader({ title, href, link }: { title: string; href: string; link: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <h2 className="text-xl font-bold">{title}</h2>
+      <Link href={href} className={cn(linkClass, "py-2 text-sm")}>
+        {link}
+      </Link>
     </div>
   );
 }
 
+/** The latest transactions, grouped by day in the user's time zone. */
+function RecentTransactions({
+  today,
+  baseCurrency,
+  timeZone,
+}: {
+  today: string;
+  baseCurrency: string;
+  timeZone: string | undefined;
+}) {
+  const transactionsQuery = useQuery<Transaction[]>({
+    queryKey: ["recent-transactions"],
+    queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
+  });
+  const { data: accounts } = useQuery<Account[]>({
+    queryKey: ["accounts"],
+    queryFn: () => api.get<Account[]>("/accounts"),
+  });
+  const { data: categories } = useQuery<Category[]>({
+    queryKey: ["categories"],
+    queryFn: () => api.get<Category[]>("/categories"),
+  });
+  const accountsById = new Map((accounts ?? []).map((account) => [account.id, account]));
+  const categoryNames = new Map((categories ?? []).map((category) => [category.id, category.name]));
+
+  const groups = new Map<string, Transaction[]>();
+  for (const transaction of transactionsQuery.data ?? []) {
+    const day = todayIn(timeZone, new Date(transaction.date));
+    groups.set(day, [...(groups.get(day) ?? []), transaction]);
+  }
+
+  /** Main and secondary text of a transaction. */
+  const describe = (transaction: Transaction): [string, string] => {
+    if (transaction.type === "TRANSFER") {
+      const from = accountsById.get(transaction.account_id)?.name;
+      const to = accountsById.get(transaction.destination_account_id ?? "")?.name;
+      return [
+        to ? `Verso ${to}` : transaction.payee || transaction.description || "Trasferimento",
+        from ? `Trasferimento da ${from}` : "Trasferimento",
+      ];
+    }
+    return [
+      transaction.payee || transaction.description || "Movimento senza nome",
+      categoryNames.get(transaction.category_id ?? "") ?? "Senza categoria",
+    ];
+  };
+
+  return (
+    <section>
+      <SectionHeader title="Movimenti recenti" href="/transactions" link="Tutti i movimenti" />
+      {transactionsQuery.isError ? (
+        <ErrorState message="I movimenti non sono stati caricati." />
+      ) : !transactionsQuery.data ? (
+        <LoadingState />
+      ) : !groups.size ? (
+        <EmptyState
+          icon={ArrowLeftRight}
+          title="Nessun movimento"
+          description="Registra una spesa o un'entrata: comparirà qui e nella striscia del mese."
+        />
+      ) : (
+        [...groups].map(([day, transactions]) => (
+          <div key={day}>
+            <h3 className="pb-1 pt-3.5 text-sm text-muted">{formatDay(day, today)}</h3>
+            <ul>
+              {transactions.map((transaction) => {
+                const [title, detail] = describe(transaction);
+                const currency = accountsById.get(transaction.account_id)?.currency ?? baseCurrency;
+                const amount = Number(transaction.amount);
+                return (
+                  <li key={transaction.id} className="flex justify-between gap-4 py-1.5">
+                    <span className="min-w-0 wrap-anywhere">
+                      {title}
+                      <span className="block text-[13px] text-muted">{detail}</span>
+                    </span>
+                    <span
+                      className={cn(
+                        "whitespace-nowrap tabular-nums",
+                        transaction.type === "INCOME" && "font-semibold text-income"
+                      )}
+                    >
+                      {transaction.type === "TRANSFER"
+                        ? formatCurrency(amount, currency)
+                        : formatSigned(transaction.type === "INCOME" ? amount : -amount, currency)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+/** The five categories with the highest expenses of the month. */
+function TopCategories({ baseCurrency }: { baseCurrency: string }) {
+  const { data, isError } = useQuery<CategoryBreakdownResponse>({
+    queryKey: ["dashboard-categories"],
+    queryFn: () => api.get<CategoryBreakdownResponse>("/analytics/categories"),
+  });
+
+  return (
+    <section>
+      <SectionHeader title="Dove sono andati" href="/analytics" link="Dettagli" />
+      {isError ? (
+        <ErrorState message="Le categorie non sono state caricate." />
+      ) : !data ? (
+        <LoadingState />
+      ) : !data.breakdown.length ? (
+        <p className="mt-3 text-muted">Nessuna spesa questo mese.</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {data.breakdown.slice(0, 5).map((category) => (
+            <li key={category.category_id ?? "none"}>
+              <div className="flex justify-between gap-4">
+                <span className="min-w-0 wrap-anywhere">
+                  {category.category_id ? category.category_name : "Senza categoria"}
+                </span>
+                <span className="whitespace-nowrap tabular-nums">
+                  {formatCurrency(category.total, baseCurrency)}
+                </span>
+              </div>
+              <div className="mt-1 h-2 rounded-xs bg-panel">
+                <div
+                  className="h-full rounded-xs bg-action"
+                  style={{ width: `${Math.min(category.percentage, 100)}%` }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

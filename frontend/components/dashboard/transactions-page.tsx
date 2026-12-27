@@ -109,6 +109,7 @@ export default function TransactionsPage() {
         queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
         queryClient.invalidateQueries({ queryKey: ["accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
       ]);
       setOpen(false);
@@ -128,6 +129,7 @@ export default function TransactionsPage() {
         queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
         queryClient.invalidateQueries({ queryKey: ["accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
       ]);
       setOpen(false);
@@ -143,6 +145,8 @@ export default function TransactionsPage() {
         queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
         queryClient.invalidateQueries({ queryKey: ["accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
       ]);
     },
   });

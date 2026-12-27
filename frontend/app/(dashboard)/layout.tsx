@@ -9,7 +9,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
         <Sidebar />
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <main className="mx-auto w-full max-w-7xl px-5 py-6 sm:p-8 lg:px-12 lg:py-10">
+          {/* Pages fill the middle column; the side ones are the margins */}
+          <main className="grid grid-cols-[minmax(1.25rem,1fr)_minmax(0,74rem)_minmax(1.25rem,1fr)] py-6 *:col-start-2 sm:grid-cols-[minmax(2rem,1fr)_minmax(0,74rem)_minmax(2rem,1fr)] sm:py-8 lg:grid-cols-[minmax(3rem,1fr)_minmax(0,74rem)_minmax(3rem,1fr)] lg:py-10">
             {children}
           </main>
         </div>

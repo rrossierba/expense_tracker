@@ -72,6 +72,7 @@ export default function AccountsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
       ]);
       setOpen(false);
       setName("");
@@ -85,6 +86,7 @@ export default function AccountsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["accounts"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
       ]);
     },
   });
