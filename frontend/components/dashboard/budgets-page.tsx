@@ -1,121 +1,91 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleDollarSign, Plus, Target, Trash2, Wallet } from "lucide-react";
+import { CircleDollarSign, Plus, Target } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
-import { formatCurrency } from "../../lib/utils";
-import type { Budget, BudgetCreatePayload, BudgetPeriod, SavingsGoal, SavingsGoalCreatePayload } from "../../types/budget";
+import { cn, formatCurrency, formatDay, monthName, todayIn } from "../../lib/utils";
+import type { Budget, BudgetPeriod, SavingsGoal } from "../../types/budget";
 import type { Category } from "../../types/category";
 import { useAuth } from "../providers/auth-provider";
-import { PageHeader } from "../shared/page-header";
-import { Modal } from "../shared/modal";
-import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
-import { Field, FormError, SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
+import { primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
+import { PageHeader } from "../shared/page-header";
+import { useConfirm } from "../shared/use-confirm";
+import { BudgetDialog, GoalDialog, GoalMoneyDialog } from "./budget-dialogs";
 
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
+/** Name | bar | amount; on narrow screens the bar goes below the other two. */
+const ROW_COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_9rem] md:gap-x-7 sm:px-3";
+const BAR_CELL = "col-span-full row-start-2 md:col-span-1 md:col-start-2 md:row-start-1";
+
+const PERIODS: BudgetPeriod[] = ["MONTHLY", "YEARLY"];
+
+/** Position of `today` (YYYY-MM-DD), counted from 1, and length in days of its month or year. */
+function periodDays(period: BudgetPeriod, today: string) {
+  const [year, month] = today.split("-").map(Number);
+  const isMonthly = period === "MONTHLY";
+  const start = Date.UTC(year, isMonthly ? month - 1 : 0, 1);
+  const next = isMonthly ? Date.UTC(year, month, 1) : Date.UTC(year + 1, 0, 1);
+  const days = (from: number, to: number) => Math.round((to - from) / 86_400_000);
+  return { day: days(start, Date.parse(today)) + 1, length: days(start, next) };
 }
 
+/** The dialog that is open, with the item it is about (null for a new one). */
+type OpenDialog =
+  | { kind: "budget"; budget: Budget | null }
+  | { kind: "goal"; goal: SavingsGoal | null }
+  | { kind: "money"; goal: SavingsGoal; action: "deposit" | "withdraw" };
+
 /**
- * Budgets with the spending of their current period, and savings goals with
- * deposits and withdrawals.
+ * Budgets, with the spending of their period against the days gone by, and
+ * savings goals, with deposits and withdrawals.
  */
 export default function BudgetsPage() {
   const { user } = useAuth();
   const currency = user?.base_currency ?? "EUR";
+  const today = todayIn(user?.timezone);
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
-  const [budgetModal, setBudgetModal] = useState(false);
-  const [goalModal, setGoalModal] = useState(false);
-  const [categoryId, setCategoryId] = useState("");
-  const [limit, setLimit] = useState("");
-  const [period, setPeriod] = useState<BudgetPeriod>("MONTHLY");
-  const [threshold, setThreshold] = useState("80");
-  const [goalName, setGoalName] = useState("");
-  const [goalTarget, setGoalTarget] = useState("");
-  const [depositTarget, setDepositTarget] = useState<SavingsGoal | null>(null);
-  const [depositAmount, setDepositAmount] = useState("");
+  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const closeDialog = () => setDialog(null);
 
-  const budgetsQuery = useQuery<Budget[]>({ queryKey: ["budgets"], queryFn: () => api.get<Budget[]>("/budgets") });
-  const goalsQuery = useQuery<SavingsGoal[]>({ queryKey: ["savings-goals"], queryFn: () => api.get<SavingsGoal[]>("/savings-goals") });
-  const categoriesQuery = useQuery<Category[]>({ queryKey: ["categories"], queryFn: () => api.get<Category[]>("/categories") });
-
-  const categoriesById = useMemo(
-    () => new Map((categoriesQuery.data ?? []).map((category) => [category.id, category.name])),
-    [categoriesQuery.data]
+  const budgetsQuery = useQuery<Budget[]>({
+    queryKey: ["budgets"],
+    queryFn: () => api.get<Budget[]>("/budgets"),
+  });
+  const goalsQuery = useQuery<SavingsGoal[]>({
+    queryKey: ["savings-goals"],
+    queryFn: () => api.get<SavingsGoal[]>("/savings-goals"),
+  });
+  const categoriesQuery = useQuery<Category[]>({
+    queryKey: ["categories"],
+    queryFn: () => api.get<Category[]>("/categories"),
+  });
+  const categoriesById = new Map(
+    (categoriesQuery.data ?? []).map((category) => [category.id, category])
   );
 
-  const createBudget = useMutation({
-    mutationFn: (payload: BudgetCreatePayload) => api.post<Budget>("/budgets", payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["budgets"] });
-      setBudgetModal(false);
-      setLimit("");
-    },
-  });
   const deleteBudget = useMutation({
     mutationFn: (id: string) => api.delete(`/budgets/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["budgets"] }),
-  });
-  const createGoal = useMutation({
-    mutationFn: (payload: SavingsGoalCreatePayload) => api.post<SavingsGoal>("/savings-goals", payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
-      setGoalModal(false);
-      setGoalName("");
-      setGoalTarget("");
+    onSuccess: () => {
+      closeDialog();
+      return queryClient.invalidateQueries({ queryKey: ["budgets"] });
     },
   });
   const deleteGoal = useMutation({
     mutationFn: (id: string) => api.delete(`/savings-goals/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savings-goals"] }),
-  });
-  const depositGoal = useMutation({
-    mutationFn: ({ id, amount }: { id: string; amount: number }) =>
-      api.post<SavingsGoal>(`/savings-goals/${id}/deposit`, { amount }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
-      setDepositTarget(null);
+    onSuccess: () => {
+      closeDialog();
+      return queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
     },
   });
 
   const budgetName = (budget: Budget) =>
-    budget.category_id ? categoriesById.get(budget.category_id) ?? "Categoria" : "Budget globale";
-
-  const openBudgetForm = () => {
-    setCategoryId("");
-    setLimit("");
-    setPeriod("MONTHLY");
-    setThreshold("80");
-    setBudgetModal(true);
-  };
-  const openGoalForm = () => {
-    setGoalName("");
-    setGoalTarget("");
-    setGoalModal(true);
-  };
-  const openDepositForm = (goal: SavingsGoal) => {
-    setDepositAmount("");
-    depositGoal.reset();
-    setDepositTarget(goal);
-  };
-
-  const submitBudget = (event: FormEvent) => {
-    event.preventDefault();
-    createBudget.mutate({ category_id: categoryId || null, amount_limit: Number(limit), period, notify_threshold: Number(threshold) });
-  };
-  const submitGoal = (event: FormEvent) => {
-    event.preventDefault();
-    createGoal.mutate({ name: goalName.trim(), target_amount: Number(goalTarget), color: DEFAULT_COLOR, icon: "target" });
-  };
-  const submitDeposit = (event: FormEvent) => {
-    event.preventDefault();
-    if (depositTarget) depositGoal.mutate({ id: depositTarget.id, amount: Number(depositAmount) });
-  };
+    budget.category_id
+      ? (categoriesById.get(budget.category_id)?.name ?? "Categoria")
+      : "Tutte le spese";
 
   const askDeleteBudget = (budget: Budget) =>
     confirm({
@@ -135,97 +105,341 @@ export default function BudgetsPage() {
     });
 
   return (
-    <div className="space-y-8">
-      <PageHeader title="Budget e risparmio" description="Definisci limiti di spesa e trasforma gli obiettivi futuri in progressi misurabili." />
+    <div>
+      <PageHeader title="Budget e risparmio" />
 
-      <div className="grid gap-8 xl:grid-cols-2">
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
-            <div><h2 className="font-bold text-ink">Budget di spesa</h2><p className="mt-1 text-xs text-muted">Controlla quanto puoi ancora spendere.</p></div>
-            <button className={primaryButtonClass} onClick={openBudgetForm}><Plus className="h-4 w-4" /> Budget</button>
-          </div>
-          {budgetsQuery.isLoading ? <LoadingState /> : budgetsQuery.isError ? <ErrorState message={errorMessage(budgetsQuery.error)} /> : !budgetsQuery.data?.length ? (
-            <EmptyState icon={CircleDollarSign} title="Nessun budget attivo" description="Imposta un limite mensile globale o dedicato a una categoria." />
-          ) : (
-            <div className="space-y-4">
-              {budgetsQuery.data.map((budget) => {
-                const progress = Math.min(Math.max(budget.usage_percentage, 0), 100);
-                const exceeded = Number(budget.spent_amount) > Number(budget.amount_limit); // the percentage stops at 100
-                const warning = budget.usage_percentage >= budget.notify_threshold;
-                return (
-                  <article key={budget.id} className="rounded-2xl border border-line p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div><p className="text-sm font-bold text-ink">{budgetName(budget)}</p><p className="mt-1 text-xs text-muted">{budget.period === "MONTHLY" ? "Mensile" : "Annuale"}</p></div>
-                      <button aria-label="Elimina budget" onClick={() => askDeleteBudget(budget)} className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button>
-                    </div>
-                    <div className="mt-4 flex items-end justify-between"><p className="text-xl font-extrabold text-ink">{formatCurrency(budget.spent_amount, currency)}</p><p className="text-xs font-semibold text-muted">di {formatCurrency(budget.amount_limit, currency)}</p></div>
-                    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-panel"><div className={`h-full rounded-full transition-all ${exceeded ? "bg-danger" : warning ? "bg-warning" : "bg-action"}`} style={{ width: `${progress}%` }} /></div>
-                    <p className={`mt-2 text-xs font-semibold ${exceeded ? "text-danger" : warning ? "text-warning" : "text-muted"}`}>{exceeded ? `Superato di ${formatCurrency(Number(budget.spent_amount) - Number(budget.amount_limit), currency)}` : `${budget.usage_percentage.toFixed(0)}% utilizzato · ${formatCurrency(budget.remaining_amount, currency)} disponibili`}</p>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
-            <div><h2 className="font-bold text-ink">Obiettivi di risparmio</h2><p className="mt-1 text-xs text-muted">Metti da parte denaro con uno scopo.</p></div>
-            <button className={secondaryButtonClass} onClick={openGoalForm}><Plus className="h-4 w-4" /> Obiettivo</button>
-          </div>
-          {goalsQuery.isLoading ? <LoadingState /> : goalsQuery.isError ? <ErrorState message={errorMessage(goalsQuery.error)} /> : !goalsQuery.data?.length ? (
-            <EmptyState icon={Target} title="Nessun obiettivo" description="Crea un traguardo per un viaggio, un acquisto o il fondo emergenze." />
-          ) : (
-            <div className="space-y-4">
-              {goalsQuery.data.map((goal) => (
-                <article key={goal.id} className="rounded-2xl bg-panel p-5">
-                  <div className="flex items-start justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-action"><Target className="h-5 w-5" /></div><div><p className="text-sm font-bold">{goal.name}</p><p className="mt-0.5 text-xs text-muted">{goal.progress_percentage.toFixed(0)}% completato</p></div></div><button aria-label="Elimina obiettivo" onClick={() => askDeleteGoal(goal)} className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button></div>
-                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-action" style={{ width: `${Math.min(goal.progress_percentage, 100)}%` }} /></div>
-                  <div className="mt-4 flex items-end justify-between"><p className="text-lg font-extrabold">{formatCurrency(goal.current_amount, currency)}</p><p className="text-xs text-muted">Obiettivo {formatCurrency(goal.target_amount, currency)}</p></div>
-                  {!goal.is_completed && <button type="button" onClick={() => openDepositForm(goal)} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-control px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface"><Wallet className="h-3.5 w-3.5" /> Aggiungi fondi</button>}
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-      <Modal open={budgetModal} onClose={() => setBudgetModal(false)} title="Nuovo budget" description="Riceverai un segnale visivo quando raggiungi la soglia indicata.">
-        <form className="space-y-5" onSubmit={submitBudget}>
-          <Field label="Categoria" htmlFor="budget-category"><SelectInput id="budget-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Tutte le spese</option>{(categoriesQuery.data ?? []).filter((item) => item.type === "EXPENSE").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectInput></Field>
-          <div className="grid gap-4 sm:grid-cols-2"><Field label="Limite" htmlFor="budget-limit"><TextInput id="budget-limit" required min="0.01" step="0.01" type="number" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="500" /></Field><Field label="Periodo" htmlFor="budget-period"><SelectInput id="budget-period" value={period} onChange={(event) => setPeriod(event.target.value as BudgetPeriod)}><option value="MONTHLY">Mensile</option><option value="YEARLY">Annuale</option></SelectInput></Field></div>
-          <Field label="Soglia di avviso (%)" htmlFor="budget-threshold"><TextInput id="budget-threshold" required min="1" max="100" type="number" value={threshold} onChange={(event) => setThreshold(event.target.value)} /></Field>
-          <FormError message={createBudget.isError ? errorMessage(createBudget.error) : null} />
-          <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setBudgetModal(false)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={createBudget.isPending}>Crea budget</button></div>
-        </form>
-      </Modal>
-
-      <Modal open={goalModal} onClose={() => setGoalModal(false)} title="Nuovo obiettivo di risparmio">
-        <form className="space-y-5" onSubmit={submitGoal}>
-          <Field label="Nome" htmlFor="goal-name"><TextInput id="goal-name" required value={goalName} onChange={(event) => setGoalName(event.target.value)} placeholder="Es. Fondo emergenze" /></Field>
-          <Field label="Importo obiettivo" htmlFor="goal-target"><TextInput id="goal-target" required min="0.01" step="0.01" type="number" value={goalTarget} onChange={(event) => setGoalTarget(event.target.value)} /></Field>
-          <FormError message={createGoal.isError ? errorMessage(createGoal.error) : null} />
-          <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setGoalModal(false)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={createGoal.isPending}>Crea obiettivo</button></div>
-        </form>
-      </Modal>
-
-      <Modal open={depositTarget !== null} onClose={() => setDepositTarget(null)} title="Aggiungi fondi" description={depositTarget?.name}>
-        {depositTarget && (
-          <form className="space-y-5" onSubmit={submitDeposit}>
-            <Field
-              label="Importo da aggiungere"
-              htmlFor="deposit-amount"
-              hint={`Nuovo totale: ${formatCurrency(Number(depositTarget.current_amount) + Number(depositAmount), currency)} di ${formatCurrency(depositTarget.target_amount, currency)}`}
-            >
-              <TextInput id="deposit-amount" required min="0.01" step="0.01" type="number" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} />
-            </Field>
-            <FormError message={depositGoal.isError ? errorMessage(depositGoal.error) : null} />
-            <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setDepositTarget(null)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={depositGoal.isPending}>Aggiungi fondi</button></div>
-          </form>
+      <section className="mt-9">
+        <SectionHeader title="Budget">
+          <button
+            type="button"
+            className={primaryButtonClass}
+            onClick={() => setDialog({ kind: "budget", budget: null })}
+          >
+            <Plus className="h-4 w-4" /> Nuovo budget
+          </button>
+        </SectionHeader>
+        {budgetsQuery.isPending ? (
+          <LoadingState />
+        ) : budgetsQuery.isError ? (
+          <LoadError message={budgetsQuery.error.message} onRetry={() => budgetsQuery.refetch()} />
+        ) : !budgetsQuery.data.length ? (
+          <EmptyState
+            icon={CircleDollarSign}
+            title="Nessun budget"
+            description="Imposta un limite mensile o annuale, per tutte le spese o per una categoria."
+          />
+        ) : (
+          PERIODS.map((period) => {
+            // The budget on all the expenses comes first
+            const budgets = budgetsQuery.data
+              .filter((budget) => budget.period === period)
+              .sort(
+                (a, b) =>
+                  Number(!!a.category_id) - Number(!!b.category_id) ||
+                  budgetName(a).localeCompare(budgetName(b), "it")
+              );
+            if (!budgets.length) return null;
+            const { day, length } = periodDays(period, today);
+            const elapsed = (day / length) * 100;
+            return (
+              <div key={period} className="mt-5">
+                <div className={cn(ROW_COLUMNS, "items-end border-b border-line pb-1.5")}>
+                  <h3 className="font-semibold">
+                    {period === "MONTHLY" ? monthName(today) : `Anno ${today.slice(0, 4)}`}
+                  </h3>
+                  {/* The label stays inside the bar at both ends */}
+                  <p className={cn(BAR_CELL, "relative h-5 text-sm text-muted")}>
+                    <span
+                      className="absolute whitespace-nowrap"
+                      style={{ left: `${elapsed}%`, transform: `translateX(-${elapsed}%)` }}
+                    >
+                      oggi, {formatDay(today)}
+                    </span>
+                  </p>
+                </div>
+                <ul>
+                  {budgets.map((budget) => (
+                    <li key={budget.id}>
+                      <BudgetRow
+                        budget={budget}
+                        name={budgetName(budget)}
+                        color={categoriesById.get(budget.category_id ?? "")?.color}
+                        currency={currency}
+                        elapsed={elapsed}
+                        daysLeft={period === "MONTHLY" ? length - day + 1 : null}
+                        onOpen={() => setDialog({ kind: "budget", budget })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })
         )}
-      </Modal>
+      </section>
 
+      <section className="mt-11">
+        <SectionHeader title="Obiettivi di risparmio">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => setDialog({ kind: "goal", goal: null })}
+          >
+            <Plus className="h-4 w-4" /> Nuovo obiettivo
+          </button>
+        </SectionHeader>
+        {goalsQuery.isPending ? (
+          <LoadingState />
+        ) : goalsQuery.isError ? (
+          <LoadError message={goalsQuery.error.message} onRetry={() => goalsQuery.refetch()} />
+        ) : !goalsQuery.data.length ? (
+          <EmptyState
+            icon={Target}
+            title="Nessun obiettivo"
+            description="Crea un traguardo per un viaggio, un acquisto o il fondo emergenze."
+          />
+        ) : (
+          <ul className="mt-4 border-t border-line">
+            {[...goalsQuery.data]
+              .sort((a, b) => a.created_at.localeCompare(b.created_at))
+              .map((goal) => (
+                <li key={goal.id} className="border-b border-line">
+                  <GoalRow
+                    goal={goal}
+                    currency={currency}
+                    onOpen={() => setDialog({ kind: "goal", goal })}
+                    onMove={(action) => setDialog({ kind: "money", goal, action })}
+                  />
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+
+      {dialog?.kind === "budget" && (
+        <BudgetDialog
+          budget={dialog.budget}
+          categories={categoriesQuery.data ?? []}
+          onClose={closeDialog}
+          onDelete={askDeleteBudget}
+        />
+      )}
+      {dialog?.kind === "goal" && (
+        <GoalDialog goal={dialog.goal} onClose={closeDialog} onDelete={askDeleteGoal} />
+      )}
+      {dialog?.kind === "money" && (
+        <GoalMoneyDialog
+          goal={dialog.goal}
+          action={dialog.action}
+          currency={currency}
+          onClose={closeDialog}
+        />
+      )}
       {confirmDialog}
+    </div>
+  );
+}
+
+/** Title of a section, with its button. */
+function SectionHeader({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+/** Error of a list that did not load, with a button to try again. */
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="mt-4">
+      <ErrorState message={message} />
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 min-h-11 font-semibold text-action underline"
+      >
+        Riprova
+      </button>
+    </div>
+  );
+}
+
+/** Horizontal bar filled up to `value` out of `max`. */
+function Bar({ value, max, className }: { value: number; max: number; className: string }) {
+  return (
+    <span className="block h-3.5 overflow-hidden rounded-[3px] bg-line">
+      <span
+        className={cn("block h-full rounded-r-[3px]", className)}
+        style={{ width: `${Math.min((value / max) * 100, 100)}%` }}
+      />
+    </span>
+  );
+}
+
+/** One budget; a click opens it. */
+function BudgetRow({
+  budget,
+  name,
+  color,
+  currency,
+  elapsed,
+  daysLeft,
+  onOpen,
+}: {
+  budget: Budget;
+  name: string;
+  color?: string | null;
+  currency: string;
+  /** Part of the period gone by, as a percentage. */
+  elapsed: number;
+  /** Days left, today included, or null not to show the amount per day. */
+  daysLeft: number | null;
+  onOpen: () => void;
+}) {
+  const spent = Number(budget.spent_amount);
+  const limit = Number(budget.amount_limit);
+  const left = limit - spent;
+  // Not from usage_percentage, which the backend stops at 100
+  const isExceeded = left < 0;
+  const isWarning = !isExceeded && (spent / limit) * 100 >= budget.notify_threshold;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        ROW_COLUMNS,
+        "w-full items-center gap-y-2.5 rounded-md py-3.5 text-left hover:bg-panel"
+      )}
+    >
+      <span className="min-w-0 font-semibold wrap-anywhere">
+        {budget.category_id && (
+          <span
+            aria-hidden="true"
+            className="mr-2 inline-block h-2.5 w-2.5 rounded-xs"
+            style={{ backgroundColor: color ?? DEFAULT_COLOR }}
+          />
+        )}
+        {name}
+      </span>
+      <span className="text-right md:col-start-3">
+        <span
+          className={cn(
+            "block whitespace-nowrap text-lg font-bold tabular-nums",
+            isExceeded && "text-danger"
+          )}
+        >
+          {formatCurrency(Math.abs(left), currency)}
+        </span>
+        <span
+          className={cn(
+            "block text-sm",
+            isExceeded ? "text-danger" : isWarning ? "text-warning" : "text-muted"
+          )}
+        >
+          {isExceeded
+            ? "oltre il limite"
+            : isWarning
+              ? `oltre l'avviso (${budget.notify_threshold}%)`
+              : "ancora da spendere"}
+        </span>
+      </span>
+      <span className={BAR_CELL}>
+        <span className="relative block">
+          <Bar
+            value={spent}
+            max={limit}
+            className={isExceeded ? "bg-danger" : isWarning ? "bg-warning" : "bg-action"}
+          />
+          {/* Today: a bar that goes past it is spending faster than the time */}
+          <span
+            aria-hidden="true"
+            className="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 bg-ink"
+            style={{ left: `${elapsed}%` }}
+          />
+        </span>
+        <span className="mt-2 block text-sm tabular-nums text-muted">
+          {formatCurrency(spent, currency)} di {formatCurrency(limit, currency)}
+          {daysLeft && left > 0
+            ? `. Restano ${formatCurrency(left / daysLeft, currency)} al giorno`
+            : ""}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** One savings goal: a click opens it, the buttons move money in and out. */
+function GoalRow({
+  goal,
+  currency,
+  onOpen,
+  onMove,
+}: {
+  goal: SavingsGoal;
+  currency: string;
+  onOpen: () => void;
+  onMove: (action: "deposit" | "withdraw") => void;
+}) {
+  const saved = Number(goal.current_amount);
+  const target = Number(goal.target_amount);
+  // Not from is_completed, which does not follow the changes of the target
+  const isReached = saved >= target;
+
+  return (
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_13rem] lg:items-center">
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          ROW_COLUMNS,
+          "w-full items-center gap-y-2.5 rounded-md py-3.5 text-left hover:bg-panel"
+        )}
+      >
+        <span className="min-w-0 font-semibold wrap-anywhere">{goal.name}</span>
+        <span className="text-right md:col-start-3">
+          {isReached ? (
+            <span className="text-lg font-bold text-income">Raggiunto</span>
+          ) : (
+            <>
+              <span className="block whitespace-nowrap text-lg font-bold tabular-nums">
+                {formatCurrency(target - saved, currency)}
+              </span>
+              <span className="block text-sm text-muted">da mettere da parte</span>
+            </>
+          )}
+        </span>
+        <span className={BAR_CELL}>
+          <Bar value={saved} max={target} className="bg-action" />
+          <span className="mt-2 block text-sm tabular-nums text-muted">
+            {formatCurrency(saved, currency)} di {formatCurrency(target, currency)}
+          </span>
+        </span>
+      </button>
+      <div className="flex gap-2 pb-3.5 sm:px-3 lg:justify-end lg:pb-0">
+        {!isReached && (
+          <button
+            type="button"
+            aria-label={`Aggiungi a ${goal.name}`}
+            className={secondaryButtonClass}
+            onClick={() => onMove("deposit")}
+          >
+            Aggiungi
+          </button>
+        )}
+        {saved > 0 && (
+          <button
+            type="button"
+            aria-label={`Preleva da ${goal.name}`}
+            className={secondaryButtonClass}
+            onClick={() => onMove("withdraw")}
+          >
+            Preleva
+          </button>
+        )}
+      </div>
     </div>
   );
 }
