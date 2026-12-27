@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { X } from "lucide-react";
 import { FormError, dangerButtonClass, primaryButtonClass, secondaryButtonClass } from "./form-controls";
 
@@ -12,15 +13,13 @@ interface ModalProps {
   onClose: () => void;
 }
 
-// Open dialogs, the topmost last: only that one reacts to Escape
-const openDialogs: string[] = [];
-
 /**
  * Dialog over a dimmed backdrop; renders nothing while `open` is false.
  *
- * It closes on Escape, on the close button and on a click on the backdrop,
- * and blocks page scrolling while open. If a field inside it was edited, these
- * three ask before discarding the changes.
+ * It closes on Escape, on the close button and on a click on the backdrop. If
+ * a field inside it was edited, these three ask before discarding the changes.
+ * The browser keeps the focus inside and returns it to the element that had it
+ * before the opening.
  */
 export function Modal({ open, ...props }: ModalProps) {
   // The panel is mounted at every opening, so it starts with no edits
@@ -30,6 +29,9 @@ export function Modal({ open, ...props }: ModalProps) {
 /** Content of an open {@link Modal}. */
 function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, "open">) {
   const id = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pressedBackdrop = useRef(false);
   const [edited, setEdited] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
@@ -37,59 +39,71 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
     if (edited) setConfirmDiscard(true);
     else onClose();
   };
-  const onEscape = useEffectEvent(requestClose);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && openDialogs.at(-1) === id) onEscape();
-    };
-    openDialogs.push(id);
-    document.addEventListener("keydown", onKeyDown);
-    document.body.style.overflow = "hidden";
-    return () => {
-      openDialogs.splice(openDialogs.indexOf(id), 1);
-      document.removeEventListener("keydown", onKeyDown);
-      if (openDialogs.length === 0) document.body.style.overflow = "";
-    };
-  }, [id]);
+  // A layout effect: its cleanup runs while the dialog is still in the page,
+  // so close() can give the focus back
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    // Start from the first control of the content: the browser would choose the
+    // close button, and autoFocus runs before the dialog is visible
+    bodyRef.current
+      ?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)")
+      ?.focus();
+    return () => dialog?.close();
+  }, []);
 
   return (
     <>
-      <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6">
-        <button
-          type="button"
-          aria-label="Chiudi finestra"
-          className="absolute inset-0 cursor-default bg-gray-950/45 backdrop-blur-sm"
-          onClick={requestClose}
-        />
-        <section
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={id}
-          className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-xl sm:rounded-3xl"
-        >
-          <div className="sticky top-0 z-10 flex items-start justify-between border-b border-gray-100 bg-white px-6 py-5">
-            <div>
-              <h2 id={id} className="text-lg font-bold text-gray-950">
-                {title}
-              </h2>
-              {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
-            </div>
-            <button
-              type="button"
-              onClick={requestClose}
-              className="rounded-xl p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-              aria-label="Chiudi"
-            >
-              <X className="h-5 w-5" />
-            </button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={id}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          requestClose();
+        }}
+        // Other ways to dismiss it, such as the back gesture on Android
+        onCancel={(event) => {
+          event.preventDefault();
+          requestClose();
+        }}
+        // Browsers may close it without asking when dismissed twice in a row
+        onClose={(event) => {
+          if (event.currentTarget.open) return;
+          event.currentTarget.showModal();
+          requestClose();
+        }}
+        // Selecting text and releasing outside the dialog must not close it
+        onPointerDown={(event) => {
+          pressedBackdrop.current = event.target === event.currentTarget;
+        }}
+        onClick={(event) => {
+          if (pressedBackdrop.current && event.target === event.currentTarget) requestClose();
+        }}
+        className="mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface text-ink shadow-2xl backdrop:bg-[#0b1122]/55 sm:my-auto sm:max-w-xl sm:rounded-xl"
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-surface px-6 pb-4 pt-5">
+          <div>
+            <h2 id={id} className="text-xl font-bold leading-snug">
+              {title}
+            </h2>
+            {description && <p className="mt-1 text-[15px] text-muted">{description}</p>}
           </div>
-          {/* Change events of the fields bubble up to here */}
-          <div className="p-6" onChange={() => setEdited(true)}>
-            {children}
-          </div>
-        </section>
-      </div>
+          <button
+            type="button"
+            onClick={requestClose}
+            className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel hover:text-ink"
+            aria-label="Chiudi"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {/* Change events of the fields bubble up to here */}
+        <div ref={bodyRef} className="px-6 pb-6 pt-1" onChange={() => setEdited(true)}>
+          {children}
+        </div>
+      </dialog>
       {confirmDiscard && (
         <ConfirmDialog
           title="Chiudere senza salvare?"
@@ -97,7 +111,12 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
           confirmLabel="Chiudi senza salvare"
           cancelLabel="Continua a modificare"
           danger
-          onConfirm={onClose}
+          onConfirm={() => {
+            // This dialog closes first, or the focus would not get back to
+            // the element that opened the form
+            flushSync(() => setConfirmDiscard(false));
+            onClose();
+          }}
           onClose={() => setConfirmDiscard(false)}
         />
       )}
@@ -120,8 +139,8 @@ export interface ConfirmOptions {
 }
 
 /**
- * Asks to confirm an action. The cancel button has the focus, so pressing
- * Enter right away does not confirm.
+ * Asks to confirm an action. The cancel button comes first and takes the focus,
+ * so pressing Enter right away does not confirm.
  */
 export function ConfirmDialog({
   title,
@@ -156,10 +175,10 @@ export function ConfirmDialog({
       }}
     >
       <div className="space-y-5">
-        <p className="text-sm text-gray-600">{message}</p>
+        <p className="text-[15px] text-muted">{message}</p>
         <FormError message={error} />
         <div className="flex flex-wrap justify-end gap-3">
-          <button type="button" autoFocus className={secondaryButtonClass} disabled={pending} onClick={onClose}>
+          <button type="button" className={secondaryButtonClass} disabled={pending} onClick={onClose}>
             {cancelLabel}
           </button>
           <button

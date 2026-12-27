@@ -217,7 +217,7 @@ export default function CategoriesPage() {
       <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title="Nuova categoria">
         <form className="space-y-5" onSubmit={submitCategory}>
           <Field label="Nome" htmlFor="category-name">
-            <TextInput id="category-name" autoFocus required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Es. Casa" />
+            <TextInput id="category-name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Es. Casa" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Tipo" htmlFor="category-type">
@@ -241,7 +241,7 @@ export default function CategoriesPage() {
       <Modal open={tagModal} onClose={() => setTagModal(false)} title="Nuovo tag">
         <form className="space-y-5" onSubmit={submitTag}>
           <Field label="Nome" htmlFor="tag-name">
-            <TextInput id="tag-name" autoFocus required value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Es. Viaggio" />
+            <TextInput id="tag-name" required value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Es. Viaggio" />
           </Field>
           <Field label="Colore" htmlFor="tag-color">
             <TextInput id="tag-color" type="color" value={tagColor} onChange={(event) => setTagColor(event.target.value)} className="h-[42px] p-1.5" />

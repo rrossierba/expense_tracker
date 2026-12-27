@@ -200,7 +200,7 @@ export default function BudgetsPage() {
 
       <Modal open={goalModal} onClose={() => setGoalModal(false)} title="Nuovo obiettivo di risparmio">
         <form className="space-y-5" onSubmit={submitGoal}>
-          <Field label="Nome" htmlFor="goal-name"><TextInput id="goal-name" autoFocus required value={goalName} onChange={(event) => setGoalName(event.target.value)} placeholder="Es. Fondo emergenze" /></Field>
+          <Field label="Nome" htmlFor="goal-name"><TextInput id="goal-name" required value={goalName} onChange={(event) => setGoalName(event.target.value)} placeholder="Es. Fondo emergenze" /></Field>
           <Field label="Importo obiettivo" htmlFor="goal-target"><TextInput id="goal-target" required min="0.01" step="0.01" type="number" value={goalTarget} onChange={(event) => setGoalTarget(event.target.value)} /></Field>
           <FormError message={createGoal.isError ? errorMessage(createGoal.error) : null} />
           <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setGoalModal(false)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={createGoal.isPending}>Crea obiettivo</button></div>
@@ -215,7 +215,7 @@ export default function BudgetsPage() {
               htmlFor="deposit-amount"
               hint={`Nuovo totale: ${formatCurrency(Number(depositTarget.current_amount) + Number(depositAmount), currency)} di ${formatCurrency(depositTarget.target_amount, currency)}`}
             >
-              <TextInput id="deposit-amount" autoFocus required min="0.01" step="0.01" type="number" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} />
+              <TextInput id="deposit-amount" required min="0.01" step="0.01" type="number" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} />
             </Field>
             <FormError message={depositGoal.isError ? errorMessage(depositGoal.error) : null} />
             <div className="flex justify-end gap-3"><button type="button" className={secondaryButtonClass} onClick={() => setDepositTarget(null)}>Annulla</button><button type="submit" className={primaryButtonClass} disabled={depositGoal.isPending}>Aggiungi fondi</button></div>

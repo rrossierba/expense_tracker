@@ -220,7 +220,6 @@ export default function AccountsPage() {
             <TextInput
               id="account-name"
               required
-              autoFocus
               maxLength={100}
               value={name}
               onChange={(event) => setName(event.target.value)}
