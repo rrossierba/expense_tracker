@@ -165,9 +165,9 @@ export default function SettingsPage() {
 
       <TwoFactorSettings />
 
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-gray-900">Tassi in uso oggi</h2>
-        <p className="mt-1 text-sm text-gray-500">
+      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+        <h2 className="text-lg font-bold text-ink">Tassi in uso oggi</h2>
+        <p className="mt-1 text-sm text-muted">
           Per ogni valuta dei tuoi conti: i tassi manuali hanno la precedenza su quelli di
           riferimento della Banca Centrale Europea, aggiornati ogni giorno lavorativo.
         </p>
@@ -177,10 +177,10 @@ export default function SettingsPage() {
           ) : currentRates.error ? (
             <ErrorState message={errorMessage(currentRates.error)} />
           ) : (currentRates.data ?? []).length === 0 ? (
-            <p className="text-sm text-gray-500">Tutti i tuoi conti sono già nella valuta di riferimento.</p>
+            <p className="text-sm text-muted">Tutti i tuoi conti sono già nella valuta di riferimento.</p>
           ) : (
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-gray-400">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="py-2">Valuta</th>
                   <th className="py-2">Tasso</th>
@@ -188,21 +188,21 @@ export default function SettingsPage() {
                   <th className="py-2">Fonte</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-line">
                 {(currentRates.data ?? []).map((rate) => (
                   <tr key={rate.currency}>
-                    <td className="py-2.5 font-semibold text-gray-800">{rate.currency}</td>
-                    <td className="py-2.5 text-gray-700">
+                    <td className="py-2.5 font-semibold text-ink">{rate.currency}</td>
+                    <td className="py-2.5 text-ink">
                       {rate.rate == null ? (
-                        <span className="font-medium text-amber-700">Nessun tasso: aggiungine uno</span>
+                        <span className="font-medium text-warning">Nessun tasso: aggiungine uno</span>
                       ) : (
                         `1 ${rate.currency} = ${Number(rate.rate).toLocaleString("it-IT", {
                           maximumFractionDigits: 6,
                         })} ${rate.base_currency}`
                       )}
                     </td>
-                    <td className="py-2.5 text-gray-500">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
-                    <td className="py-2.5 text-gray-500">{sourceLabel(rate)}</td>
+                    <td className="py-2.5 text-muted">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
+                    <td className="py-2.5 text-muted">{sourceLabel(rate)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -211,9 +211,9 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-gray-900">Tassi manuali</h2>
-        <p className="mt-1 text-sm text-gray-500">
+      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+        <h2 className="text-lg font-bold text-ink">Tassi manuali</h2>
+        <p className="mt-1 text-sm text-muted">
           Utili per valute senza tasso BCE o per usare il cambio effettivo della tua banca. Un
           tasso vale dalla sua data in poi, finché non ne aggiungi uno più recente.
         </p>
@@ -275,18 +275,18 @@ export default function SettingsPage() {
           ) : (manualRates.data ?? []).length === 0 ? (
             <EmptyState icon={ArrowLeftRight} title="Nessun tasso manuale" description="Vengono usati i tassi della BCE." />
           ) : (
-            <ul className="divide-y divide-gray-100">
+            <ul className="divide-y divide-line">
               {(manualRates.data ?? []).map((rate) => (
                 <li key={rate.id} className="flex items-center justify-between py-2.5 text-sm">
-                  <span className="text-gray-800">
+                  <span className="text-ink">
                     {rateLabel(rate)}
-                    <span className="ml-2 text-gray-400">dal {formatDate(rate.rate_date)}</span>
+                    <span className="ml-2 text-muted">dal {formatDate(rate.rate_date)}</span>
                   </span>
                   <button
                     type="button"
                     title="Elimina tasso"
                     onClick={() => askDeleteRate(rate)}
-                    className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                    className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -333,9 +333,9 @@ function PreferencesForm({
   };
 
   return (
-      <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-gray-900">Preferenze</h2>
-        <p className="mt-1 text-sm text-gray-500">
+      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+        <h2 className="text-lg font-bold text-ink">Preferenze</h2>
+        <p className="mt-1 text-sm text-muted">
           I totali, i budget e i grafici sono espressi nella valuta di riferimento. Mesi e anni
           iniziano alla mezzanotte del tuo fuso orario.
         </p>
@@ -370,7 +370,7 @@ function PreferencesForm({
             <button type="submit" className={primaryButtonClass} disabled={updateProfile.isPending}>
               Salva preferenze
             </button>
-            {saved && <span className="text-sm font-medium text-emerald-700">Salvate</span>}
+            {saved && <span className="text-sm font-medium text-action">Salvate</span>}
           </div>
           <div className="sm:col-span-2">
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />

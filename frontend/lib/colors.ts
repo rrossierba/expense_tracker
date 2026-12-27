@@ -1,3 +1,6 @@
+/** Blue of the app, for new items and for missing colors. */
+export const DEFAULT_COLOR = "#23479a";
+
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /** Relative luminance (WCAG) of a `#rrggbb` color, from 0 (black) to 1 (white). */
@@ -15,7 +18,7 @@ function luminance(hex: string): number {
  * becomes the blue of the app.
  */
 export function readablePair(color: string | null | undefined) {
-  const backgroundColor = color && HEX_COLOR.test(color) ? color : "#23479a";
+  const backgroundColor = color && HEX_COLOR.test(color) ? color : DEFAULT_COLOR;
   const whiteContrast = 1.05 / (luminance(backgroundColor) + 0.05);
   return { backgroundColor, color: whiteContrast >= 4.5 ? "#ffffff" : "#000000" };
 }

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, CircleDollarSign, Hash, Plus, Tags, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { DEFAULT_COLOR } from "../../lib/colors";
 import type {
   Category,
   CategoryCreatePayload,
@@ -37,7 +38,7 @@ export default function CategoriesPage() {
   const [tagModal, setTagModal] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [categoryType, setCategoryType] = useState<CategoryType>("EXPENSE");
-  const [categoryColor, setCategoryColor] = useState("#10b981");
+  const [categoryColor, setCategoryColor] = useState(DEFAULT_COLOR);
   const [tagName, setTagName] = useState("");
   const [tagColor, setTagColor] = useState("#6366f1");
 
@@ -79,7 +80,7 @@ export default function CategoriesPage() {
   const openCategoryForm = () => {
     setCategoryName("");
     setCategoryType("EXPENSE");
-    setCategoryColor("#10b981");
+    setCategoryColor(DEFAULT_COLOR);
     setCategoryModal(true);
   };
   const openTagForm = () => {
@@ -126,11 +127,11 @@ export default function CategoriesPage() {
       />
 
       <div className="grid gap-8 xl:grid-cols-[1.5fr_1fr]">
-        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h2 className="font-bold text-gray-950">Categorie</h2>
-              <p className="mt-1 text-xs text-gray-400">Classifica entrate e uscite.</p>
+              <h2 className="font-bold text-ink">Categorie</h2>
+              <p className="mt-1 text-xs text-muted">Classifica entrate e uscite.</p>
             </div>
             <button className={primaryButtonClass} onClick={openCategoryForm}>
               <Plus className="h-4 w-4" /> Categoria
@@ -145,14 +146,14 @@ export default function CategoriesPage() {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {categoriesQuery.data.map((category) => (
-                <article key={category.id} className="flex items-center gap-3 rounded-2xl border border-gray-100 p-4">
+                <article key={category.id} className="flex items-center gap-3 rounded-2xl border border-line p-4">
                   <span
                     className="h-10 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: category.color || "#94a3b8" }}
+                    style={{ backgroundColor: category.color || "var(--control)" }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-gray-900">{category.name}</p>
-                    <p className="mt-0.5 text-xs text-gray-400">
+                    <p className="truncate text-sm font-bold text-ink">{category.name}</p>
+                    <p className="mt-0.5 text-xs text-muted">
                       {category.type === "INCOME" ? "Entrata" : "Uscita"}
                       {category.user_id === null ? " · predefinita" : " · personale"}
                     </p>
@@ -163,7 +164,7 @@ export default function CategoriesPage() {
                       aria-label={`Archivia ${category.name}`}
                       title="Archivia"
                       onClick={() => askArchiveCategory(category)}
-                      className="rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
+                      className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                     >
                       <Archive className="h-4 w-4" />
                     </button>
@@ -174,11 +175,11 @@ export default function CategoriesPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h2 className="font-bold text-gray-950">Tag personali</h2>
-              <p className="mt-1 text-xs text-gray-400">Etichette trasversali e flessibili.</p>
+              <h2 className="font-bold text-ink">Tag personali</h2>
+              <p className="mt-1 text-xs text-muted">Etichette trasversali e flessibili.</p>
             </div>
             <button className={secondaryButtonClass} onClick={openTagForm}>
               <Plus className="h-4 w-4" /> Tag
@@ -195,15 +196,15 @@ export default function CategoriesPage() {
               {tagsQuery.data.map((tag) => (
                 <span
                   key={tag.id}
-                  className="group inline-flex items-center gap-2 rounded-full border border-gray-200 bg-gray-50 py-2 pl-3 pr-1.5 text-sm font-semibold text-gray-700"
+                  className="group inline-flex items-center gap-2 rounded-full border border-line bg-panel py-2 pl-3 pr-1.5 text-sm font-semibold text-ink"
                 >
-                  <Hash className="h-3.5 w-3.5" style={{ color: tag.color || "#6366f1" }} />
+                  <Hash className="h-3.5 w-3.5" style={{ color: tag.color || "var(--muted)" }} />
                   {tag.name}
                   <button
                     type="button"
                     aria-label={`Elimina tag ${tag.name}`}
                     onClick={() => askDeleteTag(tag)}
-                    className="rounded-full p-1 text-gray-300 transition hover:bg-red-100 hover:text-red-500"
+                    className="rounded-full p-1 text-muted transition hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

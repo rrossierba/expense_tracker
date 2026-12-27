@@ -57,22 +57,22 @@ export function TwoFactorSettings() {
   };
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
+    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-gray-900">Verifica in due passaggi</h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <h2 className="text-lg font-bold text-ink">Verifica in due passaggi</h2>
+          <p className="mt-1 text-sm text-muted">
             All&apos;accesso, oltre alla password, viene chiesto un codice generato da
             un&apos;app di autenticazione (Google Authenticator, 1Password, Authy e simili).
           </p>
         </div>
         {status.data &&
           (status.data.enabled ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-action/10 px-3 py-1 text-xs font-semibold text-action">
               <ShieldCheck className="h-4 w-4" /> Attiva
             </span>
           ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-600">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-panel px-3 py-1 text-xs font-semibold text-muted">
               <ShieldAlert className="h-4 w-4" /> Non attiva
             </span>
           ))}
@@ -122,8 +122,8 @@ export function TwoFactorSettings() {
             <p
               className={`text-sm ${
                 status.data.recovery_codes_remaining <= LOW_RECOVERY_CODES
-                  ? "font-medium text-amber-700"
-                  : "text-gray-600"
+                  ? "font-medium text-warning"
+                  : "text-muted"
               }`}
             >
               Codici di recupero non ancora usati: {status.data.recovery_codes_remaining}.
@@ -234,16 +234,16 @@ function ScanStep({
           width={200}
           height={200}
           unoptimized
-          className="rounded-lg border border-gray-200"
+          className="rounded-lg border border-line"
         />
       </div>
       <div className="space-y-4">
-        <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
           <li>Apri l&apos;app di autenticazione e aggiungi un nuovo account.</li>
           <li>Inquadra il codice QR, oppure inserisci a mano la chiave qui sotto.</li>
           <li>Scrivi il codice a 6 cifre che l&apos;app mostra.</li>
         </ol>
-        <p className="rounded-lg bg-gray-50 px-3 py-2 font-mono text-sm tracking-wider text-gray-800 break-all">
+        <p className="rounded-lg bg-panel px-3 py-2 font-mono text-sm tracking-wider text-ink break-all">
           {groupSecret(setup.secret)}
         </p>
         <form onSubmit={handleSubmit} className="max-w-xs space-y-4">
@@ -309,7 +309,7 @@ function ConfirmStep({
 
   return (
     <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-muted">
         {action === "disable"
           ? "Disattivandola, l'accesso richiederà solo la password e le altre sessioni aperte verranno chiuse."
           : "I codici di recupero attuali smetteranno di funzionare."}
@@ -368,11 +368,11 @@ function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+      <div className="rounded-xl bg-warning/10 p-4 text-sm text-warning">
         Salva questi codici in un posto sicuro, per esempio un gestore di password. Servono
         se perdi il telefono: ognuno vale una sola volta e non verranno più mostrati.
       </div>
-      <ul className="grid grid-cols-2 gap-2 rounded-xl bg-gray-50 p-4 font-mono text-sm text-gray-800 sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-2 rounded-xl bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}

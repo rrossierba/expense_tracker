@@ -274,9 +274,9 @@ export default function RecurringPage() {
           description="Aggiungi le entrate e le spese che si ripetono, come stipendio, affitto o abbonamenti."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-xs">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-xs">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-400">
+            <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-5 py-3">Movimento</th>
                 <th className="px-5 py-3">Frequenza</th>
@@ -286,7 +286,7 @@ export default function RecurringPage() {
                 <th className="px-3 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-line">
               {items.map((item) => {
                 const account = accountsById.get(item.account_id);
                 const isDue = item.is_active && item.next_execution_date <= today;
@@ -294,24 +294,24 @@ export default function RecurringPage() {
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
                     <td className="px-5 py-4">
-                      <p className="font-semibold text-gray-900">{label}</p>
-                      <p className="text-xs text-gray-400">
+                      <p className="font-semibold text-ink">{label}</p>
+                      <p className="text-xs text-muted">
                         {typeLabels[item.type]} · {account?.name ?? "Conto non disponibile"}
                       </p>
                     </td>
-                    <td className="px-5 py-4 text-gray-600">{frequencyLabels[item.frequency]}</td>
-                    <td className="px-5 py-4 text-gray-600">
+                    <td className="px-5 py-4 text-muted">{frequencyLabels[item.frequency]}</td>
+                    <td className="px-5 py-4 text-muted">
                       {item.is_active ? formatDate(item.next_execution_date) : "Conclusa o in pausa"}
                       {isDue && !item.auto_create && (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                        <span className="ml-2 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
                           Da confermare
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-gray-600">
+                    <td className="px-5 py-4 text-muted">
                       {item.auto_create ? "Automatica" : "Con conferma"}
                     </td>
-                    <td className="px-5 py-4 text-right font-bold text-gray-900">
+                    <td className="px-5 py-4 text-right font-bold text-ink">
                       {formatCurrency(item.amount, account?.currency ?? user?.base_currency ?? "EUR")}
                     </td>
                     <td className="px-3 py-4">
@@ -321,14 +321,14 @@ export default function RecurringPage() {
                             <button
                               title="Conferma e registra il movimento"
                               onClick={() => confirmItem.mutate(item.id)}
-                              className="rounded-lg p-2 text-emerald-600 transition hover:bg-emerald-50"
+                              className="rounded-lg p-2 text-action transition hover:bg-action/10"
                             >
                               <Check className="h-4 w-4" />
                             </button>
                             <button
                               title="Salta questa scadenza"
                               onClick={() => askSkip(item)}
-                              className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
+                              className="rounded-lg p-2 text-muted transition hover:bg-panel"
                             >
                               <SkipForward className="h-4 w-4" />
                             </button>
@@ -337,14 +337,14 @@ export default function RecurringPage() {
                         <button
                           title={item.is_active ? "Metti in pausa" : "Riattiva"}
                           onClick={() => handleToggle(item)}
-                          className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100"
+                          className="rounded-lg p-2 text-muted transition hover:bg-panel"
                         >
                           {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                         </button>
                         <button
                           title="Elimina"
                           onClick={() => askDelete(item)}
-                          className="rounded-lg p-2 text-gray-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -512,16 +512,16 @@ export default function RecurringPage() {
               />
             </Field>
           </div>
-          <label className="flex items-start gap-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
+          <label className="flex items-start gap-3 rounded-xl bg-panel p-3 text-sm text-ink">
             <input
               type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-emerald-600"
+              className="mt-0.5 h-4 w-4 accent-action"
               checked={autoCreate}
               onChange={(event) => setAutoCreate(event.target.checked)}
             />
             <span>
               <span className="font-semibold">Registra in automatico alla scadenza</span>
-              <span className="block text-xs text-gray-500">
+              <span className="block text-xs text-muted">
                 Se non è selezionato, il movimento resta da confermare o saltare in questa pagina.
               </span>
             </span>

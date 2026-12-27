@@ -13,6 +13,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
 import { formatCurrency } from "../../lib/utils";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
 import { PageHeader } from "../shared/page-header";
@@ -58,7 +59,7 @@ export default function AccountsPage() {
   const [type, setType] = useState<AccountType>("CHECKING");
   const [currency, setCurrency] = useState("EUR");
   const [initialBalance, setInitialBalance] = useState("0");
-  const [color, setColor] = useState("#10b981");
+  const [color, setColor] = useState(DEFAULT_COLOR);
 
   const accountsQuery = useQuery<Account[]>({
     queryKey: ["accounts"],
@@ -96,7 +97,7 @@ export default function AccountsPage() {
     setType("CHECKING");
     setCurrency("EUR");
     setInitialBalance("0");
-    setColor("#10b981");
+    setColor(DEFAULT_COLOR);
     setOpen(true);
   };
 
@@ -137,20 +138,20 @@ export default function AccountsPage() {
         }
       />
 
-      <section className="overflow-hidden rounded-3xl bg-gray-950 p-6 text-white shadow-xl shadow-gray-200 sm:p-8">
+      <section className="overflow-hidden rounded-3xl bg-panel p-6 sm:p-8">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted">
               Saldo complessivo
             </p>
             <p className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
               {formatCurrency(totalBalance, accountsQuery.data?.[0]?.currency ?? "EUR")}
             </p>
-            <p className="mt-2 text-sm text-gray-400">
+            <p className="mt-2 text-sm text-muted">
               Somma dei saldi dei conti attivi
             </p>
           </div>
-          <div className="hidden h-16 w-16 items-center justify-center rounded-2xl bg-white/10 text-emerald-300 sm:flex">
+          <div className="hidden h-16 w-16 items-center justify-center rounded-2xl bg-surface text-action sm:flex">
             <WalletCards className="h-8 w-8" />
           </div>
         </div>
@@ -174,12 +175,12 @@ export default function AccountsPage() {
             return (
               <article
                 key={account.id}
-                className="group rounded-2xl border border-gray-100 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
+                className="group rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
               >
                 <div className="flex items-start justify-between">
                   <div
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-sm"
-                    style={{ backgroundColor: account.color || "#10b981" }}
+                    className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm"
+                    style={readablePair(account.color)}
                   >
                     <Icon className="h-5 w-5" />
                   </div>
@@ -189,19 +190,19 @@ export default function AccountsPage() {
                     aria-label={`Archivia ${account.name}`}
                     disabled={archiveAccount.isPending}
                     onClick={() => askArchive(account)}
-                    className="rounded-xl p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
+                    className="rounded-xl p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                   >
                     <Archive className="h-4 w-4" />
                   </button>
                 </div>
-                <p className="mt-5 text-sm font-bold text-gray-900">{account.name}</p>
-                <p className="mt-1 text-xs text-gray-400">{meta.label}</p>
-                <p className="mt-5 text-2xl font-extrabold tracking-tight text-gray-950">
+                <p className="mt-5 text-sm font-bold text-ink">{account.name}</p>
+                <p className="mt-1 text-xs text-muted">{meta.label}</p>
+                <p className="mt-5 text-2xl font-extrabold tracking-tight text-ink">
                   {formatCurrency(account.current_balance, account.currency)}
                 </p>
-                <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-4 text-xs text-gray-400">
+                <div className="mt-4 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
                   <span>Saldo iniziale</span>
-                  <span className="font-semibold text-gray-600">
+                  <span className="font-semibold text-muted">
                     {formatCurrency(account.initial_balance, account.currency)}
                   </span>
                 </div>

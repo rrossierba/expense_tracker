@@ -68,23 +68,23 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-xl border border-gray-100">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 py-12 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md space-y-8 rounded-2xl bg-surface p-8 shadow-xl border border-line">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-action text-on-action">
             <Wallet className="h-7 w-7" />
           </div>
-          <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">
+          <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
             Crea il tuo Account
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-muted">
             Inizia a gestire le tue finanze personali in modo intelligente
           </p>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700 border border-red-200">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+          <div className="flex items-center gap-2 rounded-xl bg-danger/10 p-3.5 text-sm font-medium text-danger">
+            <AlertCircle className="h-5 w-5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -93,13 +93,13 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="email"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Email
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Mail className="h-5 w-5 text-gray-400" />
+                <Mail className="h-5 w-5 text-muted" />
               </div>
               <input
                 id="email"
@@ -110,7 +110,7 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nome@esempio.com"
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
             </div>
           </div>
@@ -118,19 +118,19 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="baseCurrency"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Valuta di Riferimento
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Coins className="h-5 w-5 text-gray-400" />
+                <Coins className="h-5 w-5 text-muted" />
               </div>
               <select
                 id="baseCurrency"
                 value={baseCurrency}
                 onChange={(e) => setBaseCurrency(e.target.value)}
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-3 py-2.5 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition bg-white"
+                className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink transition bg-surface"
               >
                 <option value="EUR">EUR (€) - Euro</option>
                 <option value="USD">USD ($) - Dollaro USA</option>
@@ -143,13 +143,13 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="password"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Password (min. 8 caratteri)
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Lock className="h-5 w-5 text-gray-400" />
+                <Lock className="h-5 w-5 text-muted" />
               </div>
               <input
                 id="password"
@@ -160,13 +160,13 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-10 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="block w-full rounded-xl border border-control pl-10 pr-10 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Nascondi password" : "Mostra password"}
-                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition"
+                className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-ink transition"
               >
                 {showPassword ? (
                   <EyeOff className="h-5 w-5" />
@@ -180,13 +180,13 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="confirmPassword"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Conferma Password
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Lock className="h-5 w-5 text-gray-400" />
+                <Lock className="h-5 w-5 text-muted" />
               </div>
               <input
                 id="confirmPassword"
@@ -197,7 +197,7 @@ export default function RegisterPage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
             </div>
           </div>
@@ -205,7 +205,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-200 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-60 transition"
+            className="flex w-full items-center justify-center rounded-xl bg-action px-4 py-3 text-sm font-semibold text-on-action hover:bg-action-hover disabled:opacity-60 transition"
           >
             {isSubmitting ? (
               <>
@@ -218,11 +218,11 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <div className="text-center text-sm text-gray-500">
+        <div className="text-center text-sm text-muted">
           Hai già un account?{" "}
           <Link
             href="/login"
-            className="font-semibold text-emerald-600 hover:text-emerald-700 transition"
+            className="font-semibold text-action hover:text-action-hover transition"
           >
             Accedi qui
           </Link>

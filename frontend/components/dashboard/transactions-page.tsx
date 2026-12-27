@@ -258,11 +258,11 @@ export default function TransactionsPage() {
         }
       />
 
-      <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-xs">
+      <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row">
           <label className="relative flex-1">
             <span className="sr-only">Cerca movimenti</span>
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -299,10 +299,10 @@ export default function TransactionsPage() {
           }
         />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xs">
+        <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-gray-50 text-xs font-bold uppercase tracking-wider text-gray-400">
+              <thead className="bg-panel text-xs font-bold uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-5 py-3.5">Movimento</th>
                   <th className="px-5 py-3.5">Conto</th>
@@ -312,48 +312,48 @@ export default function TransactionsPage() {
                   <th className="w-14 px-3 py-3.5"><span className="sr-only">Azioni</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-line">
                 {visibleTransactions.map((transaction) => {
                   const isIncome = transaction.type === "INCOME";
                   const isTransfer = transaction.type === "TRANSFER";
                   const Icon = isIncome ? ArrowDownLeft : isTransfer ? ArrowRightLeft : ArrowUpRight;
                   return (
-                    <tr key={transaction.id} className="transition hover:bg-gray-50/70">
+                    <tr key={transaction.id} className="transition hover:bg-panel/50">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div
                             className={`flex h-9 w-9 items-center justify-center rounded-xl ${
                               isIncome
-                                ? "bg-emerald-50 text-emerald-600"
+                                ? "bg-income/10 text-income"
                                 : isTransfer
-                                  ? "bg-blue-50 text-blue-600"
-                                  : "bg-rose-50 text-rose-600"
+                                  ? "bg-transfer/10 text-transfer"
+                                  : "bg-panel text-ink"
                             }`}
                           >
                             <Icon className="h-4 w-4" />
                           </div>
                           <div>
-                            <p className="font-bold text-gray-900">
+                            <p className="font-bold text-ink">
                               {transaction.payee || transaction.description || typeLabels[transaction.type]}
                             </p>
-                            <p className="max-w-56 truncate text-xs text-gray-400">
+                            <p className="max-w-56 truncate text-xs text-muted">
                               {transaction.description || typeLabels[transaction.type]}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4 font-medium text-gray-600">
+                      <td className="px-5 py-4 font-medium text-muted">
                         {accountsById.get(transaction.account_id)?.name ?? "Conto non disponibile"}
                       </td>
-                      <td className="px-5 py-4 text-gray-500">
+                      <td className="px-5 py-4 text-muted">
                         {isTransfer
                           ? "Trasferimento"
                           : categoriesById.get(transaction.category_id ?? "")?.name ?? "Senza categoria"}
                       </td>
-                      <td className="px-5 py-4 text-gray-500">{formatDate(transaction.date)}</td>
+                      <td className="px-5 py-4 text-muted">{formatDate(transaction.date)}</td>
                       <td
                         className={`px-5 py-4 text-right font-extrabold ${
-                          isIncome ? "text-emerald-600" : isTransfer ? "text-blue-600" : "text-gray-900"
+                          isIncome ? "text-income" : isTransfer ? "text-transfer" : "text-ink"
                         }`}
                       >
                         {isIncome ? "+" : isTransfer ? "" : "−"}
@@ -369,7 +369,7 @@ export default function TransactionsPage() {
                             aria-label="Modifica movimento"
                             title="Modifica"
                             onClick={() => openEditForm(transaction)}
-                            className="rounded-lg p-2 text-gray-300 transition hover:bg-emerald-50 hover:text-emerald-600"
+                            className="rounded-lg p-2 text-muted transition hover:bg-action/10 hover:text-action"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -379,7 +379,7 @@ export default function TransactionsPage() {
                             title="Elimina"
                             disabled={deleteTransaction.isPending}
                             onClick={() => askDelete(transaction)}
-                            className="rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"
+                            className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -422,8 +422,8 @@ export default function TransactionsPage() {
                   }}
                   className={`rounded-xl border px-2 py-2.5 text-xs font-bold transition ${
                     type === item
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                      : "border-gray-200 text-gray-500 hover:bg-gray-50"
+                      ? "border-action bg-action/10 text-action"
+                      : "border-line text-muted hover:bg-panel"
                   }`}
                 >
                   {/* `item` comes from a fixed list of transaction types. */}

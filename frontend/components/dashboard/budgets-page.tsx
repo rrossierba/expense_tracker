@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDollarSign, Plus, Target, Trash2, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { DEFAULT_COLOR } from "../../lib/colors";
 import { formatCurrency } from "../../lib/utils";
 import type { Budget, BudgetCreatePayload, BudgetPeriod, SavingsGoal, SavingsGoalCreatePayload } from "../../types/budget";
 import type { Category } from "../../types/category";
@@ -109,7 +110,7 @@ export default function BudgetsPage() {
   };
   const submitGoal = (event: FormEvent) => {
     event.preventDefault();
-    createGoal.mutate({ name: goalName.trim(), target_amount: Number(goalTarget), color: "#10b981", icon: "target" });
+    createGoal.mutate({ name: goalName.trim(), target_amount: Number(goalTarget), color: DEFAULT_COLOR, icon: "target" });
   };
   const submitDeposit = (event: FormEvent) => {
     event.preventDefault();
@@ -138,9 +139,9 @@ export default function BudgetsPage() {
       <PageHeader title="Budget e risparmio" description="Definisci limiti di spesa e trasforma gli obiettivi futuri in progressi misurabili." />
 
       <div className="grid gap-8 xl:grid-cols-2">
-        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
           <div className="mb-6 flex items-center justify-between">
-            <div><h2 className="font-bold text-gray-950">Budget di spesa</h2><p className="mt-1 text-xs text-gray-400">Controlla quanto puoi ancora spendere.</p></div>
+            <div><h2 className="font-bold text-ink">Budget di spesa</h2><p className="mt-1 text-xs text-muted">Controlla quanto puoi ancora spendere.</p></div>
             <button className={primaryButtonClass} onClick={openBudgetForm}><Plus className="h-4 w-4" /> Budget</button>
           </div>
           {budgetsQuery.isLoading ? <LoadingState /> : budgetsQuery.isError ? <ErrorState message={errorMessage(budgetsQuery.error)} /> : !budgetsQuery.data?.length ? (
@@ -149,16 +150,17 @@ export default function BudgetsPage() {
             <div className="space-y-4">
               {budgetsQuery.data.map((budget) => {
                 const progress = Math.min(Math.max(budget.usage_percentage, 0), 100);
+                const exceeded = Number(budget.spent_amount) > Number(budget.amount_limit); // the percentage stops at 100
                 const warning = budget.usage_percentage >= budget.notify_threshold;
                 return (
-                  <article key={budget.id} className="rounded-2xl border border-gray-100 p-4">
+                  <article key={budget.id} className="rounded-2xl border border-line p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div><p className="text-sm font-bold text-gray-900">{budgetName(budget)}</p><p className="mt-1 text-xs text-gray-400">{budget.period === "MONTHLY" ? "Mensile" : "Annuale"}</p></div>
-                      <button aria-label="Elimina budget" onClick={() => askDeleteBudget(budget)} className="rounded-lg p-2 text-gray-300 transition hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                      <div><p className="text-sm font-bold text-ink">{budgetName(budget)}</p><p className="mt-1 text-xs text-muted">{budget.period === "MONTHLY" ? "Mensile" : "Annuale"}</p></div>
+                      <button aria-label="Elimina budget" onClick={() => askDeleteBudget(budget)} className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button>
                     </div>
-                    <div className="mt-4 flex items-end justify-between"><p className="text-xl font-extrabold text-gray-950">{formatCurrency(budget.spent_amount, currency)}</p><p className="text-xs font-semibold text-gray-400">di {formatCurrency(budget.amount_limit, currency)}</p></div>
-                    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-gray-100"><div className={`h-full rounded-full transition-all ${warning ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${progress}%` }} /></div>
-                    <p className={`mt-2 text-xs font-semibold ${warning ? "text-amber-600" : "text-gray-400"}`}>{budget.usage_percentage.toFixed(0)}% utilizzato · {formatCurrency(budget.remaining_amount, currency)} disponibili</p>
+                    <div className="mt-4 flex items-end justify-between"><p className="text-xl font-extrabold text-ink">{formatCurrency(budget.spent_amount, currency)}</p><p className="text-xs font-semibold text-muted">di {formatCurrency(budget.amount_limit, currency)}</p></div>
+                    <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-panel"><div className={`h-full rounded-full transition-all ${exceeded ? "bg-danger" : warning ? "bg-warning" : "bg-action"}`} style={{ width: `${progress}%` }} /></div>
+                    <p className={`mt-2 text-xs font-semibold ${exceeded ? "text-danger" : warning ? "text-warning" : "text-muted"}`}>{budget.usage_percentage.toFixed(0)}% utilizzato · {formatCurrency(budget.remaining_amount, currency)} disponibili</p>
                   </article>
                 );
               })}
@@ -166,9 +168,9 @@ export default function BudgetsPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs sm:p-6">
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
           <div className="mb-6 flex items-center justify-between">
-            <div><h2 className="font-bold text-gray-950">Obiettivi di risparmio</h2><p className="mt-1 text-xs text-gray-400">Metti da parte denaro con uno scopo.</p></div>
+            <div><h2 className="font-bold text-ink">Obiettivi di risparmio</h2><p className="mt-1 text-xs text-muted">Metti da parte denaro con uno scopo.</p></div>
             <button className={secondaryButtonClass} onClick={openGoalForm}><Plus className="h-4 w-4" /> Obiettivo</button>
           </div>
           {goalsQuery.isLoading ? <LoadingState /> : goalsQuery.isError ? <ErrorState message={errorMessage(goalsQuery.error)} /> : !goalsQuery.data?.length ? (
@@ -176,11 +178,11 @@ export default function BudgetsPage() {
           ) : (
             <div className="space-y-4">
               {goalsQuery.data.map((goal) => (
-                <article key={goal.id} className="rounded-2xl bg-gray-950 p-5 text-white">
-                  <div className="flex items-start justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300"><Target className="h-5 w-5" /></div><div><p className="text-sm font-bold">{goal.name}</p><p className="mt-0.5 text-xs text-gray-400">{goal.progress_percentage.toFixed(0)}% completato</p></div></div><button aria-label="Elimina obiettivo" onClick={() => askDeleteGoal(goal)} className="rounded-lg p-2 text-gray-500 transition hover:bg-white/10 hover:text-red-300"><Trash2 className="h-4 w-4" /></button></div>
-                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${Math.min(goal.progress_percentage, 100)}%` }} /></div>
-                  <div className="mt-4 flex items-end justify-between"><p className="text-lg font-extrabold">{formatCurrency(goal.current_amount, currency)}</p><p className="text-xs text-gray-400">Obiettivo {formatCurrency(goal.target_amount, currency)}</p></div>
-                  {!goal.is_completed && <button type="button" onClick={() => openDepositForm(goal)} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/15"><Wallet className="h-3.5 w-3.5" /> Aggiungi fondi</button>}
+                <article key={goal.id} className="rounded-2xl bg-panel p-5">
+                  <div className="flex items-start justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface text-action"><Target className="h-5 w-5" /></div><div><p className="text-sm font-bold">{goal.name}</p><p className="mt-0.5 text-xs text-muted">{goal.progress_percentage.toFixed(0)}% completato</p></div></div><button aria-label="Elimina obiettivo" onClick={() => askDeleteGoal(goal)} className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"><Trash2 className="h-4 w-4" /></button></div>
+                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-action" style={{ width: `${Math.min(goal.progress_percentage, 100)}%` }} /></div>
+                  <div className="mt-4 flex items-end justify-between"><p className="text-lg font-extrabold">{formatCurrency(goal.current_amount, currency)}</p><p className="text-xs text-muted">Obiettivo {formatCurrency(goal.target_amount, currency)}</p></div>
+                  {!goal.is_completed && <button type="button" onClick={() => openDepositForm(goal)} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-control px-3 py-2 text-xs font-bold text-ink transition hover:bg-surface"><Wallet className="h-3.5 w-3.5" /> Aggiungi fondi</button>}
                 </article>
               ))}
             </div>

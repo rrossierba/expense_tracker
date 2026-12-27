@@ -86,16 +86,16 @@ export default function LoginPage() {
 
   if (step === "code") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
-        <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-xl border border-gray-100">
+      <div className="flex min-h-screen items-center justify-center bg-panel px-4 py-12 sm:px-6 lg:px-8">
+        <div className="w-full max-w-md space-y-8 rounded-2xl bg-surface p-8 shadow-xl border border-line">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-action text-on-action">
               <ShieldCheck className="h-7 w-7" />
             </div>
-            <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
               Verifica in due passaggi
             </h2>
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="mt-1 text-sm text-muted">
               {useRecoveryCode
                 ? "Inserisci uno dei codici di recupero che hai salvato. Ogni codice vale una sola volta."
                 : "Inserisci il codice a 6 cifre generato dalla tua app di autenticazione."}
@@ -103,8 +103,8 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700 border border-red-200">
-              <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+            <div className="flex items-center gap-2 rounded-xl bg-danger/10 p-3.5 text-sm font-medium text-danger">
+              <AlertCircle className="h-5 w-5 shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -113,7 +113,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="two-factor-code"
-                className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+                className="block text-xs font-semibold uppercase tracking-wider text-ink"
               >
                 {useRecoveryCode ? "Codice di recupero" : "Codice"}
               </label>
@@ -130,14 +130,14 @@ export default function LoginPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder={useRecoveryCode ? "xxxxx-xxxxx" : "123456"}
-                className="mt-1.5 block w-full rounded-xl border border-gray-300 px-3 py-2.5 text-center font-mono text-lg tracking-widest text-gray-900 placeholder-gray-300 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="mt-1.5 block w-full rounded-xl border border-control px-3 py-2.5 text-center font-mono text-lg tracking-widest text-ink placeholder:text-muted transition"
               />
             </div>
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-200 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-60 transition"
+              className="flex w-full items-center justify-center rounded-xl bg-action px-4 py-3 text-sm font-semibold text-on-action hover:bg-action-hover disabled:opacity-60 transition"
             >
               {isSubmitting ? (
                 <>
@@ -158,7 +158,7 @@ export default function LoginPage() {
                 setCode("");
                 setUseRecoveryCode(!useRecoveryCode);
               }}
-              className="font-semibold text-emerald-600 hover:text-emerald-700 transition"
+              className="font-semibold text-action hover:text-action-hover transition"
             >
               {useRecoveryCode
                 ? "Usa il codice dell'app"
@@ -167,7 +167,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={backToCredentials}
-              className="text-gray-500 hover:text-gray-700 transition"
+              className="text-muted hover:text-ink transition"
             >
               Torna all&apos;accesso
             </button>
@@ -178,23 +178,23 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8 rounded-2xl bg-white p-8 shadow-xl border border-gray-100">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 py-12 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md space-y-8 rounded-2xl bg-surface p-8 shadow-xl border border-line">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-action text-on-action">
             <Wallet className="h-7 w-7" />
           </div>
-          <h2 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">
+          <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
             Bentornato
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-muted">
             Inserisci le tue credenziali per accedere al tuo Expense Tracker
           </p>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-medium text-red-700 border border-red-200">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
+          <div className="flex items-center gap-2 rounded-xl bg-danger/10 p-3.5 text-sm font-medium text-danger">
+            <AlertCircle className="h-5 w-5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -203,13 +203,13 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="email"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Email
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Mail className="h-5 w-5 text-gray-400" />
+                <Mail className="h-5 w-5 text-muted" />
               </div>
               <input
                 id="email"
@@ -220,7 +220,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nome@esempio.com"
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
             </div>
           </div>
@@ -228,13 +228,13 @@ export default function LoginPage() {
           <div>
             <label
               htmlFor="password"
-              className="block text-xs font-semibold uppercase tracking-wider text-gray-700"
+              className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
               Password
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <Lock className="h-5 w-5 text-gray-400" />
+                <Lock className="h-5 w-5 text-muted" />
               </div>
               <input
                 id="password"
@@ -245,13 +245,13 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="block w-full rounded-xl border border-gray-300 pl-10 pr-10 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 transition"
+                className="block w-full rounded-xl border border-control pl-10 pr-10 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Nascondi password" : "Mostra password"}
-                className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600 transition"
+                className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-ink transition"
               >
                 {showPassword ? (
                   <EyeOff className="h-5 w-5" />
@@ -265,7 +265,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="flex w-full items-center justify-center rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-emerald-200 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-60 transition"
+            className="flex w-full items-center justify-center rounded-xl bg-action px-4 py-3 text-sm font-semibold text-on-action hover:bg-action-hover disabled:opacity-60 transition"
           >
             {isSubmitting ? (
               <>
@@ -278,11 +278,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="text-center text-sm text-gray-500">
+        <div className="text-center text-sm text-muted">
           Non hai ancora un account?{" "}
           <Link
             href="/register"
-            className="font-semibold text-emerald-600 hover:text-emerald-700 transition"
+            className="font-semibold text-action hover:text-action-hover transition"
           >
             Registrati gratuitamente
           </Link>

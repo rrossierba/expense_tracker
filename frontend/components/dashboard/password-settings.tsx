@@ -45,9 +45,9 @@ export function PasswordSettings() {
   };
 
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-      <h2 className="text-lg font-bold text-gray-900">Password</h2>
-      <p className="mt-1 text-sm text-gray-500">
+    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+      <h2 className="text-lg font-bold text-ink">Password</h2>
+      <p className="mt-1 text-sm text-muted">
         Almeno {MIN_PASSWORD_LENGTH} caratteri; le password più comuni non sono accettate.
         Dopo il cambio, le altre sessioni aperte vengono chiuse.
       </p>
@@ -101,7 +101,7 @@ export function PasswordSettings() {
           message={formError ?? (change.error ? passwordErrorMessage(change.error) : null)}
         />
         {changed && (
-          <p className="text-sm font-medium text-emerald-700" role="status">
+          <p className="text-sm font-medium text-action" role="status">
             Password cambiata. Le altre sessioni sono state chiuse.
           </p>
         )}
