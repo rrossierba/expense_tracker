@@ -1,31 +1,15 @@
-"use client";
-
-import React, { useState } from "react";
+import type { ReactNode } from "react";
 import { ProtectedRoute } from "../../components/shared/protected-route";
 import { Sidebar } from "../../components/shared/sidebar";
-import { Header } from "../../components/shared/header";
 
-/** Layout of the signed-in pages: sidebar, header and content, behind {@link ProtectedRoute}. */
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-
+/** Layout of the signed-in pages: navigation and content, behind {@link ProtectedRoute}. */
+export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <ProtectedRoute>
-      <div className="flex h-screen bg-gray-50 overflow-hidden">
-        {/* Responsive Sidebar */}
-        <Sidebar
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-        />
-
-        {/* Main Content Area */}
-        <div className="flex flex-1 flex-col overflow-y-auto">
-          <Header onMenuClick={() => setIsSidebarOpen(true)} />
-          <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+      <div className="flex h-dvh flex-col overflow-hidden lg:flex-row">
+        <Sidebar />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <main className="mx-auto w-full max-w-7xl px-5 py-6 sm:p-8 lg:px-12 lg:py-10">
             {children}
           </main>
         </div>
@@ -33,4 +17,3 @@ export default function DashboardLayout({
     </ProtectedRoute>
   );
 }
-

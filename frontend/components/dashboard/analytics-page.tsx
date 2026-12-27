@@ -41,7 +41,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="Insight" title="Analytics" description="Leggi il rapporto tra entrate, spese e risparmio per prendere decisioni più consapevoli." />
+      <PageHeader title="Analisi" description="Leggi il rapporto tra entrate, spese e risparmio per prendere decisioni più consapevoli." />
 
       {isLoading ? <LoadingState label="Elaborazione delle analisi…" /> : error ? <ErrorState message={errorMessage(error)} /> : (
         <>

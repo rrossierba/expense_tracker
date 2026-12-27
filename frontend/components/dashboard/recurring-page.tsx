@@ -250,7 +250,6 @@ export default function RecurringPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Operatività"
         title="Movimenti ricorrenti"
         description="Stipendio, affitto, abbonamenti: alla scadenza il movimento viene creato in automatico oppure aspetta la tua conferma."
         action={

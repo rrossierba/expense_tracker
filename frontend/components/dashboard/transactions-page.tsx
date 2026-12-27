@@ -245,7 +245,6 @@ export default function TransactionsPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Operatività"
         title="Movimenti"
         description="Registra entrate, spese e trasferimenti. Ogni operazione aggiorna automaticamente i saldi."
         action={

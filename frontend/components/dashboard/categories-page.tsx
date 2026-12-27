@@ -121,7 +121,6 @@ export default function CategoriesPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Organizzazione"
         title="Categorie e tag"
         description="Dai una struttura ai movimenti per ottenere analisi più leggibili e ricerche immediate."
       />

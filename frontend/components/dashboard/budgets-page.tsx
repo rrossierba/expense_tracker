@@ -135,7 +135,7 @@ export default function BudgetsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow="Pianificazione" title="Budget e risparmio" description="Definisci limiti di spesa e trasforma gli obiettivi futuri in progressi misurabili." />
+      <PageHeader title="Budget e risparmio" description="Definisci limiti di spesa e trasforma gli obiettivi futuri in progressi misurabili." />
 
       <div className="grid gap-8 xl:grid-cols-2">
         <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-xs sm:p-6">

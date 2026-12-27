@@ -8,17 +8,17 @@ export default function DashboardLoading() {
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-live="polite">
       <span className="sr-only">Caricamento...</span>
       <div className="space-y-2">
-        <div className="h-8 w-48 rounded-lg bg-gray-200" />
-        <div className="h-4 w-72 rounded bg-gray-200" />
+        <div className="h-8 w-48 rounded-lg bg-panel" />
+        <div className="h-4 w-72 rounded bg-panel" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-28 rounded-2xl bg-gray-200" />
+          <div key={i} className="h-28 rounded-lg bg-panel" />
         ))}
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="h-64 rounded-2xl bg-gray-200" />
-        <div className="h-64 rounded-2xl bg-gray-200 lg:col-span-2" />
+        <div className="h-64 rounded-lg bg-panel" />
+        <div className="h-64 rounded-lg bg-panel lg:col-span-2" />
       </div>
     </div>
   );

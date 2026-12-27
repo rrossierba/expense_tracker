@@ -18,10 +18,10 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-          <p className="text-sm font-medium text-gray-500">Caricamento sessione...</p>
+          <Loader2 className="h-8 w-8 animate-spin text-action" />
+          <p className="text-sm font-medium text-muted">Caricamento sessione…</p>
         </div>
       </div>
     );

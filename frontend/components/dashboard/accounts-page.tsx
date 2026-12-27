@@ -126,7 +126,6 @@ export default function AccountsPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Patrimonio"
         title="Conti finanziari"
         description="Riunisci conti, carte e liquidità in un'unica vista aggiornata."
         action={

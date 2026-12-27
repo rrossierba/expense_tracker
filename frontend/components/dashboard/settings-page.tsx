@@ -141,7 +141,6 @@ export default function SettingsPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Account"
         title="Impostazioni"
         description="Valuta di riferimento, fuso orario, sicurezza dell'accesso e tassi di cambio usati per i totali."
       />
