@@ -1,10 +1,12 @@
 """Response schemas of the dashboard analytics."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
+
+from src.modules.transactions.models import TransactionType
 
 
 class MonthlyTrend(BaseModel):
@@ -78,3 +80,41 @@ class MonthlyTrendResponse(ConvertedTotals):
     months: int = Field(description="Number of months included in the trend")
     data: list[MonthlyTrend] = []
 
+
+class DailyFlow(BaseModel):
+    """Income and expenses recorded on one local day."""
+
+    date: date
+    income: Decimal = Decimal("0.00")
+    expense: Decimal = Decimal("0.00")
+
+
+class UpcomingOccurrence(BaseModel):
+    """An occurrence of a recurring transaction not recorded yet."""
+
+    recurring_id: uuid.UUID
+    due_date: date
+    expected_date: date = Field(
+        description="due_date, or today if the occurrence is overdue"
+    )
+    type: TransactionType
+    amount: Decimal = Field(description="Always positive, in the base currency")
+    payee: str | None
+    description: str | None
+
+
+class DailyFlowResponse(ConvertedTotals):
+    """The current month day by day, with what is still expected."""
+
+    today: date = Field(description="Current date in the user's time zone")
+    days: list[DailyFlow] = Field(description="Every day of the month, in order")
+    upcoming: list[UpcomingOccurrence] = Field(
+        description="Occurrences left in the month, by expected date"
+    )
+    total_income: Decimal
+    total_expense: Decimal
+    upcoming_income: Decimal
+    upcoming_expense: Decimal
+    projected_net: Decimal = Field(
+        description="Net of the month once the upcoming occurrences are recorded"
+    )

@@ -10,10 +10,10 @@ number of queries, whatever the amount of data.
 
 import uuid
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -24,9 +24,12 @@ from src.modules.analytics.schemas import (
     AccountBalance,
     CategoryBreakdown,
     CategoryBreakdownResponse,
+    DailyFlow,
+    DailyFlowResponse,
     DashboardSummaryResponse,
     MonthlyTrend,
     MonthlyTrendResponse,
+    UpcomingOccurrence,
 )
 from src.modules.auth.models import User
 from src.modules.categories.models import Category
@@ -35,7 +38,12 @@ from src.modules.exchange_rates.service import (
     load_rate_book,
     user_currencies,
 )
-from src.modules.transactions.models import Transaction, TransactionType
+from src.modules.transactions.models import (
+    RecurringTransaction,
+    Transaction,
+    TransactionType,
+)
+from src.modules.transactions.recurrence import occurrences_between
 
 FLOWS = (TransactionType.INCOME, TransactionType.EXPENSE)
 
@@ -272,6 +280,136 @@ class AnalyticsService:
             unconverted_currencies=sorted(unconverted),
             months=months,
             data=trend_data,
+        )
+
+    @staticmethod
+    async def get_daily_flow(
+        db: AsyncSession, user: User, now: datetime | None = None
+    ) -> DailyFlowResponse:
+        """Income and expenses of each day of the current local month, and the
+        occurrences of recurring transactions still to be recorded in it.
+
+        An overdue occurrence is expected today. Those due before this month are
+        left out: once confirmed they are dated in their own month. Transfers are
+        left out as in every total.
+        """
+        tz = user_zone(user.timezone)
+        now = now or datetime.now(UTC)
+        today = now.astimezone(tz).date()
+        period_start, period_end = month_bounds(tz, now)
+        first_day = period_start.astimezone(tz).date()
+        last_day = period_end.astimezone(tz).date()
+        base = user.base_currency
+        rate_day = _rate_day(period_end, user)
+        book = await load_rate_book(
+            db, user.id, await user_currencies(db, user.id) | {base}
+        )
+
+        local_day = cast(func.timezone(tz.key, Transaction.date), Date).label(
+            "local_day"
+        )
+        flows_stmt = (
+            select(
+                local_day,
+                Transaction.type,
+                Account.currency,
+                func.sum(Transaction.amount),
+            )
+            .join(Account, Account.id == Transaction.account_id)
+            .where(
+                Transaction.user_id == user.id,
+                Transaction.type.in_(FLOWS),
+                Transaction.date >= period_start,
+                Transaction.date <= period_end,
+            )
+            .group_by(local_day, Transaction.type, Account.currency)
+        )
+        days = {
+            day: DailyFlow(date=day)
+            for day in (
+                first_day + timedelta(days=i)
+                for i in range((last_day - first_day).days + 1)
+            )
+        }
+        # Converted once per currency, not as a sum of rounded days, so the
+        # totals are the same as in the summary
+        per_currency: dict[tuple[TransactionType, str], Decimal] = defaultdict(Decimal)
+        for day, tx_type, currency, total in (await db.execute(flows_stmt)).all():
+            per_currency[(tx_type, currency)] += total
+            converted = book.convert(total, currency, base, rate_day)
+            if converted is None:
+                continue
+            if tx_type == TransactionType.INCOME:
+                days[day].income += converted
+            else:
+                days[day].expense += converted
+        income = MoneyTotal(book, base, rate_day)
+        expense = MoneyTotal(book, base, rate_day)
+        for (tx_type, currency), total in per_currency.items():
+            target = income if tx_type == TransactionType.INCOME else expense
+            target.add(total, currency)
+
+        recurring_stmt = (
+            select(RecurringTransaction, Account.currency)
+            .join(Account, Account.id == RecurringTransaction.account_id)
+            .where(
+                RecurringTransaction.user_id == user.id,
+                RecurringTransaction.is_active.is_(True),
+                RecurringTransaction.type.in_(FLOWS),
+                RecurringTransaction.next_execution_date <= last_day,
+            )
+        )
+        upcoming_income = MoneyTotal(book, base, rate_day)
+        upcoming_expense = MoneyTotal(book, base, rate_day)
+        upcoming: list[UpcomingOccurrence] = []
+        for item, currency in (await db.execute(recurring_stmt)).all():
+            target = (
+                upcoming_income
+                if item.type == TransactionType.INCOME
+                else upcoming_expense
+            )
+            for due_date in occurrences_between(
+                item.start_date,
+                item.frequency,
+                item.next_execution_date,
+                first_day,
+                min(last_day, item.end_date or last_day),
+            ):
+                converted = target.add(item.amount, currency)
+                if converted is None:
+                    continue
+                upcoming.append(
+                    UpcomingOccurrence(
+                        recurring_id=item.id,
+                        due_date=due_date,
+                        expected_date=max(due_date, today),
+                        type=item.type,
+                        amount=converted,
+                        payee=item.payee,
+                        description=item.description,
+                    )
+                )
+        upcoming.sort(key=lambda o: (o.expected_date, o.due_date, o.recurring_id))
+
+        return DailyFlowResponse(
+            base_currency=base,
+            unconverted_currencies=sorted(
+                income.unconverted
+                | expense.unconverted
+                | upcoming_income.unconverted
+                | upcoming_expense.unconverted
+            ),
+            today=today,
+            days=list(days.values()),
+            upcoming=upcoming,
+            total_income=income.total,
+            total_expense=expense.total,
+            upcoming_income=upcoming_income.total,
+            upcoming_expense=upcoming_expense.total,
+            projected_net=income.total
+            - expense.total
+            + upcoming_income.total
+            - upcoming_expense.total,
         )
 
 

@@ -827,6 +827,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current month day by day, with the upcoming recurring transactions
+         * @description Income and expenses of each day of the current month in the user's time
+         *     zone, the recurring transactions still expected in it and the resulting net,
+         *     all in the user's base currency.
+         */
+        get: operations["get_daily_flow_api_v1_analytics_daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exchange-rates/current": {
         parameters: {
             query?: never;
@@ -1324,6 +1346,69 @@ export interface components {
         CsrfTokenResponse: {
             /** Csrf Token */
             csrf_token: string;
+        };
+        /**
+         * DailyFlow
+         * @description Income and expenses recorded on one local day.
+         */
+        DailyFlow: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Income
+             * @default 0.00
+             */
+            income: string;
+            /**
+             * Expense
+             * @default 0.00
+             */
+            expense: string;
+        };
+        /**
+         * DailyFlowResponse
+         * @description The current month day by day, with what is still expected.
+         */
+        DailyFlowResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
+            /**
+             * Today
+             * Format: date
+             * @description Current date in the user's time zone
+             */
+            today: string;
+            /**
+             * Days
+             * @description Every day of the month, in order
+             */
+            days: components["schemas"]["DailyFlow"][];
+            /**
+             * Upcoming
+             * @description Occurrences left in the month, by expected date
+             */
+            upcoming: components["schemas"]["UpcomingOccurrence"][];
+            /** Total Income */
+            total_income: string;
+            /** Total Expense */
+            total_expense: string;
+            /** Upcoming Income */
+            upcoming_income: string;
+            /** Upcoming Expense */
+            upcoming_expense: string;
+            /**
+             * Projected Net
+             * @description Net of the month once the upcoming occurrences are recorded
+             */
+            projected_net: string;
         };
         /**
          * DashboardSummaryResponse
@@ -2003,6 +2088,38 @@ export interface components {
             enabled: boolean;
             /** Recovery Codes Remaining */
             recovery_codes_remaining: number;
+        };
+        /**
+         * UpcomingOccurrence
+         * @description An occurrence of a recurring transaction not recorded yet.
+         */
+        UpcomingOccurrence: {
+            /**
+             * Recurring Id
+             * Format: uuid
+             */
+            recurring_id: string;
+            /**
+             * Due Date
+             * Format: date
+             */
+            due_date: string;
+            /**
+             * Expected Date
+             * Format: date
+             * @description due_date, or today if the occurrence is overdue
+             */
+            expected_date: string;
+            type: components["schemas"]["TransactionType"];
+            /**
+             * Amount
+             * @description Always positive, in the base currency
+             */
+            amount: string;
+            /** Payee */
+            payee: string | null;
+            /** Description */
+            description: string | null;
         };
         /**
          * UserCreate
@@ -3949,6 +4066,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyTrendResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_daily_flow_api_v1_analytics_daily_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyFlowResponse"];
                 };
             };
             /** @description Validation Error */

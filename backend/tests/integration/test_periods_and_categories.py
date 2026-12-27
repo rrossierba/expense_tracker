@@ -1,6 +1,6 @@
 """User time zone, subcategories and query counts of the analytics."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from httpx import AsyncClient
@@ -119,7 +119,7 @@ async def test_analytics_run_a_fixed_number_of_queries(
 ) -> None:
     account = await create_account(client, auth_headers, initial_balance="1000.00")
     await client.post("/budgets", json={"amount_limit": "100.00"}, headers=auth_headers)
-    urls = ["/analytics/summary", "/analytics/categories", "/analytics/trends?months=12", "/budgets"]
+    urls = ["/analytics/summary", "/analytics/categories", "/analytics/trends?months=12", "/analytics/daily", "/budgets"]
 
     async def add_categorised_expense(name: str) -> None:
         category = (await client.post("/categories", json={"name": name}, headers=auth_headers)).json()
@@ -127,6 +127,18 @@ async def test_analytics_run_a_fixed_number_of_queries(
             "/budgets", json={"category_id": category["id"], "amount_limit": "50.00"}, headers=auth_headers
         )
         await create_transaction(client, auth_headers, account["id"], "1.00", category_id=category["id"])
+        recurring = await client.post(
+            "/recurring-transactions",
+            json={
+                "account_id": account["id"],
+                "amount": "1.00",
+                "type": "EXPENSE",
+                "frequency": "DAILY",
+                "start_date": datetime.now(UTC).date().isoformat(),
+            },
+            headers=auth_headers,
+        )
+        assert recurring.status_code == 201, recurring.text
 
     await add_categorised_expense("C0")
     before = [await _count_queries(db_session, client, url, auth_headers) for url in urls]

@@ -5,7 +5,8 @@ occurrence, so a monthly item started on 31 January falls on 28/29 February
 and again on 31 March instead of drifting to the 28th.
 """
 
-from datetime import date
+from collections.abc import Iterator
+from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
 
@@ -41,3 +42,19 @@ def next_occurrence(start: date, frequency: RecurrenceFrequency, after: date) ->
     while occurrence(start, frequency, index) <= after:
         index += 1
     return occurrence(start, frequency, index)
+
+
+def occurrences_between(
+    start: date,
+    frequency: RecurrenceFrequency,
+    next_due: date,
+    first: date,
+    last: date,
+) -> Iterator[date]:
+    """Occurrences from `next_due` onwards that fall between `first` and `last`, included."""
+    current = next_due
+    if current < first:
+        current = next_occurrence(start, frequency, first - timedelta(days=1))
+    while current <= last:
+        yield current
+        current = next_occurrence(start, frequency, current)

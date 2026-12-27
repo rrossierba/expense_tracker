@@ -6,6 +6,7 @@ from src.core.dependencies import CurrentUser, DBSession
 from src.core.periods import InputDateTime
 from src.modules.analytics.schemas import (
     CategoryBreakdownResponse,
+    DailyFlowResponse,
     DashboardSummaryResponse,
     MonthlyTrendResponse,
 )
@@ -93,3 +94,15 @@ async def get_monthly_trend(
         months=months,
     )
 
+
+@router.get(
+    "/daily",
+    response_model=DailyFlowResponse,
+    summary="Current month day by day, with the upcoming recurring transactions",
+)
+async def get_daily_flow(current_user: CurrentUser, db: DBSession) -> DailyFlowResponse:
+    """Income and expenses of each day of the current month in the user's time
+    zone, the recurring transactions still expected in it and the resulting net,
+    all in the user's base currency.
+    """
+    return await analytics_service.get_daily_flow(db=db, user=current_user)

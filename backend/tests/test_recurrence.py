@@ -3,7 +3,11 @@
 from datetime import date
 
 from src.modules.transactions.models import RecurrenceFrequency as F
-from src.modules.transactions.recurrence import next_occurrence, occurrence
+from src.modules.transactions.recurrence import (
+    next_occurrence,
+    occurrence,
+    occurrences_between,
+)
 
 
 def test_monthly_from_the_31st_does_not_drift() -> None:
@@ -38,3 +42,13 @@ def test_next_occurrence_matches_stepping_one_by_one() -> None:
             assert following > current
             current = following
         assert current == occurrence(start, frequency, 60)
+
+
+def test_occurrences_between_include_both_ends() -> None:
+    start = date(2026, 1, 31)
+    first, last = date(2026, 4, 30), date(2026, 6, 30)
+    expected = [date(2026, 4, 30), date(2026, 5, 31), date(2026, 6, 30)]
+    # Whether the next due date is long past or the first of the period
+    for next_due in (start, first):
+        assert list(occurrences_between(start, F.MONTHLY, next_due, first, last)) == expected
+    assert list(occurrences_between(start, F.MONTHLY, date(2026, 7, 31), first, last)) == []
