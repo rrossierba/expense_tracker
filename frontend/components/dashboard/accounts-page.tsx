@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -16,6 +17,8 @@ import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
 import { formatCurrency } from "../../lib/utils";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
+import type { DashboardSummary } from "../../types/analytics";
+import { useAuth } from "../providers/auth-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -53,6 +56,7 @@ function errorMessage(error: unknown) {
 /** List of the user's financial accounts with balances, and a form to add one. */
 export default function AccountsPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { confirm, confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -64,6 +68,11 @@ export default function AccountsPage() {
   const accountsQuery = useQuery<Account[]>({
     queryKey: ["accounts"],
     queryFn: () => api.get<Account[]>("/accounts"),
+  });
+  // The backend converts the balances to the base currency
+  const summaryQuery = useQuery<DashboardSummary>({
+    queryKey: ["dashboard-summary"],
+    queryFn: () => api.get<DashboardSummary>("/analytics/summary"),
   });
 
   const createAccount = useMutation({
@@ -121,10 +130,7 @@ export default function AccountsPage() {
     });
   };
 
-  const totalBalance = (accountsQuery.data ?? []).reduce(
-    (sum, account) => sum + Number(account.current_balance),
-    0
-  );
+  const missingRates = summaryQuery.data?.unconverted_currencies ?? [];
 
   return (
     <div className="space-y-8">
@@ -145,11 +151,23 @@ export default function AccountsPage() {
               Saldo complessivo
             </p>
             <p className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {formatCurrency(totalBalance, accountsQuery.data?.[0]?.currency ?? "EUR")}
+              {summaryQuery.data
+                ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
+                : "—"}
             </p>
             <p className="mt-2 text-sm text-muted">
-              Somma dei saldi dei conti attivi
+              {summaryQuery.isError
+                ? "Il totale non è stato caricato."
+                : "Somma dei saldi dei conti attivi"}
             </p>
+            {missingRates.length > 0 && (
+              <p className="mt-2 text-sm text-warning">
+                Manca il tasso di cambio per {missingRates.join(", ")}: questi saldi non sono inclusi.{" "}
+                <Link href="/settings" className="font-semibold underline">
+                  Aggiungi un tasso
+                </Link>
+              </p>
+            )}
           </div>
           <div className="hidden h-16 w-16 items-center justify-center rounded-2xl bg-surface text-action sm:flex">
             <WalletCards className="h-8 w-8" />
