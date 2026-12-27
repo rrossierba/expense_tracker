@@ -1,95 +1,112 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDownLeft,
-  ArrowLeftRight,
-  ArrowRightLeft,
-  ArrowUpRight,
-  Pencil,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { formatCurrency, formatDate } from "../../lib/utils";
-import type { Account } from "../../types/account";
-import type { Category } from "../../types/category";
-import type {
-  Transaction,
-  TransactionCreatePayload,
-  TransactionType,
-  TransactionUpdatePayload,
-} from "../../types/transaction";
-import { useAuth } from "../providers/auth-provider";
-import { PageHeader } from "../shared/page-header";
-import { Modal } from "../shared/modal";
-import { useConfirm } from "../shared/use-confirm";
-import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { DEFAULT_COLOR } from "../../lib/colors";
+import { monthBounds, monthIn } from "../../lib/months";
+import { MOVEMENT_KEYS, describeTransaction } from "../../lib/transactions";
 import {
-  Field,
-  FormError,
-  SelectInput,
-  TextInput,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from "../shared/form-controls";
+  cn,
+  formatCurrency,
+  formatDate,
+  formatDay,
+  formatSigned,
+  monthName,
+  todayIn,
+} from "../../lib/utils";
+import type { Account } from "../../types/account";
+import type { MonthlyTrendResponse } from "../../types/analytics";
+import type { Category } from "../../types/category";
+import type { Transaction, TransactionType } from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
+import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
+import { PageHeader } from "../shared/page-header";
+import { useConfirm } from "../shared/use-confirm";
+import { MonthPicker } from "./month-picker";
+import { TransactionDialog } from "./transaction-dialog";
 
-const typeLabels: Record<TransactionType, string> = {
-  EXPENSE: "Uscita",
-  INCOME: "Entrata",
-  TRANSFER: "Trasferimento",
-};
+const PAGE_SIZE = 50;
+
+const NO_FILTERS = { type: "" as "" | TransactionType, accountId: "", categoryId: "" };
 
 /** Message to show for a failed request. */
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Operazione non riuscita";
 }
 
-/** The current local time as `YYYY-MM-DDTHH:mm`, for datetime inputs. */
-function localDateTimeValue() {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 16);
-}
-
-/** An ISO date converted to local `YYYY-MM-DDTHH:mm`, for datetime inputs. */
-function dateToLocalInput(value: string) {
-  const date = new Date(value);
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
+/** `value`, once it has not changed for `delay` milliseconds. */
+function useDebounced(value: string, delay = 300) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
 }
 
 /**
- * List of the transactions with search and type filter, and a form to
- * record or edit income, expenses and transfers.
+ * The transactions of a month grouped by day, or those of every month that
+ * match a search, with filters and the form to record and edit them.
+ *
+ * With `startNew` the page opens with the form for a new transaction.
  */
-export default function TransactionsPage() {
+export default function TransactionsPage({ startNew = false }: { startNew?: boolean }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
-  const [open, setOpen] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"ALL" | TransactionType>("ALL");
-  const [type, setType] = useState<TransactionType>("EXPENSE");
-  const [accountId, setAccountId] = useState("");
-  const [destinationAccountId, setDestinationAccountId] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(localDateTimeValue);
-  const [payee, setPayee] = useState("");
-  const [description, setDescription] = useState("");
-  const [exchangeRate, setExchangeRate] = useState("1");
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  // Transaction in the form: null for a new one, undefined while it is closed
+  const [editing, setEditing] = useState<Transaction | null | undefined>(
+    startNew ? null : undefined
+  );
 
-  const transactionsQuery = useQuery<Transaction[]>({
-    queryKey: ["transactions", typeFilter],
-    queryFn: () =>
+  // Reloading the page must not open the form again
+  useEffect(() => {
+    if (startNew) window.history.replaceState(null, "", "/transactions");
+  }, [startNew]);
+
+  const timeZone = user?.timezone;
+  const today = todayIn(timeZone);
+  const month = pickedMonth ?? monthIn(timeZone);
+  const typedSearch = searchText.trim();
+  const debouncedSearch = useDebounced(typedSearch);
+  // Emptying the field goes back to the month at once
+  const search = typedSearch && debouncedSearch;
+  const isFiltered = Object.values(filters).some(Boolean);
+
+  const transactionsQuery = useInfiniteQuery({
+    queryKey: ["transactions", search ? { search } : { month, timeZone }, filters],
+    queryFn: ({ pageParam }) =>
       api.get<Transaction[]>("/transactions", {
-        params: { limit: 100, tx_type: typeFilter === "ALL" ? undefined : typeFilter },
+        params: {
+          ...(search ? { search } : monthBounds(month, timeZone)),
+          tx_type: filters.type,
+          account_id: filters.accountId,
+          category_id: filters.categoryId,
+          limit: PAGE_SIZE,
+          offset: pageParam,
+        },
       }),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length === PAGE_SIZE ? pages.length * PAGE_SIZE : undefined,
+    placeholderData: keepPreviousData,
+  });
+  const trendsQuery = useQuery<MonthlyTrendResponse>({
+    queryKey: ["analytics-trends"],
+    queryFn: () => api.get<MonthlyTrendResponse>("/analytics/trends", { params: { months: 12 } }),
   });
   const accountsQuery = useQuery<Account[]>({
     queryKey: ["accounts"],
@@ -100,54 +117,13 @@ export default function TransactionsPage() {
     queryFn: () => api.get<Category[]>("/categories"),
   });
 
-  const createTransaction = useMutation({
-    mutationFn: (payload: TransactionCreatePayload) =>
-      api.post<Transaction>("/transactions", payload),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
-      ]);
-      setOpen(false);
-      setAmount("");
-      setPayee("");
-      setDescription("");
-      setDate(localDateTimeValue());
-    },
-  });
-
-  const updateTransaction = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: TransactionUpdatePayload }) =>
-      api.patch<Transaction>(`/transactions/${id}`, payload),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
-      ]);
-      setOpen(false);
-      setEditingTransaction(null);
-    },
-  });
-
   const deleteTransaction = useMutation({
     mutationFn: (id: string) => api.delete(`/transactions/${id}`),
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["recent-transactions"] }),
-        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-daily"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard-categories"] }),
-      ]);
+      setEditing(undefined);
+      await Promise.all(
+        MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+      );
     },
   });
 
@@ -159,435 +135,340 @@ export default function TransactionsPage() {
     () => new Map((categoriesQuery.data ?? []).map((category) => [category.id, category])),
     [categoriesQuery.data]
   );
-  const visibleTransactions = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase("it");
-    if (!needle) return transactionsQuery.data ?? [];
-    return (transactionsQuery.data ?? []).filter((transaction) =>
-      [transaction.payee, transaction.description, categoriesById.get(transaction.category_id ?? "")?.name]
-        .filter(Boolean)
-        .some((value) => value?.toLocaleLowerCase("it").includes(needle))
-    );
-  }, [categoriesById, search, transactionsQuery.data]);
-
-  const availableCategories = (categoriesQuery.data ?? []).filter(
-    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  const transactions = useMemo(
+    () => transactionsQuery.data?.pages.flat() ?? [],
+    [transactionsQuery.data]
   );
-
-  // A transfer between accounts in different currencies needs the rate:
-  // the destination receives amount × exchange rate.
-  const sourceCurrency = accountsById.get(accountId)?.currency;
-  const destinationCurrency = accountsById.get(destinationAccountId)?.currency;
-  const needsExchangeRate =
-    type === "TRANSFER" &&
-    !!sourceCurrency &&
-    !!destinationCurrency &&
-    sourceCurrency !== destinationCurrency;
-  const receivedAmount = Number(amount) * Number(exchangeRate);
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    const payload: TransactionUpdatePayload = {
-      account_id: accountId,
-      destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
-      exchange_rate: needsExchangeRate ? Number(exchangeRate) : 1,
-      category_id: type === "TRANSFER" || !categoryId ? null : categoryId,
-      amount: Number(amount),
-      type,
-      date: new Date(date).toISOString(),
-      payee: payee.trim() || null,
-      description: description.trim() || null,
-    };
-
-    if (editingTransaction) {
-      updateTransaction.mutate({ id: editingTransaction.id, payload });
-    } else {
-      createTransaction.mutate(payload as TransactionCreatePayload);
+  const days = useMemo(() => {
+    const groups = new Map<string, Transaction[]>();
+    for (const transaction of transactions) {
+      const day = todayIn(timeZone, new Date(transaction.date));
+      const group = groups.get(day);
+      if (group) group.push(transaction);
+      else groups.set(day, [transaction]);
     }
+    return [...groups];
+  }, [transactions, timeZone]);
+
+  const currencyOf = (transaction: Transaction) =>
+    accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";
+
+  /** What was spent in a day, or null if nothing or in different currencies. */
+  const spentIn = (group: Transaction[]): string | null => {
+    const expenses = group.filter((transaction) => transaction.type === "EXPENSE");
+    const currencies = new Set(expenses.map(currencyOf));
+    if (currencies.size !== 1) return null;
+    const total = expenses.reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+    return formatSigned(-total, [...currencies][0]);
+  };
+
+  const monthTotals = trendsQuery.data?.data.find(
+    (item) => `${item.year}-${String(item.month).padStart(2, "0")}` === month
+  );
+  const missingRates = trendsQuery.data?.unconverted_currencies ?? [];
+
+  const selectMonth = (value: string) => {
+    setPickedMonth(value);
+    setSearchText("");
+  };
+
+  const clearFilters = () => {
+    setSearchText("");
+    setFilters(NO_FILTERS);
   };
 
   const askDelete = (transaction: Transaction) => {
-    const currency =
-      accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";
-    const name = transaction.payee || transaction.description || "Movimento";
+    const { title } = describeTransaction(transaction, accountsById, categoriesById);
     confirm({
       title: "Eliminare il movimento?",
-      message: `“${name}” del ${formatDate(transaction.date)}, ${formatCurrency(transaction.amount, currency)}, verrà eliminato definitivamente e i saldi saranno ricalcolati.`,
+      message: `“${title}” del ${formatDate(transaction.date)}, ${formatCurrency(transaction.amount, currencyOf(transaction))}, verrà eliminato definitivamente e i saldi saranno ricalcolati.`,
       confirmLabel: "Elimina movimento",
       danger: true,
       onConfirm: () => deleteTransaction.mutateAsync(transaction.id),
     });
   };
 
-  const openForm = () => {
-    setEditingTransaction(null);
-    setType("EXPENSE");
-    setAccountId((current) => current || accountsQuery.data?.[0]?.id || "");
-    setDestinationAccountId("");
-    setCategoryId("");
-    setAmount("");
-    setExchangeRate("1");
-    setDate(localDateTimeValue());
-    setPayee("");
-    setDescription("");
-    setOpen(true);
-  };
-
-  const openEditForm = (transaction: Transaction) => {
-    setEditingTransaction(transaction);
-    setType(transaction.type);
-    setAccountId(transaction.account_id);
-    setDestinationAccountId(transaction.destination_account_id ?? "");
-    setCategoryId(transaction.category_id ?? "");
-    setAmount(String(transaction.amount));
-    setExchangeRate(String(Number(transaction.exchange_rate ?? 1))); // without trailing zeros
-    setDate(dateToLocalInput(transaction.date));
-    setPayee(transaction.payee ?? "");
-    setDescription(transaction.description ?? "");
-    setOpen(true);
-  };
+  const { hasNextPage } = transactionsQuery;
+  const count = transactions.length;
+  const activeFilters = Object.values(filters).filter(Boolean).length;
 
   return (
-    <div className="space-y-8">
+    <div>
       <PageHeader
         title="Movimenti"
-        description="Registra entrate, spese e trasferimenti. Ogni operazione aggiorna automaticamente i saldi."
         action={
-          <button className={primaryButtonClass} onClick={openForm}>
+          <button type="button" className={primaryButtonClass} onClick={() => setEditing(null)}>
             <Plus className="h-4 w-4" /> Nuovo movimento
           </button>
         }
       />
 
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <label className="relative flex-1">
-            <span className="sr-only">Cerca movimenti</span>
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cerca esercente, descrizione o categoria…"
-              className={`${inputClass} mt-0 pl-10`}
-            />
-          </label>
+      <div className="mt-7">
+        <MonthPicker selected={search ? null : month} onSelect={selectMonth} />
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-baseline gap-x-9 gap-y-2">
+        <h2 className="w-full text-2xl font-bold tracking-tight sm:mr-auto sm:w-auto">
+          {search ? "Risultati in tutti i mesi" : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
+        </h2>
+        {!search && !isFiltered && monthTotals && (
+          <>
+            <p className="text-muted">
+              Entrate{" "}
+              <span className="ml-1 text-lg font-bold tabular-nums text-income">
+                {formatSigned(monthTotals.total_income, trendsQuery.data?.base_currency ?? "EUR")}
+              </span>
+            </p>
+            <p className="text-muted">
+              Speso{" "}
+              <span className="ml-1 text-lg font-bold tabular-nums text-ink">
+                {formatSigned(-monthTotals.total_expense, trendsQuery.data?.base_currency ?? "EUR")}
+              </span>
+            </p>
+          </>
+        )}
+      </div>
+      {!search && !isFiltered && monthTotals && missingRates.length > 0 && (
+        <p className="mt-1 text-sm text-muted">
+          I totali non comprendono gli importi in {missingRates.join(", ")}: manca il tasso di cambio.
+        </p>
+      )}
+
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 md:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,11rem)]">
+        <TextInput
+          type="search"
+          aria-label="Cerca in tutti i mesi"
+          placeholder="Cerca in tutti i mesi"
+          maxLength={100}
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          className="mt-0! md:col-span-3 lg:col-span-1"
+        />
+        <button
+          type="button"
+          aria-expanded={showFilters}
+          aria-controls="transaction-filters"
+          onClick={() => setShowFilters((current) => !current)}
+          className={cn(secondaryButtonClass, "md:hidden")}
+        >
+          {activeFilters ? `Filtri (${activeFilters})` : "Filtri"}
+        </button>
+        <div
+          id="transaction-filters"
+          className={cn("col-span-full gap-2.5 md:contents", showFilters ? "grid" : "hidden")}
+        >
           <SelectInput
-            aria-label="Filtra per tipo"
-            value={typeFilter}
-            onChange={(event) => setTypeFilter(event.target.value as "ALL" | TransactionType)}
-            className="mt-0 sm:w-48"
+            aria-label="Tipo"
+            value={filters.type}
+            onChange={(event) =>
+              setFilters({ ...filters, type: event.target.value as "" | TransactionType })
+            }
+            className="mt-0!"
           >
-            <option value="ALL">Tutti i tipi</option>
+            <option value="">Tutti i tipi</option>
             <option value="EXPENSE">Uscite</option>
             <option value="INCOME">Entrate</option>
             <option value="TRANSFER">Trasferimenti</option>
           </SelectInput>
+          <SelectInput
+            aria-label="Conto"
+            value={filters.accountId}
+            onChange={(event) => setFilters({ ...filters, accountId: event.target.value })}
+            className="mt-0!"
+          >
+            <option value="">Tutti i conti</option>
+            {accountsQuery.data?.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}
+              </option>
+            ))}
+          </SelectInput>
+          <SelectInput
+            aria-label="Categoria"
+            value={filters.categoryId}
+            onChange={(event) => setFilters({ ...filters, categoryId: event.target.value })}
+            className="mt-0!"
+          >
+            <option value="">Tutte le categorie</option>
+            {categoriesQuery.data?.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </SelectInput>
         </div>
-      </section>
+      </div>
 
-      {transactionsQuery.isLoading ? (
+      <div aria-live="polite">
+        {(search || isFiltered) && transactionsQuery.isSuccess && (
+          <p className="mt-2 text-muted">
+            {hasNextPage
+              ? `Mostrati i primi ${count} movimenti.`
+              : count === 1
+                ? "1 movimento trovato."
+                : `${count} movimenti trovati.`}{" "}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="min-h-11 px-1 font-semibold text-action underline"
+            >
+              Azzera
+            </button>
+          </p>
+        )}
+      </div>
+
+      {transactionsQuery.isPending ? (
         <LoadingState />
-      ) : transactionsQuery.isError ? (
-        <ErrorState message={errorMessage(transactionsQuery.error)} />
-      ) : !visibleTransactions.length ? (
+      ) : transactionsQuery.isError && !count ? (
+        <div className="mt-6">
+          <ErrorState message={errorMessage(transactionsQuery.error)} />
+          <button
+            type="button"
+            onClick={() => transactionsQuery.refetch()}
+            className="mt-2 min-h-11 font-semibold text-action underline"
+          >
+            Riprova
+          </button>
+        </div>
+      ) : !count ? (
         <EmptyState
           icon={ArrowLeftRight}
-          title={search ? "Nessun risultato" : "Nessun movimento registrato"}
+          title={search || isFiltered ? "Nessun movimento trovato" : "Nessun movimento in questo mese"}
           description={
-            search
-              ? "Prova a modificare i termini di ricerca o il filtro selezionato."
-              : "Aggiungi la prima entrata o uscita per iniziare a leggere l'andamento delle tue finanze."
+            search || isFiltered
+              ? "Prova con un altro testo o azzera i filtri."
+              : "Registra un'entrata, una spesa o un trasferimento, oppure scegli un altro mese."
           }
         />
       ) : (
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-panel text-xs font-bold uppercase tracking-wider text-muted">
-                <tr>
-                  <th className="px-5 py-3.5">Movimento</th>
-                  <th className="px-5 py-3.5">Conto</th>
-                  <th className="px-5 py-3.5">Categoria</th>
-                  <th className="px-5 py-3.5">Data</th>
-                  <th className="px-5 py-3.5 text-right">Importo</th>
-                  <th className="w-14 px-3 py-3.5"><span className="sr-only">Azioni</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {visibleTransactions.map((transaction) => {
-                  const isIncome = transaction.type === "INCOME";
-                  const isTransfer = transaction.type === "TRANSFER";
-                  const Icon = isIncome ? ArrowDownLeft : isTransfer ? ArrowRightLeft : ArrowUpRight;
-                  return (
-                    <tr key={transaction.id} className="transition hover:bg-panel/50">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                              isIncome
-                                ? "bg-income/10 text-income"
-                                : isTransfer
-                                  ? "bg-transfer/10 text-transfer"
-                                  : "bg-panel text-ink"
-                            }`}
-                          >
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <p className="font-bold text-ink">
-                              {transaction.payee || transaction.description || typeLabels[transaction.type]}
-                            </p>
-                            <p className="max-w-56 truncate text-xs text-muted">
-                              {transaction.description || typeLabels[transaction.type]}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 font-medium text-muted">
-                        {accountsById.get(transaction.account_id)?.name ?? "Conto non disponibile"}
-                      </td>
-                      <td className="px-5 py-4 text-muted">
-                        {isTransfer
-                          ? "Trasferimento"
-                          : categoriesById.get(transaction.category_id ?? "")?.name ?? "Senza categoria"}
-                      </td>
-                      <td className="px-5 py-4 text-muted">{formatDate(transaction.date)}</td>
-                      <td
-                        className={`px-5 py-4 text-right font-extrabold ${
-                          isIncome ? "text-income" : isTransfer ? "text-transfer" : "text-ink"
-                        }`}
-                      >
-                        {isIncome ? "+" : isTransfer ? "" : "−"}
-                        {formatCurrency(
-                          transaction.amount,
-                          accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR"
-                        )}
-                      </td>
-                      <td className="px-3 py-4">
-                        <div className="flex justify-end gap-1">
-                          <button
-                            type="button"
-                            aria-label="Modifica movimento"
-                            title="Modifica"
-                            onClick={() => openEditForm(transaction)}
-                            className="rounded-lg p-2 text-muted transition hover:bg-action/10 hover:text-action"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Elimina movimento"
-                            title="Elimina"
-                            disabled={deleteTransaction.isPending}
-                            onClick={() => askDelete(transaction)}
-                            className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      <Modal
-        open={open}
-        onClose={() => {
-          setOpen(false);
-          setEditingTransaction(null);
-        }}
-        title={editingTransaction ? "Modifica movimento" : "Registra un movimento"}
-        description={
-          editingTransaction
-            ? "Aggiorna i dati del movimento e i saldi verranno ricalcolati."
-            : "Il saldo del conto verrà aggiornato al salvataggio."
-        }
-      >
-        {!accountsQuery.data?.length ? (
-          <ErrorState message="Prima di registrare un movimento devi creare almeno un conto." />
-        ) : (
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="grid grid-cols-3 gap-2">
-              {(["EXPENSE", "INCOME", "TRANSFER"] as TransactionType[]).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => {
-                    setType(item);
-                    setCategoryId("");
-                  }}
-                  className={`rounded-xl border px-2 py-2.5 text-xs font-bold transition ${
-                    type === item
-                      ? "border-action bg-action/10 text-action"
-                      : "border-line text-muted hover:bg-panel"
-                  }`}
-                >
-                  {/* `item` comes from a fixed list of transaction types. */}
-                  {/* eslint-disable-next-line security/detect-object-injection */}
-                  {typeLabels[item]}
-                </button>
-              ))}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Conto" htmlFor="transaction-account">
-                <SelectInput
-                  id="transaction-account"
-                  required
-                  value={accountId}
-                  onChange={(event) => setAccountId(event.target.value)}
-                >
-                  {(accountsQuery.data ?? []).map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name} · {formatCurrency(account.current_balance, account.currency)}
-                    </option>
+        <div
+          aria-busy={transactionsQuery.isPlaceholderData}
+          className={cn(transactionsQuery.isPlaceholderData && "opacity-60")}
+        >
+          {days.map(([day, group], index) => {
+            // The last day may go on in the next page
+            const isComplete = !hasNextPage || index < days.length - 1;
+            const spent = !search && !isFiltered && isComplete ? spentIn(group) : null;
+            return (
+              <section key={day}>
+                <div className="flex justify-between gap-4 border-b border-line pb-1.5 pt-5 text-[15px] sm:px-3">
+                  <h3 className="font-semibold">{formatDay(day, today)}</h3>
+                  {spent && <span className="tabular-nums text-muted">{spent}</span>}
+                </div>
+                <ul>
+                  {group.map((transaction) => (
+                    <li key={transaction.id}>
+                      <TransactionRow
+                        transaction={transaction}
+                        accounts={accountsById}
+                        categories={categoriesById}
+                        currency={currencyOf(transaction)}
+                        onOpen={() => setEditing(transaction)}
+                      />
+                    </li>
                   ))}
-                </SelectInput>
-              </Field>
-              <Field label="Importo" htmlFor="transaction-amount">
-                <TextInput
-                  id="transaction-amount"
-                  required
-                  min="0.01"
-                  step="0.01"
-                  type="number"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                  placeholder="0,00"
-                />
-              </Field>
+                </ul>
+              </section>
+            );
+          })}
+          {transactionsQuery.isFetchNextPageError && (
+            <div className="mt-4">
+              <ErrorState message={errorMessage(transactionsQuery.error)} />
             </div>
-            {type === "TRANSFER" ? (
-              <Field label="Conto di destinazione" htmlFor="destination-account">
-                <SelectInput
-                  id="destination-account"
-                  required
-                  value={destinationAccountId}
-                  onChange={(event) => setDestinationAccountId(event.target.value)}
-                >
-                  <option value="">Seleziona il conto</option>
-                  {(accountsQuery.data ?? [])
-                    .filter((account) => account.id !== accountId)
-                    .map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name}
-                      </option>
-                    ))}
-                </SelectInput>
-              </Field>
-            ) : (
-              <Field label="Categoria" htmlFor="transaction-category">
-                <SelectInput
-                  id="transaction-category"
-                  value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                >
-                  <option value="">Senza categoria</option>
-                  {availableCategories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name}
-                    </option>
-                  ))}
-                </SelectInput>
-              </Field>
-            )}
-            {needsExchangeRate && (
-              <Field
-                label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
-                htmlFor="transaction-exchange-rate"
-                hint={
-                  Number.isFinite(receivedAmount) && receivedAmount > 0
-                    ? `Il conto di destinazione riceverà ${formatCurrency(receivedAmount, destinationCurrency)}`
-                    : undefined
-                }
-              >
-                <TextInput
-                  id="transaction-exchange-rate"
-                  required
-                  type="number"
-                  inputMode="decimal"
-                  min="0.0000000001"
-                  step="0.0000000001"
-                  value={exchangeRate}
-                  onChange={(event) => setExchangeRate(event.target.value)}
-                />
-              </Field>
-            )}
-            <Field label="Data e ora" htmlFor="transaction-date">
-              <TextInput
-                id="transaction-date"
-                required
-                type="datetime-local"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={type === "INCOME" ? "Provenienza" : "Esercente"} htmlFor="transaction-payee">
-                <TextInput
-                  id="transaction-payee"
-                  maxLength={150}
-                  value={payee}
-                  onChange={(event) => setPayee(event.target.value)}
-                  placeholder={type === "INCOME" ? "Es. Datore di lavoro" : "Es. Supermercato"}
-                />
-              </Field>
-              <Field label="Nota" htmlFor="transaction-description">
-                <TextInput
-                  id="transaction-description"
-                  maxLength={1000}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Dettaglio facoltativo"
-                />
-              </Field>
-            </div>
-            <FormError
-              message={
-                editingTransaction
-                  ? updateTransaction.isError
-                    ? errorMessage(updateTransaction.error)
-                    : null
-                  : createTransaction.isError
-                    ? errorMessage(createTransaction.error)
-                    : null
-              }
-            />
-            <div className="flex justify-end gap-3 pt-2">
+          )}
+          {hasNextPage && (
+            <div className="mt-6 text-center">
               <button
                 type="button"
                 className={secondaryButtonClass}
-                onClick={() => {
-                  setOpen(false);
-                  setEditingTransaction(null);
-                }}
+                disabled={transactionsQuery.isFetchingNextPage}
+                onClick={() => transactionsQuery.fetchNextPage()}
               >
-                Annulla
-              </button>
-              <button
-                type="submit"
-                className={primaryButtonClass}
-                disabled={
-                  editingTransaction ? updateTransaction.isPending : createTransaction.isPending
-                }
-              >
-                {editingTransaction
-                  ? updateTransaction.isPending
-                    ? "Salvataggio…"
-                    : "Aggiorna movimento"
-                  : createTransaction.isPending
-                    ? "Salvataggio…"
-                    : "Salva movimento"}
+                {transactionsQuery.isFetchingNextPage ? "Caricamento…" : "Mostra altri movimenti"}
               </button>
             </div>
-          </form>
-        )}
-      </Modal>
+          )}
+        </div>
+      )}
 
+      {/* The form starts from the first account, so it waits for them */}
+      {editing !== undefined && accountsQuery.data && (
+        <TransactionDialog
+          transaction={editing}
+          accounts={accountsQuery.data}
+          categories={categoriesQuery.data ?? []}
+          onClose={() => setEditing(undefined)}
+          onSaved={(saved) => {
+            // Show a new transaction where it ended up
+            if (!editing) {
+              selectMonth(monthIn(timeZone, new Date(saved.date)));
+              setFilters(NO_FILTERS);
+            }
+            setEditing(undefined);
+          }}
+          onDelete={askDelete}
+        />
+      )}
       {confirmDialog}
     </div>
+  );
+}
+
+/** One transaction of the list; a click opens it. */
+function TransactionRow({
+  transaction,
+  accounts,
+  categories,
+  currency,
+  onOpen,
+}: {
+  transaction: Transaction;
+  accounts: Map<string, Account>;
+  categories: Map<string, Category>;
+  currency: string;
+  onOpen: () => void;
+}) {
+  const { title, note, category, account } = describeTransaction(transaction, accounts, categories);
+  const amount = Number(transaction.amount);
+  const isTransfer = transaction.type === "TRANSFER";
+  const color = categories.get(transaction.category_id ?? "")?.color ?? DEFAULT_COLOR;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 rounded-md py-2 text-left hover:bg-panel sm:px-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_8.5rem]"
+    >
+      <span className="min-w-0 font-medium wrap-anywhere">
+        {title}
+        {note && <span className="block text-sm font-normal text-muted">{note}</span>}
+        <span className="block text-sm font-normal text-muted md:hidden">
+          {category}, {account}
+        </span>
+      </span>
+      <span className="hidden min-w-0 text-[15px] text-muted wrap-anywhere md:block">
+        {!isTransfer && transaction.category_id && (
+          <span
+            aria-hidden="true"
+            className="mr-2 inline-block h-2.5 w-2.5 rounded-xs"
+            style={{ backgroundColor: color }}
+          />
+        )}
+        {category}
+      </span>
+      <span className="hidden min-w-0 text-[15px] text-muted wrap-anywhere md:block">{account}</span>
+      <span
+        className={cn(
+          "whitespace-nowrap text-right font-semibold tabular-nums",
+          transaction.type === "INCOME" && "text-income",
+          isTransfer && "text-transfer"
+        )}
+      >
+        {isTransfer
+          ? formatCurrency(amount, currency)
+          : formatSigned(transaction.type === "INCOME" ? amount : -amount, currency)}
+      </span>
+    </button>
   );
 }

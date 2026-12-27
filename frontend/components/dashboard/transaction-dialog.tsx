@@ -1,0 +1,285 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "../../lib/api-client";
+import { MOVEMENT_KEYS, typeLabels } from "../../lib/transactions";
+import { cn, formatCurrency } from "../../lib/utils";
+import type { Account } from "../../types/account";
+import type { Category } from "../../types/category";
+import type {
+  Transaction,
+  TransactionCreatePayload,
+  TransactionType,
+  TransactionUpdatePayload,
+} from "../../types/transaction";
+import { ErrorState } from "../shared/async-state";
+import {
+  Field,
+  FormError,
+  SelectInput,
+  TextInput,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "../shared/form-controls";
+import { Modal } from "../shared/modal";
+
+/** Message to show for a failed request. */
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Operazione non riuscita";
+}
+
+/** A date, by default now, as local `YYYY-MM-DDTHH:mm`, for datetime inputs. */
+function toLocalInput(value?: string) {
+  const date = value ? new Date(value) : new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
+interface TransactionDialogProps {
+  /** Transaction to edit, or null to record a new one. */
+  transaction: Transaction | null;
+  accounts: Account[];
+  categories: Category[];
+  onClose: () => void;
+  /** Called with the saved transaction, once the lists are up to date. */
+  onSaved: (transaction: Transaction) => void;
+  onDelete: (transaction: Transaction) => void;
+}
+
+/**
+ * Form to record or edit income, expenses and transfers. Its fields start from
+ * `transaction` when it is mounted, so render it only while it is open.
+ */
+export function TransactionDialog({
+  transaction,
+  accounts,
+  categories,
+  onClose,
+  onSaved,
+  onDelete,
+}: TransactionDialogProps) {
+  const queryClient = useQueryClient();
+  const [type, setType] = useState<TransactionType>(transaction?.type ?? "EXPENSE");
+  const [accountId, setAccountId] = useState(transaction?.account_id ?? accounts[0]?.id ?? "");
+  const [destinationAccountId, setDestinationAccountId] = useState(
+    transaction?.destination_account_id ?? ""
+  );
+  const [categoryId, setCategoryId] = useState(transaction?.category_id ?? "");
+  const [amount, setAmount] = useState(transaction ? String(transaction.amount) : "");
+  const [date, setDate] = useState(() => toLocalInput(transaction?.date));
+  const [payee, setPayee] = useState(transaction?.payee ?? "");
+  const [description, setDescription] = useState(transaction?.description ?? "");
+  // Number() drops the trailing zeros
+  const [exchangeRate, setExchangeRate] = useState(String(Number(transaction?.exchange_rate ?? 1)));
+
+  const save = useMutation({
+    mutationFn: (payload: TransactionUpdatePayload) =>
+      transaction
+        ? api.patch<Transaction>(`/transactions/${transaction.id}`, payload)
+        : api.post<Transaction>("/transactions", payload as TransactionCreatePayload),
+    onSuccess: async (saved) => {
+      await Promise.all(
+        MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
+      );
+      onSaved(saved);
+    },
+  });
+
+  const availableCategories = categories.filter(
+    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  );
+
+  // A transfer between accounts in different currencies needs the rate:
+  // the destination receives amount × exchange rate.
+  const sourceCurrency = accounts.find((account) => account.id === accountId)?.currency;
+  const destinationCurrency = accounts.find(
+    (account) => account.id === destinationAccountId
+  )?.currency;
+  const needsExchangeRate =
+    type === "TRANSFER" &&
+    !!sourceCurrency &&
+    !!destinationCurrency &&
+    sourceCurrency !== destinationCurrency;
+  const receivedAmount = Number(amount) * Number(exchangeRate);
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    save.mutate({
+      account_id: accountId,
+      destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
+      exchange_rate: needsExchangeRate ? Number(exchangeRate) : 1,
+      category_id: type === "TRANSFER" || !categoryId ? null : categoryId,
+      amount: Number(amount),
+      type,
+      date: new Date(date).toISOString(),
+      payee: payee.trim() || null,
+      description: description.trim() || null,
+    });
+  };
+
+  return (
+    <Modal open onClose={onClose} title={transaction ? "Modifica movimento" : "Nuovo movimento"}>
+      {!accounts.length ? (
+        <ErrorState message="Prima di registrare un movimento devi creare almeno un conto." />
+      ) : (
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <div className="grid grid-cols-3 gap-2">
+            {(["EXPENSE", "INCOME", "TRANSFER"] as TransactionType[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => {
+                  setType(item);
+                  setCategoryId("");
+                }}
+                aria-pressed={type === item}
+                className={`min-h-11 rounded-md border px-2 text-sm font-semibold transition-colors ${
+                  type === item
+                    ? "border-action bg-action/10 text-action"
+                    : "border-line text-muted hover:bg-panel"
+                }`}
+              >
+                {/* `item` comes from a fixed list of transaction types. */}
+                {/* eslint-disable-next-line security/detect-object-injection */}
+                {typeLabels[item]}
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Conto" htmlFor="transaction-account">
+              <SelectInput
+                id="transaction-account"
+                required
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+              >
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} · {formatCurrency(account.current_balance, account.currency)}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+            <Field label="Importo" htmlFor="transaction-amount">
+              <TextInput
+                id="transaction-amount"
+                required
+                min="0.01"
+                step="0.01"
+                type="number"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="0,00"
+              />
+            </Field>
+          </div>
+          {type === "TRANSFER" ? (
+            <Field label="Conto di destinazione" htmlFor="destination-account">
+              <SelectInput
+                id="destination-account"
+                required
+                value={destinationAccountId}
+                onChange={(event) => setDestinationAccountId(event.target.value)}
+              >
+                <option value="">Seleziona il conto</option>
+                {accounts
+                  .filter((account) => account.id !== accountId)
+                  .map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+              </SelectInput>
+            </Field>
+          ) : (
+            <Field label="Categoria" htmlFor="transaction-category">
+              <SelectInput
+                id="transaction-category"
+                value={categoryId}
+                onChange={(event) => setCategoryId(event.target.value)}
+              >
+                <option value="">Senza categoria</option>
+                {availableCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
+          {needsExchangeRate && (
+            <Field
+              label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
+              htmlFor="transaction-exchange-rate"
+              hint={
+                Number.isFinite(receivedAmount) && receivedAmount > 0
+                  ? `Il conto di destinazione riceverà ${formatCurrency(receivedAmount, destinationCurrency)}`
+                  : undefined
+              }
+            >
+              <TextInput
+                id="transaction-exchange-rate"
+                required
+                type="number"
+                inputMode="decimal"
+                min="0.0000000001"
+                step="0.0000000001"
+                value={exchangeRate}
+                onChange={(event) => setExchangeRate(event.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="Data e ora" htmlFor="transaction-date">
+            <TextInput
+              id="transaction-date"
+              required
+              type="datetime-local"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={type === "INCOME" ? "Provenienza" : "Esercente"} htmlFor="transaction-payee">
+              <TextInput
+                id="transaction-payee"
+                maxLength={150}
+                value={payee}
+                onChange={(event) => setPayee(event.target.value)}
+                placeholder={type === "INCOME" ? "Es. Datore di lavoro" : "Es. Supermercato"}
+              />
+            </Field>
+            <Field label="Nota" htmlFor="transaction-description">
+              <TextInput
+                id="transaction-description"
+                maxLength={1000}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Dettaglio facoltativo"
+              />
+            </Field>
+          </div>
+          <FormError message={save.isError ? errorMessage(save.error) : null} />
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            {transaction && (
+              <button
+                type="button"
+                className={cn(secondaryButtonClass, "mr-auto border-transparent px-2 text-danger enabled:hover:bg-danger/10")}
+                disabled={save.isPending}
+                onClick={() => onDelete(transaction)}
+              >
+                Elimina
+              </button>
+            )}
+            <button type="button" className={secondaryButtonClass} onClick={onClose}>
+              Annulla
+            </button>
+            <button type="submit" className={primaryButtonClass} disabled={save.isPending}>
+              {save.isPending ? "Salvataggio…" : "Salva"}
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}

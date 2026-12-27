@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { describeTransaction } from "../../lib/transactions";
 import { readablePair } from "../../lib/colors";
 import { cn, formatCurrency, formatDay, formatSigned, monthName, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
@@ -73,7 +74,7 @@ export default function DashboardPage() {
               {monthName(today)}
             </h1>
             <Link
-              href="/transactions"
+              href="/transactions?new=1"
               className={cn(primaryButtonClass, "hover:bg-action-hover")}
             >
               Nuovo movimento
@@ -296,29 +297,13 @@ function RecentTransactions({
     queryFn: () => api.get<Category[]>("/categories"),
   });
   const accountsById = new Map((accounts ?? []).map((account) => [account.id, account]));
-  const categoryNames = new Map((categories ?? []).map((category) => [category.id, category.name]));
+  const categoriesById = new Map((categories ?? []).map((category) => [category.id, category]));
 
   const groups = new Map<string, Transaction[]>();
   for (const transaction of transactionsQuery.data ?? []) {
     const day = todayIn(timeZone, new Date(transaction.date));
     groups.set(day, [...(groups.get(day) ?? []), transaction]);
   }
-
-  /** Main and secondary text of a transaction. */
-  const describe = (transaction: Transaction): [string, string] => {
-    if (transaction.type === "TRANSFER") {
-      const from = accountsById.get(transaction.account_id)?.name;
-      const to = accountsById.get(transaction.destination_account_id ?? "")?.name;
-      return [
-        to ? `Verso ${to}` : transaction.payee || transaction.description || "Trasferimento",
-        from ? `Trasferimento da ${from}` : "Trasferimento",
-      ];
-    }
-    return [
-      transaction.payee || transaction.description || "Movimento senza nome",
-      categoryNames.get(transaction.category_id ?? "") ?? "Senza categoria",
-    ];
-  };
 
   return (
     <section>
@@ -339,14 +324,20 @@ function RecentTransactions({
             <h3 className="pb-1 pt-3.5 text-sm text-muted">{formatDay(day, today)}</h3>
             <ul>
               {transactions.map((transaction) => {
-                const [title, detail] = describe(transaction);
+                const { title, category, account } = describeTransaction(
+                  transaction,
+                  accountsById,
+                  categoriesById
+                );
                 const currency = accountsById.get(transaction.account_id)?.currency ?? baseCurrency;
                 const amount = Number(transaction.amount);
                 return (
                   <li key={transaction.id} className="flex justify-between gap-4 py-1.5">
                     <span className="min-w-0 wrap-anywhere">
                       {title}
-                      <span className="block text-[13px] text-muted">{detail}</span>
+                      <span className="block text-[13px] text-muted">
+                        {transaction.type === "TRANSFER" ? `Trasferimento da ${account}` : category}
+                      </span>
                     </span>
                     <span
                       className={cn(

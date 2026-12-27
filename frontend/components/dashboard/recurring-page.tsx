@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
 import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
@@ -41,17 +42,8 @@ const typeLabels: Record<TransactionType, string> = {
   TRANSFER: "Trasferimento",
 };
 
-// Queries that change when a recurring item creates a transaction
-const MOVEMENT_KEYS = [
-  ["recurring"],
-  ["transactions"],
-  ["recent-transactions"],
-  ["accounts"],
-  ["dashboard-summary"],
-  ["dashboard-daily"],
-  ["dashboard-categories"],
-  ["budgets"],
-];
+// Queries that change when a recurring item changes or creates a transaction
+const CHANGED_KEYS = [["recurring"], ...MOVEMENT_KEYS];
 
 /** Message to show for a failed request. */
 function errorMessage(error: unknown) {
@@ -112,7 +104,7 @@ export default function RecurringPage() {
   );
 
   const refresh = () =>
-    Promise.all(MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    Promise.all(CHANGED_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const createItem = useMutation({
     mutationFn: (payload: RecurringTransactionCreatePayload) =>

@@ -90,7 +90,8 @@ export function monthName(day: string): string {
 
 /**
  * Format a YYYY-MM-DD date as day and month. Given `today`, as a heading
- * instead: "Oggi", "Ieri" or with the day of the week.
+ * instead: "Oggi", "Ieri" or with the day of the week, and the year if it is
+ * another one.
  */
 export function formatDay(day: string, today?: string): string {
   const date = new Date(day);
@@ -101,6 +102,10 @@ export function formatDay(day: string, today?: string): string {
   if (daysAgo === 0) return "Oggi";
   if (daysAgo === 1) return "Ieri";
   return capitalize(
-    new Intl.DateTimeFormat("it-IT", { ...options, weekday: "long" }).format(date)
+    new Intl.DateTimeFormat("it-IT", {
+      ...options,
+      weekday: "long",
+      year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    }).format(date)
   );
 }
