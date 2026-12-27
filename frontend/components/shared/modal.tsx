@@ -59,7 +59,8 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
         ref={dialogRef}
         aria-labelledby={id}
         onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
+          // With a select open the focus is on its options: Escape closes only that
+          if (event.key !== "Escape" || event.target instanceof HTMLOptionElement) return;
           event.preventDefault();
           requestClose();
         }}
@@ -76,7 +77,10 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
         }}
         // Selecting text and releasing outside the dialog must not close it
         onPointerDown={(event) => {
-          pressedBackdrop.current = event.target === event.currentTarget;
+          // The press that closes an open select must not close the dialog too
+          pressedBackdrop.current =
+            event.target === event.currentTarget &&
+            !(document.activeElement instanceof HTMLOptionElement);
         }}
         onClick={(event) => {
           if (pressedBackdrop.current && event.target === event.currentTarget) requestClose();

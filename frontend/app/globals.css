@@ -103,3 +103,84 @@
     cursor: pointer;
   }
 }
+
+/*
+ * Selects, the same on every page. Outside the layers, to win over the
+ * utilities of the inputs they share the classes with.
+ */
+select {
+  appearance: none;
+  padding-right: 2.5rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236f7c9c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.875rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+select:hover:not(:disabled) {
+  border-color: var(--action);
+}
+
+select:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The open list too, where the browser allows it; elsewhere it stays the native one */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  /* The arrow is the background image above */
+  select::picker-icon {
+    display: none;
+  }
+
+  select:open {
+    border-color: var(--action);
+  }
+
+  ::picker(select) {
+    max-height: min(20rem, 60dvh);
+    margin-block: 0.375rem;
+    padding: 0.375rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 32px #0b112233;
+  }
+
+  option {
+    min-height: 2.5rem;
+    padding: 0.375rem 0.625rem;
+    border-radius: 0.375rem;
+    white-space: normal;
+  }
+
+  option:is(:hover, :focus-visible) {
+    outline: none;
+    background: var(--panel);
+  }
+
+  option:checked {
+    color: var(--action);
+    font-weight: 600;
+  }
+
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--action);
+  }
+}

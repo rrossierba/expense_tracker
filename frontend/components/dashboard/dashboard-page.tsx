@@ -70,7 +70,7 @@ export default function DashboardPage() {
         />
         <div className="relative col-start-2">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-            <h1 className="text-[clamp(2.5rem,12vw,5rem)] font-bold leading-[.92] tracking-[-.04em] font-stretch-[125%] lg:text-[clamp(5rem,8.6vw,7.75rem)]">
+            <h1 className="text-[clamp(2.25rem,10vw,3.5rem)] font-bold leading-none tracking-[-.03em] font-stretch-[125%] lg:text-[clamp(3.5rem,5vw,4.5rem)]">
               {monthName(today)}
             </h1>
             <Link
