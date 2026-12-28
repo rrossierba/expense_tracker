@@ -325,7 +325,10 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       ) : (
         <div
           aria-busy={transactionsQuery.isPlaceholderData}
-          className={cn(transactionsQuery.isPlaceholderData && "opacity-60")}
+          className={cn(
+            "transition-opacity duration-150",
+            transactionsQuery.isPlaceholderData && "opacity-60"
+          )}
         >
           {days.map(([day, group], index) => {
             // The last day may go on in the next page

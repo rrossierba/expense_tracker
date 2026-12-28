@@ -1,5 +1,10 @@
 import SettingsPage from "../../../components/dashboard/settings-page";
+import { PageTransition } from "../../../components/shared/page-transition";
 
 export default function Page() {
-  return <SettingsPage />;
+  return (
+    <PageTransition>
+      <SettingsPage />
+    </PageTransition>
+  );
 }

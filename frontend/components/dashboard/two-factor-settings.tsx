@@ -16,6 +16,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { SettingsSection } from "../shared/settings-section";
 
 const STATUS_KEY = ["two-factor-status"];
 const LOW_RECOVERY_CODES = 3;
@@ -58,27 +59,23 @@ export function TwoFactorSettings() {
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-ink">{t.twoFactor.title}</h2>
-          <p className="mt-1 text-sm text-muted">
-            {t.twoFactor.description}
-          </p>
-        </div>
-        {status.data &&
-          (status.data.enabled ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-action/10 px-3 py-1 text-xs font-semibold text-action">
-              <ShieldCheck className="h-4 w-4" /> {t.twoFactor.enabled}
-            </span>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-panel px-3 py-1 text-xs font-semibold text-muted">
-              <ShieldAlert className="h-4 w-4" /> {t.twoFactor.disabled}
-            </span>
-          ))}
-      </div>
-
-      <div className="mt-5">
+    <SettingsSection
+      title={t.twoFactor.title}
+      hint={t.twoFactor.description}
+      status={
+        status.data &&
+        (status.data.enabled ? (
+          <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-action">
+            <ShieldCheck className="h-4 w-4" /> {t.twoFactor.enabled}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-muted">
+            <ShieldAlert className="h-4 w-4" /> {t.twoFactor.disabled}
+          </span>
+        ))
+      }
+    >
+      <div>
         {status.isLoading ? (
           <LoadingState label={t.common.loading} />
         ) : status.error ? (
@@ -153,7 +150,7 @@ export function TwoFactorSettings() {
           </button>
         )}
       </div>
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -236,7 +233,8 @@ function ScanStep({
           width={200}
           height={200}
           unoptimized
-          className="rounded-lg border border-line"
+          // Dark on white in both themes, or the apps could not scan it
+          className="rounded-lg border border-line bg-[#ffffff]"
         />
       </div>
       <div className="space-y-4">
@@ -372,10 +370,10 @@ function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-warning/10 p-4 text-sm text-warning">
+      <div className="rounded-md bg-warning/10 p-4 text-sm text-warning">
         {t.twoFactor.saveCodes}
       </div>
-      <ul className="grid grid-cols-2 gap-2 rounded-xl bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-2 rounded-md bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}

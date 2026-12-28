@@ -46,7 +46,7 @@ export function FormError({ message }: { message: string | null }) {
 }
 
 const buttonClass =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-[15px] font-semibold transition-[color,background-color,scale] duration-100 enabled:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** Tailwind classes of the main action button. */
 export const primaryButtonClass = `${buttonClass} bg-action text-on-action enabled:hover:bg-action-hover`;

@@ -27,6 +27,24 @@ export function Modal({ open, ...props }: ModalProps) {
   return open ? <ModalPanel {...props} /> : null;
 }
 
+/**
+ * Fades out a dialog that React has just removed: its node goes back to the
+ * page, inert, for the length of the animation. The app does not wait for it.
+ */
+function fadeOut(dialog: HTMLDialogElement, scrollTop: number) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ghost = document.createElement("div");
+  ghost.className = "dialog-ghost";
+  ghost.inert = true;
+  // No duplicated ids while it is in the page
+  for (const element of [dialog, ...dialog.querySelectorAll("[id]")]) element.removeAttribute("id");
+  dialog.setAttribute("open", "");
+  ghost.append(dialog);
+  document.body.append(ghost);
+  dialog.scrollTop = scrollTop;
+  setTimeout(() => ghost.remove(), 150); // as long as the animation in globals.css
+}
+
 /** Content of an open {@link Modal}. */
 function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, "open">) {
   const { t } = useI18n();
@@ -52,7 +70,15 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
     bodyRef.current
       ?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)")
       ?.focus();
-    return () => dialog?.close();
+    return () => {
+      if (!dialog) return;
+      const { scrollTop } = dialog;
+      dialog.close();
+      // Once React has removed it; in development it may only be remounting
+      queueMicrotask(() => {
+        if (!dialog.isConnected) fadeOut(dialog, scrollTop);
+      });
+    };
   }, []);
 
   return (

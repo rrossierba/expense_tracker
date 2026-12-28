@@ -1,5 +1,10 @@
 import AnalyticsPage from "../../../components/dashboard/analytics-page";
+import { PageTransition } from "../../../components/shared/page-transition";
 
 export default function Page() {
-  return <AnalyticsPage />;
+  return (
+    <PageTransition>
+      <AnalyticsPage />
+    </PageTransition>
+  );
 }

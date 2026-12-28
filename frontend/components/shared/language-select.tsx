@@ -8,7 +8,7 @@ import { SelectInput } from "./form-controls";
 export function LanguageSelect() {
   const { locale, setLocale, t } = useI18n();
   return (
-    <div className="mx-auto w-40">
+    <div className="w-40">
       <SelectInput
         aria-label={t.common.language}
         value={locale}

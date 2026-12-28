@@ -379,6 +379,14 @@ The interface is in Italian, English and Spanish.
   and `FILE_TEXTS` in `transaction_files/texts.py`, regenerate the API types,
   then add the language to `lib/i18n/config.ts` and its file of texts.
 
+## Theme
+
+The interface follows the light or dark theme of the device; *Settings* can fix
+one of the two for the browser in use, saved in the `et_theme` cookie so that the
+server renders the right colors from the start. Each color role in
+`frontend/app/globals.css` has both values. Animations are switched off when the
+system asks for reduced motion.
+
 ## Excel import and export
 
 The page of an account exports its transactions to an `.xlsx` file and imports

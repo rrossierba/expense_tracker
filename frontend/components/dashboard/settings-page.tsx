@@ -10,7 +10,9 @@ import { useI18n } from "../providers/i18n-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
+import { SettingsSection } from "../shared/settings-section";
 import { PasswordSettings } from "./password-settings";
+import { ThemeSettings } from "./theme-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
@@ -158,59 +160,51 @@ export default function SettingsPage() {
         />
       )}
 
+      <ThemeSettings />
+
       <PasswordSettings />
 
       <TwoFactorSettings />
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">{t.settings.currentRates}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {t.settings.currentRatesHint}
-        </p>
-        <div className="mt-4">
-          {currentRates.isLoading ? (
-            <LoadingState label={t.settings.loadingRates} />
-          ) : currentRates.error ? (
-            <ErrorState message={errorMessage(currentRates.error)} />
-          ) : (currentRates.data ?? []).length === 0 ? (
-            <p className="text-sm text-muted">{t.settings.noRatesNeeded}</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="py-2">{t.common.currency}</th>
-                  <th className="py-2">{t.settings.rate}</th>
-                  <th className="py-2">{t.settings.date}</th>
-                  <th className="py-2">{t.settings.source}</th>
+      <SettingsSection title={t.settings.currentRates} hint={t.settings.currentRatesHint}>
+        {currentRates.isLoading ? (
+          <LoadingState label={t.settings.loadingRates} />
+        ) : currentRates.error ? (
+          <ErrorState message={errorMessage(currentRates.error)} />
+        ) : (currentRates.data ?? []).length === 0 ? (
+          <p className="text-sm text-muted">{t.settings.noRatesNeeded}</p>
+        ) : (
+          <table className="w-full text-[15px]">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="pb-2 font-normal">{t.common.currency}</th>
+                <th className="pb-2 font-normal">{t.settings.rate}</th>
+                <th className="pb-2 font-normal">{t.settings.date}</th>
+                <th className="pb-2 font-normal">{t.settings.source}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(currentRates.data ?? []).map((rate) => (
+                <tr key={rate.currency}>
+                  <td className="py-2.5 font-semibold text-ink">{rate.currency}</td>
+                  <td className="py-2.5 text-ink">
+                    {rate.rate == null ? (
+                      <span className="font-medium text-warning">{t.settings.noRate}</span>
+                    ) : (
+                      `1 ${rate.currency} = ${formatNumber(rate.rate, 6)} ${rate.base_currency}`
+                    )}
+                  </td>
+                  <td className="py-2.5 text-muted">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
+                  <td className="py-2.5 text-muted">{sourceLabel(rate)}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {(currentRates.data ?? []).map((rate) => (
-                  <tr key={rate.currency}>
-                    <td className="py-2.5 font-semibold text-ink">{rate.currency}</td>
-                    <td className="py-2.5 text-ink">
-                      {rate.rate == null ? (
-                        <span className="font-medium text-warning">{t.settings.noRate}</span>
-                      ) : (
-                        `1 ${rate.currency} = ${formatNumber(rate.rate, 6)} ${rate.base_currency}`
-                      )}
-                    </td>
-                    <td className="py-2.5 text-muted">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
-                    <td className="py-2.5 text-muted">{sourceLabel(rate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </SettingsSection>
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">{t.settings.manualRates}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {t.settings.manualRatesHint}
-        </p>
-        <form onSubmit={handleRate} className="mt-5 grid gap-4 sm:grid-cols-4">
+      <SettingsSection title={t.settings.manualRates} hint={t.settings.manualRatesHint}>
+        <form onSubmit={handleRate} className="grid gap-4 sm:grid-cols-4">
           <Field label={t.settings.rateFrom} htmlFor="rate-base">
             <TextInput
               id="rate-base"
@@ -270,7 +264,7 @@ export default function SettingsPage() {
           ) : (
             <ul className="divide-y divide-line">
               {(manualRates.data ?? []).map((rate) => (
-                <li key={rate.id} className="flex items-center justify-between py-2.5 text-sm">
+                <li key={rate.id} className="flex items-center justify-between py-1 text-[15px]">
                   <span className="text-ink">
                     {rateLabel(rate)}
                     <span className="ml-2 text-muted">{t.settings.since(formatDate(rate.rate_date))}</span>
@@ -279,7 +273,7 @@ export default function SettingsPage() {
                     type="button"
                     title={t.settings.deleteConfirm}
                     onClick={() => askDeleteRate(rate)}
-                    className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -288,7 +282,7 @@ export default function SettingsPage() {
             </ul>
           )}
         </div>
-      </section>
+      </SettingsSection>
 
       {confirmDialog}
     </div>
@@ -327,12 +321,8 @@ function PreferencesForm({
   };
 
   return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">{t.settings.preferences}</h2>
-        <p className="mt-1 text-sm text-muted">
-          {t.settings.preferencesHint}
-        </p>
-        <form onSubmit={handleProfile} className="mt-5 grid gap-4 sm:grid-cols-2">
+      <SettingsSection title={t.settings.preferences} hint={t.settings.preferencesHint}>
+        <form onSubmit={handleProfile} className="grid gap-4 sm:grid-cols-2">
           <Field label={t.common.baseCurrency} htmlFor="settings-currency">
             <SelectInput
               id="settings-currency"
@@ -369,6 +359,6 @@ function PreferencesForm({
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />
           </div>
         </form>
-      </section>
+      </SettingsSection>
   );
 }

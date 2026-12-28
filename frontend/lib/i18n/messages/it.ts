@@ -18,7 +18,6 @@ export const it = {
     language: "Lingua",
     loadingData: "Caricamento dati…",
     loading: "Caricamento…",
-    loadingSession: "Caricamento sessione…",
     retry: "Riprova",
     close: "Chiudi",
     cancel: "Annulla",
@@ -296,16 +295,18 @@ export const it = {
     monthExpenses: "Spese mese",
     savingsRate: "Tasso di risparmio",
     trend: "Andamento ultimi 12 mesi",
-    trendHint: "Entrate e uscite a confronto",
     noDataTitle: "Dati insufficienti",
     noDataDescription: "Lo storico comparirà dopo aver registrato i primi movimenti.",
     expenses: "Uscite",
-    breakdown: "Distribuzione spese",
     noExpensesTitle: "Nessuna spesa",
     noExpensesDescription: "Registra qualche uscita per vedere la distribuzione.",
-    total: "Totale",
     byCategory: "Dettaglio per categoria",
     byCategoryHint: "Categorie ordinate per incidenza sulla spesa del mese.",
+    month: "Mese",
+    saved: "Risparmio",
+    months: "Mesi, si scorrono con le frecce",
+    monthSummary: (month: string, income: string, expenses: string, saved: string) =>
+      `${month}: entrate ${income}, uscite ${expenses}, risparmio ${saved}`,
   },
 
   budgets: {
@@ -468,6 +469,12 @@ export const it = {
     timeZone: "Fuso orario",
     savePreferences: "Salva preferenze",
     saved: "Salvate",
+    theme: "Aspetto",
+    themeHint:
+      "Vale per questo browser. “Dispositivo” segue il tema del telefono o del computer.",
+    themeSystem: "Dispositivo",
+    themeLight: "Chiaro",
+    themeDark: "Scuro",
     currentRates: "Tassi in uso oggi",
     currentRatesHint:
       "Per ogni valuta dei tuoi conti: i tassi manuali hanno la precedenza su quelli di riferimento della Banca Centrale Europea, aggiornati ogni giorno lavorativo.",

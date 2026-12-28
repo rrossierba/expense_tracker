@@ -274,7 +274,10 @@ function Bar({ value, max, className }: { value: number; max: number; className:
   return (
     <span className="block h-3.5 overflow-hidden rounded-[3px] bg-line">
       <span
-        className={cn("block h-full rounded-r-[3px]", className)}
+        className={cn(
+          "block h-full origin-left animate-fill rounded-r-[3px] transition-[width] duration-500 ease-soft",
+          className
+        )}
         style={{ width: `${Math.min((value / max) * 100, 100)}%` }}
       />
     </span>
