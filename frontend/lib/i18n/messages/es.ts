@@ -289,16 +289,18 @@ export const es: Messages = {
     monthExpenses: "Gastos del mes",
     savingsRate: "Tasa de ahorro",
     trend: "Evolución de los últimos 12 meses",
-    trendHint: "Comparación entre ingresos y gastos",
     noDataTitle: "Datos insuficientes",
     noDataDescription: "El historial aparecerá cuando registres los primeros movimientos.",
     expenses: "Gastos",
-    breakdown: "Distribución de los gastos",
     noExpensesTitle: "Ningún gasto",
     noExpensesDescription: "Registra algún gasto para ver la distribución.",
-    total: "Total",
     byCategory: "Detalle por categoría",
     byCategoryHint: "Categorías ordenadas por su peso en el gasto del mes.",
+    month: "Mes",
+    saved: "Ahorro",
+    months: "Meses, se recorren con las flechas",
+    monthSummary: (month: string, income: string, expenses: string, saved: string) =>
+      `${month}: ingresos ${income}, gastos ${expenses}, ahorro ${saved}`,
   },
 
   budgets: {

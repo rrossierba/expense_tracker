@@ -4,10 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowLeftRight, Download, Plus, Upload } from "lucide-react";
-import { accountTypeIcons } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { downloadFile, fileNamePart } from "../../lib/files";
-import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
+import { DEFAULT_COLOR } from "../../lib/colors";
 import {
   MOVEMENT_KEYS,
   balanceChange,
@@ -25,6 +24,7 @@ import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
+import { AccountNote } from "./account-note";
 import { ImportDialog } from "./import-dialog";
 import { TransactionDialog } from "./transaction-dialog";
 
@@ -50,10 +50,13 @@ function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void })
 /** One account: its balance and all its transactions, to record and edit them. */
 export default function AccountDetailPage({ accountId }: { accountId: string }) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   // Archived accounts too: they keep their page, and appear in old transfers
   const accountsQuery = useQuery<Account[]>({
     queryKey: ["accounts", { includeArchived: true }],
     queryFn: () => api.get<Account[]>("/accounts", { params: { include_archived: true } }),
+    // From the list, so that the account is there as soon as the page opens
+    placeholderData: () => queryClient.getQueryData<Account[]>(["accounts"]),
   });
   const account = accountsQuery.data?.find((item) => item.id === accountId);
 
@@ -61,13 +64,14 @@ export default function AccountDetailPage({ accountId }: { accountId: string }) 
     <div>
       <Link
         href="/accounts"
+        prefetch
         className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-action hover:text-action-hover"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t.account.all}
       </Link>
       {account ? (
         <AccountDetail account={account} accounts={accountsQuery.data ?? []} />
-      ) : accountsQuery.isPending ? (
+      ) : accountsQuery.isPending || accountsQuery.isPlaceholderData ? (
         <LoadingState />
       ) : accountsQuery.isError ? (
         <RetryError error={accountsQuery.error} onRetry={() => accountsQuery.refetch()} />
@@ -166,7 +170,6 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
   };
 
   const typeLabel = t.accountTypes[account.type];
-  const Icon = accountTypeIcons[account.type];
 
   return (
     <>
@@ -182,29 +185,17 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
         }
       />
 
-      <section
-        aria-label={t.account.balance}
-        className="mt-7 flex items-center justify-between gap-5 rounded-3xl bg-panel p-6 sm:p-8"
-      >
-        <div>
-          <p className="text-muted">{t.account.currentBalance}</p>
-          <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-            {formatSigned(account.current_balance, account.currency, "negative")}
-          </p>
-          <p className="mt-2 text-sm text-muted">
-            {t.accounts.initialBalance}{" "}
-            <span className="font-semibold tabular-nums">
-              {formatSigned(account.initial_balance, account.currency, "negative")}
-            </span>
-          </p>
-        </div>
-        <div
-          aria-hidden="true"
-          className="hidden h-16 w-16 shrink-0 items-center justify-center rounded-2xl sm:flex"
-          style={readablePair(account.color)}
+      <section aria-label={t.account.balance} className="mt-7">
+        <AccountNote
+          accountId={account.id}
+          color={account.color}
+          title={t.account.currentBalance}
+          amount={formatSigned(account.current_balance, account.currency, "negative")}
+          size="large"
         >
-          <Icon className="h-8 w-8" />
-        </div>
+          {t.accounts.initialBalance}{" "}
+          {formatSigned(account.initial_balance, account.currency, "negative")}
+        </AccountNote>
       </section>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">

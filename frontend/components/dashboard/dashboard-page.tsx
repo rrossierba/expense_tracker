@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { describeTransaction } from "../../lib/transactions";
-import { readablePair } from "../../lib/colors";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type {
@@ -22,6 +21,7 @@ import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { primaryButtonClass } from "../shared/form-controls";
 import { Rosette } from "../shared/rosette";
+import { AccountNote } from "./account-note";
 import { MonthStrip } from "./month-strip";
 
 const linkClass = "font-medium text-action underline hover:text-action-hover";
@@ -232,31 +232,19 @@ function AccountNotes({
 
   return (
     <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-      {balances.map((balance, i) => (
+      {balances.map((balance) => (
         <li key={balance.account_id}>
-          <Link
-            href={`/accounts/${balance.account_id}`}
-            className="relative flex h-full min-h-26 flex-col justify-between gap-4 overflow-hidden rounded-lg px-5 py-4 transition-transform hover:-translate-y-0.5 motion-reduce:transition-none sm:min-h-36"
-            style={readablePair(colors.get(balance.account_id))}
+          <AccountNote
+            accountId={balance.account_id}
+            color={colors.get(balance.account_id)}
+            title={balance.account_name}
+            amount={formatCurrency(balance.current_balance, balance.currency)}
+            linked
           >
-            <Rosette
-              lobes={[7, 9, 5, 8, 6][i % 5]}
-              lines={11}
-              strokeWidth={0.3}
-              className="absolute -right-18 -top-14 h-65 w-65 opacity-20"
-            />
-            <span className="relative font-semibold wrap-anywhere">{balance.account_name}</span>
-            <span className="relative">
-              <b className="block text-[25px] leading-tight tracking-tight tabular-nums font-stretch-[112%]">
-                {formatCurrency(balance.current_balance, balance.currency)}
-              </b>
-              {balance.currency !== baseCurrency && balance.current_balance_base != null && (
-                <span className="text-sm tabular-nums">
-                  {t.dashboard.about(formatCurrency(balance.current_balance_base, baseCurrency))}
-                </span>
-              )}
-            </span>
-          </Link>
+            {balance.currency !== baseCurrency &&
+              balance.current_balance_base != null &&
+              t.dashboard.about(formatCurrency(balance.current_balance_base, baseCurrency))}
+          </AccountNote>
         </li>
       ))}
     </ul>

@@ -3,15 +3,9 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Archive,
-  Landmark,
-  Plus,
-  WalletCards,
-} from "lucide-react";
-import { accountTypeIcons } from "../../lib/accounts";
+import { Archive, Landmark, Plus } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
+import { DEFAULT_COLOR } from "../../lib/colors";
 import type { Messages } from "../../lib/i18n/messages";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
 import type { DashboardSummary } from "../../types/analytics";
@@ -29,6 +23,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { AccountNote } from "./account-note";
 
 /** Types of account of the form. */
 const getAccountTypes = (t: Messages): Array<{ value: AccountType; label: string }> => [
@@ -134,35 +129,24 @@ export default function AccountsPage() {
         }
       />
 
-      <section className="overflow-hidden rounded-3xl bg-panel p-6 sm:p-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted">
-              {t.accounts.total}
-            </p>
-            <p className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {summaryQuery.data
-                ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
-                : "—"}
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              {summaryQuery.isError
-                ? t.accounts.totalError
-                : t.accounts.totalHint}
-            </p>
-            {missingRates.length > 0 && (
-              <p className="mt-2 text-sm text-warning">
-                {t.accounts.missingRates(missingRates.join(", "))}{" "}
-                <Link href="/settings" className="font-semibold underline">
-                  {t.common.addRate}
-                </Link>
-              </p>
-            )}
-          </div>
-          <div className="hidden h-16 w-16 items-center justify-center rounded-2xl bg-surface text-action sm:flex">
-            <WalletCards className="h-8 w-8" />
-          </div>
-        </div>
+      <section>
+        <p className="text-muted">{t.accounts.total}</p>
+        <p className="mt-1 text-[34px] font-bold leading-tight tracking-tight tabular-nums font-stretch-[115%] sm:text-[44px]">
+          {summaryQuery.data
+            ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
+            : "—"}
+        </p>
+        <p className="mt-1 text-[15px] text-muted">
+          {summaryQuery.isError ? t.accounts.totalError : t.accounts.totalHint}
+        </p>
+        {missingRates.length > 0 && (
+          <p className="mt-2 text-[15px] text-warning">
+            {t.accounts.missingRates(missingRates.join(", "))}{" "}
+            <Link href="/settings" className="font-semibold underline">
+              {t.common.addRate}
+            </Link>
+          </p>
+        )}
       </section>
 
       {accountsQuery.isLoading ? (
@@ -176,55 +160,34 @@ export default function AccountsPage() {
           description={t.accounts.emptyDescription}
         />
       ) : (
-        <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {accountsQuery.data.map((account) => {
-            const Icon = accountTypeIcons[account.type];
-            return (
-              <article
-                key={account.id}
-                className="group relative rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
-              >
-                <div className="flex items-start justify-between">
-                  <div
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm"
-                    style={readablePair(account.color)}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+          {accountsQuery.data.map((account) => (
+            <li key={account.id}>
+              <AccountNote
+                accountId={account.id}
+                color={account.color}
+                title={account.name}
+                amount={formatCurrency(account.current_balance, account.currency)}
+                linked
+                size="medium"
+                action={
                   <button
                     type="button"
                     title={t.accounts.archive}
                     aria-label={t.accounts.archiveNamed(account.name)}
                     disabled={archiveAccount.isPending}
                     onClick={() => askArchive(account)}
-                    className="relative z-10 rounded-xl p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-11 items-center justify-center rounded-md outline-current transition-colors hover:bg-current/15"
                   >
                     <Archive className="h-4 w-4" />
                   </button>
-                </div>
-                <p className="mt-5 text-sm font-bold text-ink">
-                  {/* The link covers the whole card */}
-                  <Link
-                    href={`/accounts/${account.id}`}
-                    className="wrap-anywhere after:absolute after:inset-0 after:rounded-2xl"
-                  >
-                    {account.name}
-                  </Link>
-                </p>
-                <p className="mt-1 text-xs text-muted">{t.accountTypes[account.type]}</p>
-                <p className="mt-5 text-2xl font-extrabold tracking-tight text-ink">
-                  {formatCurrency(account.current_balance, account.currency)}
-                </p>
-                <div className="mt-4 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
-                  <span>{t.accounts.initialBalance}</span>
-                  <span className="font-semibold text-muted">
-                    {formatCurrency(account.initial_balance, account.currency)}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </section>
+                }
+              >
+                {t.accountTypes[account.type]}
+              </AccountNote>
+            </li>
+          ))}
+        </ul>
       )}
 
       <Modal

@@ -285,16 +285,18 @@ export const en: Messages = {
     monthExpenses: "Expenses this month",
     savingsRate: "Savings rate",
     trend: "Last 12 months",
-    trendHint: "Income and expenses compared",
     noDataTitle: "Not enough data",
     noDataDescription: "The history will appear once you record your first transactions.",
     expenses: "Expenses",
-    breakdown: "Expense breakdown",
     noExpensesTitle: "No expenses",
     noExpensesDescription: "Record some expenses to see the breakdown.",
-    total: "Total",
     byCategory: "Details by category",
     byCategoryHint: "Categories sorted by their share of this month's expenses.",
+    month: "Month",
+    saved: "Saved",
+    months: "Months, use the arrow keys to move",
+    monthSummary: (month: string, income: string, expenses: string, saved: string) =>
+      `${month}: income ${income}, expenses ${expenses}, saved ${saved}`,
   },
 
   budgets: {

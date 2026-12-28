@@ -100,7 +100,7 @@ function placeLabel(days: StripDay[]) {
 }
 
 /** Index of the day a key moves to from `current`; undefined for the other keys. */
-function keyTarget(key: string, current: number, count: number): number | undefined {
+export function keyTarget(key: string, current: number, count: number): number | undefined {
   if (key === "ArrowLeft") return Math.max(current - 1, 0);
   if (key === "ArrowRight") return Math.min(current + 1, count - 1);
   if (key === "Home") return 0;
