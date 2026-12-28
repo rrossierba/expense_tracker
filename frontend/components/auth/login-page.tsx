@@ -93,21 +93,22 @@ export default function LoginPage() {
                 setCode("");
                 setUseRecoveryCode(!useRecoveryCode);
               }}
-              className="min-h-11 font-semibold text-action transition-colors hover:text-action-hover"
+              className="min-h-11 text-left font-semibold text-action transition-colors hover:text-action-hover"
             >
               {useRecoveryCode ? t.auth.useAppCode : t.auth.useRecoveryCode}
             </button>
             <button
               type="button"
               onClick={backToCredentials}
-              className="min-h-11 transition-colors hover:text-ink"
+              className="min-h-11 text-left transition-colors hover:text-ink"
             >
               {t.auth.backToLogin}
             </button>
           </div>
         }
       >
-        <form className="space-y-5" onSubmit={handleCode}>
+        {/* The key makes a new form, or the email field would be reused and autoFocus ignored */}
+        <form key="code" className="space-y-5" onSubmit={handleCode}>
           <Field
             label={useRecoveryCode ? t.auth.recoveryCode : t.auth.code}
             htmlFor="two-factor-code"
