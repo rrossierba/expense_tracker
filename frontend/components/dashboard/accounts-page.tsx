@@ -5,14 +5,11 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
-  Banknote,
-  Building2,
-  CreditCard,
   Landmark,
   Plus,
-  TrendingUp,
   WalletCards,
 } from "lucide-react";
+import { accountTypeMeta } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
 import { formatCurrency } from "../../lib/utils";
@@ -39,14 +36,6 @@ const accountTypes: Array<{ value: AccountType; label: string }> = [
   { value: "CASH", label: "Contanti" },
   { value: "INVESTMENT", label: "Investimenti" },
 ];
-
-const typeMeta: Record<AccountType, { label: string; icon: typeof Landmark }> = {
-  CHECKING: { label: "Conto corrente", icon: Landmark },
-  SAVINGS: { label: "Risparmio", icon: Building2 },
-  CREDIT_CARD: { label: "Carta di credito", icon: CreditCard },
-  CASH: { label: "Contanti", icon: Banknote },
-  INVESTMENT: { label: "Investimenti", icon: TrendingUp },
-};
 
 /** Message to show for a failed request. */
 function errorMessage(error: unknown) {
@@ -188,12 +177,12 @@ export default function AccountsPage() {
       ) : (
         <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           {accountsQuery.data.map((account) => {
-            const meta = typeMeta[account.type];
+            const meta = accountTypeMeta[account.type];
             const Icon = meta.icon;
             return (
               <article
                 key={account.id}
-                className="group rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
+                className="group relative rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
               >
                 <div className="flex items-start justify-between">
                   <div
@@ -208,12 +197,20 @@ export default function AccountsPage() {
                     aria-label={`Archivia ${account.name}`}
                     disabled={archiveAccount.isPending}
                     onClick={() => askArchive(account)}
-                    className="rounded-xl p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="relative z-10 rounded-xl p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
                   >
                     <Archive className="h-4 w-4" />
                   </button>
                 </div>
-                <p className="mt-5 text-sm font-bold text-ink">{account.name}</p>
+                <p className="mt-5 text-sm font-bold text-ink">
+                  {/* The link covers the whole card */}
+                  <Link
+                    href={`/accounts/${account.id}`}
+                    className="wrap-anywhere after:absolute after:inset-0 after:rounded-2xl"
+                  >
+                    {account.name}
+                  </Link>
+                </p>
                 <p className="mt-1 text-xs text-muted">{meta.label}</p>
                 <p className="mt-5 text-2xl font-extrabold tracking-tight text-ink">
                   {formatCurrency(account.current_balance, account.currency)}

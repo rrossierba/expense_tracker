@@ -12,7 +12,7 @@ import { ArrowLeftRight, Plus } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
-import { MOVEMENT_KEYS, describeTransaction } from "../../lib/transactions";
+import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
 import {
   cn,
   formatCurrency,
@@ -139,16 +139,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
     () => transactionsQuery.data?.pages.flat() ?? [],
     [transactionsQuery.data]
   );
-  const days = useMemo(() => {
-    const groups = new Map<string, Transaction[]>();
-    for (const transaction of transactions) {
-      const day = todayIn(timeZone, new Date(transaction.date));
-      const group = groups.get(day);
-      if (group) group.push(transaction);
-      else groups.set(day, [transaction]);
-    }
-    return [...groups];
-  }, [transactions, timeZone]);
+  const days = useMemo(() => groupByDay(transactions, timeZone), [transactions, timeZone]);
 
   const currencyOf = (transaction: Transaction) =>
     accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";

@@ -234,7 +234,7 @@ function AccountNotes({
       {balances.map((balance, i) => (
         <li key={balance.account_id}>
           <Link
-            href="/accounts"
+            href={`/accounts/${balance.account_id}`}
             className="relative flex h-full min-h-26 flex-col justify-between gap-4 overflow-hidden rounded-lg px-5 py-4 transition-transform hover:-translate-y-0.5 motion-reduce:transition-none sm:min-h-36"
             style={readablePair(colors.get(balance.account_id))}
           >

@@ -40,6 +40,8 @@ interface TransactionDialogProps {
   /** Transaction to edit, or null to record a new one. */
   transaction: Transaction | null;
   accounts: Account[];
+  /** Account a new transaction starts from; by default the first one. */
+  defaultAccountId?: string;
   categories: Category[];
   onClose: () => void;
   /** Called with the saved transaction, once the lists are up to date. */
@@ -54,6 +56,7 @@ interface TransactionDialogProps {
 export function TransactionDialog({
   transaction,
   accounts,
+  defaultAccountId,
   categories,
   onClose,
   onSaved,
@@ -61,7 +64,9 @@ export function TransactionDialog({
 }: TransactionDialogProps) {
   const queryClient = useQueryClient();
   const [type, setType] = useState<TransactionType>(transaction?.type ?? "EXPENSE");
-  const [accountId, setAccountId] = useState(transaction?.account_id ?? accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(
+    transaction?.account_id ?? defaultAccountId ?? accounts[0]?.id ?? ""
+  );
   const [destinationAccountId, setDestinationAccountId] = useState(
     transaction?.destination_account_id ?? ""
   );

@@ -1,6 +1,7 @@
 import type { Account } from "../types/account";
 import type { Category } from "../types/category";
 import type { Transaction, TransactionType } from "../types/transaction";
+import { todayIn } from "./utils";
 
 /** Name of each type of transaction. */
 export const typeLabels: Record<TransactionType, string> = {
@@ -53,4 +54,39 @@ export function describeTransaction(
     category: categories.get(transaction.category_id ?? "")?.name ?? "Senza categoria",
     account,
   };
+}
+
+/**
+ * Whether `transaction` is a transfer that `accountId` receives; the account is
+ * the source of every other transaction in its list.
+ */
+export function isIncomingTransfer(transaction: Transaction, accountId: string): boolean {
+  return transaction.type === "TRANSFER" && transaction.destination_account_id === accountId;
+}
+
+/**
+ * Change that `transaction` makes to the balance of `accountId`, in the
+ * account's currency: a transfer arrives converted with its exchange rate.
+ */
+export function balanceChange(transaction: Transaction, accountId: string): number {
+  const amount = Number(transaction.amount);
+  if (isIncomingTransfer(transaction, accountId)) {
+    return amount * Number(transaction.exchange_rate);
+  }
+  return transaction.type === "INCOME" ? amount : -amount;
+}
+
+/** Group sorted transactions by their day (YYYY-MM-DD) in `timeZone`. */
+export function groupByDay(
+  transactions: Transaction[],
+  timeZone: string | undefined
+): Array<[string, Transaction[]]> {
+  const groups = new Map<string, Transaction[]>();
+  for (const transaction of transactions) {
+    const day = todayIn(timeZone, new Date(transaction.date));
+    const group = groups.get(day);
+    if (group) group.push(transaction);
+    else groups.set(day, [transaction]);
+  }
+  return [...groups];
 }
