@@ -3,9 +3,14 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MIN_PASSWORD_LENGTH, passwordErrorMessage } from "../../lib/password";
+import { MIN_PASSWORD_LENGTH } from "../../lib/password";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
+import { LanguageSelect } from "../shared/language-select";
 import { Wallet, Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, Coins } from "lucide-react";
+
+/** Base currencies offered here; the settings have them all. */
+const BASE_CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
 /**
  * Registration form with password confirmation and base currency; on success
@@ -13,6 +18,7 @@ import { Wallet, Lock, Mail, Eye, EyeOff, Loader2, AlertCircle, Coins } from "lu
  */
 export default function RegisterPage() {
   const { register, isAuthenticated, isLoading } = useAuth();
+  const { locale, t, errorMessage, currencyLabel } = useI18n();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -34,14 +40,14 @@ export default function RegisterPage() {
     setError(null);
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`La password deve contenere almeno ${MIN_PASSWORD_LENGTH} caratteri`);
+      setError(t.auth.passwordTooShort(MIN_PASSWORD_LENGTH));
       return;
     }
 
     // Client-side check of two form fields, not a secret comparison.
     // eslint-disable-next-line security/detect-possible-timing-attacks
     if (password !== confirmPassword) {
-      setError("Le password non coincidono");
+      setError(t.auth.passwordMismatch);
       return;
     }
 
@@ -57,11 +63,10 @@ export default function RegisterPage() {
         password,
         base_currency: baseCurrency,
         timezone: detectedTimezone,
+        language: locale,
       });
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? passwordErrorMessage(err) : "Errore durante la registrazione. Riprova.",
-      );
+      setError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -75,10 +80,10 @@ export default function RegisterPage() {
             <Wallet className="h-7 w-7" />
           </div>
           <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
-            Crea il tuo Account
+            {t.auth.registerTitle}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Inizia a gestire le tue finanze personali in modo intelligente
+            {t.auth.registerIntro}
           </p>
         </div>
 
@@ -95,7 +100,7 @@ export default function RegisterPage() {
               htmlFor="email"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Email
+              {t.common.email}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -109,7 +114,7 @@ export default function RegisterPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@esempio.com"
+                placeholder={t.auth.emailPlaceholder}
                 className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
             </div>
@@ -120,7 +125,7 @@ export default function RegisterPage() {
               htmlFor="baseCurrency"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Valuta di Riferimento
+              {t.common.baseCurrency}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -132,10 +137,11 @@ export default function RegisterPage() {
                 onChange={(e) => setBaseCurrency(e.target.value)}
                 className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink transition bg-surface"
               >
-                <option value="EUR">EUR (€) - Euro</option>
-                <option value="USD">USD ($) - Dollaro USA</option>
-                <option value="GBP">GBP (£) - Sterlina Britannica</option>
-                <option value="CHF">CHF (Fr) - Franco Svizzero</option>
+                {BASE_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {currencyLabel(code)}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -145,7 +151,7 @@ export default function RegisterPage() {
               htmlFor="password"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Password (min. 8 caratteri)
+              {t.auth.passwordWithMin(MIN_PASSWORD_LENGTH)}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -165,7 +171,7 @@ export default function RegisterPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Nascondi password" : "Mostra password"}
+                aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                 className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-ink transition"
               >
                 {showPassword ? (
@@ -182,7 +188,7 @@ export default function RegisterPage() {
               htmlFor="confirmPassword"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Conferma Password
+              {t.auth.confirmPassword}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -210,23 +216,25 @@ export default function RegisterPage() {
             {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Creazione account...
+                {t.auth.registering}
               </>
             ) : (
-              "Registrati"
+              t.auth.register
             )}
           </button>
         </form>
 
         <div className="text-center text-sm text-muted">
-          Hai già un account?{" "}
+          {t.auth.haveAccount}{" "}
           <Link
             href="/login"
             className="font-semibold text-action hover:text-action-hover transition"
           >
-            Accedi qui
+            {t.auth.loginLink}
           </Link>
         </div>
+
+        <LanguageSelect />
       </div>
     </div>
   );

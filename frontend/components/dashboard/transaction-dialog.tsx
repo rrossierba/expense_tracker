@@ -3,8 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
-import { MOVEMENT_KEYS, typeLabels } from "../../lib/transactions";
-import { cn, formatCurrency } from "../../lib/utils";
+import { MOVEMENT_KEYS } from "../../lib/transactions";
+import { cn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type {
@@ -13,6 +13,7 @@ import type {
   TransactionType,
   TransactionUpdatePayload,
 } from "../../types/transaction";
+import { useI18n } from "../providers/i18n-provider";
 import { ErrorState } from "../shared/async-state";
 import {
   Field,
@@ -23,11 +24,6 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 import { Modal } from "../shared/modal";
-
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
 
 /** A date, by default now, as local `YYYY-MM-DDTHH:mm`, for datetime inputs. */
 function toLocalInput(value?: string) {
@@ -63,6 +59,7 @@ export function TransactionDialog({
   onDelete,
 }: TransactionDialogProps) {
   const queryClient = useQueryClient();
+  const { t, errorMessage, formatCurrency } = useI18n();
   const [type, setType] = useState<TransactionType>(transaction?.type ?? "EXPENSE");
   const [accountId, setAccountId] = useState(
     transaction?.account_id ?? defaultAccountId ?? accounts[0]?.id ?? ""
@@ -124,9 +121,9 @@ export function TransactionDialog({
   };
 
   return (
-    <Modal open onClose={onClose} title={transaction ? "Modifica movimento" : "Nuovo movimento"}>
+    <Modal open onClose={onClose} title={transaction ? t.transactionForm.editTitle : t.common.newTransaction}>
       {!accounts.length ? (
-        <ErrorState message="Prima di registrare un movimento devi creare almeno un conto." />
+        <ErrorState message={t.transactionForm.noAccounts} />
       ) : (
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="grid grid-cols-3 gap-2">
@@ -147,12 +144,12 @@ export function TransactionDialog({
               >
                 {/* `item` comes from a fixed list of transaction types. */}
                 {/* eslint-disable-next-line security/detect-object-injection */}
-                {typeLabels[item]}
+                {t.transactionTypes[item]}
               </button>
             ))}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Conto" htmlFor="transaction-account">
+            <Field label={t.common.account} htmlFor="transaction-account">
               <SelectInput
                 id="transaction-account"
                 required
@@ -166,7 +163,7 @@ export function TransactionDialog({
                 ))}
               </SelectInput>
             </Field>
-            <Field label="Importo" htmlFor="transaction-amount">
+            <Field label={t.common.amount} htmlFor="transaction-amount">
               <TextInput
                 id="transaction-amount"
                 required
@@ -175,19 +172,19 @@ export function TransactionDialog({
                 type="number"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                placeholder="0,00"
+                placeholder={t.common.zeroAmount}
               />
             </Field>
           </div>
           {type === "TRANSFER" ? (
-            <Field label="Conto di destinazione" htmlFor="destination-account">
+            <Field label={t.transactionForm.destination} htmlFor="destination-account">
               <SelectInput
                 id="destination-account"
                 required
                 value={destinationAccountId}
                 onChange={(event) => setDestinationAccountId(event.target.value)}
               >
-                <option value="">Seleziona il conto</option>
+                <option value="">{t.transactionForm.selectAccount}</option>
                 {accounts
                   .filter((account) => account.id !== accountId)
                   .map((account) => (
@@ -198,13 +195,13 @@ export function TransactionDialog({
               </SelectInput>
             </Field>
           ) : (
-            <Field label="Categoria" htmlFor="transaction-category">
+            <Field label={t.common.category} htmlFor="transaction-category">
               <SelectInput
                 id="transaction-category"
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
-                <option value="">Senza categoria</option>
+                <option value="">{t.common.uncategorized}</option>
                 {availableCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -215,11 +212,11 @@ export function TransactionDialog({
           )}
           {needsExchangeRate && (
             <Field
-              label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
+              label={t.transactionForm.exchangeRate(sourceCurrency, destinationCurrency)}
               htmlFor="transaction-exchange-rate"
               hint={
                 Number.isFinite(receivedAmount) && receivedAmount > 0
-                  ? `Il conto di destinazione riceverà ${formatCurrency(receivedAmount, destinationCurrency)}`
+                  ? t.transactionForm.received(formatCurrency(receivedAmount, destinationCurrency))
                   : undefined
               }
             >
@@ -235,7 +232,7 @@ export function TransactionDialog({
               />
             </Field>
           )}
-          <Field label="Data e ora" htmlFor="transaction-date">
+          <Field label={t.transactionForm.dateTime} htmlFor="transaction-date">
             <TextInput
               id="transaction-date"
               required
@@ -245,22 +242,29 @@ export function TransactionDialog({
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={type === "INCOME" ? "Provenienza" : "Esercente"} htmlFor="transaction-payee">
+            <Field
+              label={type === "INCOME" ? t.transactionForm.payer : t.transactionForm.payee}
+              htmlFor="transaction-payee"
+            >
               <TextInput
                 id="transaction-payee"
                 maxLength={150}
                 value={payee}
                 onChange={(event) => setPayee(event.target.value)}
-                placeholder={type === "INCOME" ? "Es. Datore di lavoro" : "Es. Supermercato"}
+                placeholder={
+                  type === "INCOME"
+                    ? t.transactionForm.payerPlaceholder
+                    : t.transactionForm.payeePlaceholder
+                }
               />
             </Field>
-            <Field label="Nota" htmlFor="transaction-description">
+            <Field label={t.transactionForm.note} htmlFor="transaction-description">
               <TextInput
                 id="transaction-description"
                 maxLength={1000}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Dettaglio facoltativo"
+                placeholder={t.transactionForm.optionalDetail}
               />
             </Field>
           </div>
@@ -273,14 +277,14 @@ export function TransactionDialog({
                 disabled={save.isPending}
                 onClick={() => onDelete(transaction)}
               >
-                Elimina
+                {t.common.delete}
               </button>
             )}
             <button type="button" className={secondaryButtonClass} onClick={onClose}>
-              Annulla
+              {t.common.cancel}
             </button>
             <button type="submit" className={primaryButtonClass} disabled={save.isPending}>
-              {save.isPending ? "Salvataggio…" : "Salva"}
+              {save.isPending ? t.common.saving : t.common.save}
             </button>
           </div>
         </form>

@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { X } from "lucide-react";
+import { useI18n } from "../providers/i18n-provider";
 import { FormError, dangerButtonClass, primaryButtonClass, secondaryButtonClass } from "./form-controls";
 
 interface ModalProps {
@@ -28,6 +29,7 @@ export function Modal({ open, ...props }: ModalProps) {
 
 /** Content of an open {@link Modal}. */
 function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, "open">) {
+  const { t } = useI18n();
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -98,7 +100,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
             type="button"
             onClick={requestClose}
             className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted hover:bg-panel hover:text-ink"
-            aria-label="Chiudi"
+            aria-label={t.common.close}
           >
             <X className="h-5 w-5" />
           </button>
@@ -110,10 +112,10 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
       </dialog>
       {confirmDiscard && (
         <ConfirmDialog
-          title="Chiudere senza salvare?"
-          message="I dati inseriti andranno persi."
-          confirmLabel="Chiudi senza salvare"
-          cancelLabel="Continua a modificare"
+          title={t.common.discardTitle}
+          message={t.common.discardMessage}
+          confirmLabel={t.common.discardConfirm}
+          cancelLabel={t.common.discardCancel}
           danger
           onConfirm={() => {
             // This dialog closes first, or the focus would not get back to
@@ -133,7 +135,7 @@ export interface ConfirmOptions {
   title: string;
   /** Consequence of the action. */
   message: string;
-  /** Label of the confirm button: names the action, e.g. "Elimina budget". */
+  /** Label of the confirm button: names the action, e.g. "Delete budget". */
   confirmLabel: string;
   cancelLabel?: string;
   /** Red confirm button, for actions that lose data. */
@@ -150,11 +152,12 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
-  cancelLabel = "Annulla",
+  cancelLabel,
   danger = false,
   onConfirm,
   onClose,
 }: ConfirmOptions & { onClose: () => void }) {
+  const { t, errorMessage } = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -165,7 +168,7 @@ export function ConfirmDialog({
       await onConfirm();
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Operazione non riuscita");
+      setError(errorMessage(cause));
       setPending(false);
     }
   };
@@ -183,7 +186,7 @@ export function ConfirmDialog({
         <FormError message={error} />
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" className={secondaryButtonClass} disabled={pending} onClick={onClose}>
-            {cancelLabel}
+            {cancelLabel ?? t.common.cancel}
           </button>
           <button
             type="button"

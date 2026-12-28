@@ -4,7 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../providers/auth-provider";
-import { isLoginExpired, twoFactorErrorMessage } from "../../lib/two-factor";
+import { useI18n } from "../providers/i18n-provider";
+import { LanguageSelect } from "../shared/language-select";
+import { isLoginExpired } from "../../lib/two-factor";
 import {
   Wallet,
   Lock,
@@ -22,6 +24,7 @@ import {
  */
 export default function LoginPage() {
   const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
+  const { t, errorMessage } = useI18n();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -53,7 +56,7 @@ export default function LoginPage() {
         setStep("code");
       }
     } catch (err: unknown) {
-      setError(twoFactorErrorMessage(err));
+      setError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -67,7 +70,7 @@ export default function LoginPage() {
     try {
       await verifyTwoFactor(code);
     } catch (err: unknown) {
-      setError(twoFactorErrorMessage(err));
+      setError(errorMessage(err));
       setCode("");
       if (isLoginExpired(err)) {
         setStep("credentials");
@@ -93,12 +96,10 @@ export default function LoginPage() {
               <ShieldCheck className="h-7 w-7" />
             </div>
             <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
-              Verifica in due passaggi
+              {t.auth.twoFactorTitle}
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {useRecoveryCode
-                ? "Inserisci uno dei codici di recupero che hai salvato. Ogni codice vale una sola volta."
-                : "Inserisci il codice a 6 cifre generato dalla tua app di autenticazione."}
+              {useRecoveryCode ? t.auth.recoveryIntro : t.auth.codeIntro}
             </p>
           </div>
 
@@ -115,7 +116,7 @@ export default function LoginPage() {
                 htmlFor="two-factor-code"
                 className="block text-xs font-semibold uppercase tracking-wider text-ink"
               >
-                {useRecoveryCode ? "Codice di recupero" : "Codice"}
+                {useRecoveryCode ? t.auth.recoveryCode : t.auth.code}
               </label>
               <input
                 id="two-factor-code"
@@ -142,10 +143,10 @@ export default function LoginPage() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Verifica in corso...
+                  {t.auth.verifying}
                 </>
               ) : (
-                "Verifica"
+                t.auth.verify
               )}
             </button>
           </form>
@@ -160,16 +161,14 @@ export default function LoginPage() {
               }}
               className="font-semibold text-action hover:text-action-hover transition"
             >
-              {useRecoveryCode
-                ? "Usa il codice dell'app"
-                : "Non hai l'app? Usa un codice di recupero"}
+              {useRecoveryCode ? t.auth.useAppCode : t.auth.useRecoveryCode}
             </button>
             <button
               type="button"
               onClick={backToCredentials}
               className="text-muted hover:text-ink transition"
             >
-              Torna all&apos;accesso
+              {t.auth.backToLogin}
             </button>
           </div>
         </div>
@@ -185,10 +184,10 @@ export default function LoginPage() {
             <Wallet className="h-7 w-7" />
           </div>
           <h2 className="mt-4 text-2xl font-bold tracking-tight text-ink">
-            Bentornato
+            {t.auth.welcome}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Inserisci le tue credenziali per accedere al tuo Expense Tracker
+            {t.auth.loginIntro}
           </p>
         </div>
 
@@ -205,7 +204,7 @@ export default function LoginPage() {
               htmlFor="email"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Email
+              {t.common.email}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -219,7 +218,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@esempio.com"
+                placeholder={t.auth.emailPlaceholder}
                 className="block w-full rounded-xl border border-control pl-10 pr-3 py-2.5 text-sm text-ink placeholder:text-muted transition"
               />
             </div>
@@ -230,7 +229,7 @@ export default function LoginPage() {
               htmlFor="password"
               className="block text-xs font-semibold uppercase tracking-wider text-ink"
             >
-              Password
+              {t.common.password}
             </label>
             <div className="relative mt-1.5 rounded-lg">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
@@ -250,7 +249,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Nascondi password" : "Mostra password"}
+                aria-label={showPassword ? t.auth.hidePassword : t.auth.showPassword}
                 className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-ink transition"
               >
                 {showPassword ? (
@@ -270,23 +269,25 @@ export default function LoginPage() {
             {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Accesso in corso...
+                {t.auth.signingIn}
               </>
             ) : (
-              "Accedi"
+              t.auth.signIn
             )}
           </button>
         </form>
 
         <div className="text-center text-sm text-muted">
-          Non hai ancora un account?{" "}
+          {t.auth.noAccount}{" "}
           <Link
             href="/register"
             className="font-semibold text-action hover:text-action-hover transition"
           >
-            Registrati gratuitamente
+            {t.auth.registerLink}
           </Link>
         </div>
+
+        <LanguageSelect />
       </div>
     </div>
   );

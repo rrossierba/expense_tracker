@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, clearCsrfToken } from "../../lib/api-client";
 import {
@@ -9,6 +9,7 @@ import {
   TwoFactorChallenge,
   User,
 } from "../../types/auth";
+import { useI18n } from "./i18n-provider";
 
 // "two_factor": the password was right, the code from the authenticator app is needed
 export type LoginResult = "signed_in" | "two_factor";
@@ -32,23 +33,33 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  *
  * On mount it asks the backend for the profile (the session lives in
  * HttpOnly cookies that JavaScript cannot read) and it clears the user when
- * the API client reports an expired session.
+ * the API client reports an expired session. The interface follows the
+ * language of the account.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
+  const { setLocale } = useI18n();
 
-  const fetchUserProfile = async (): Promise<User | null> => {
+  const signIn = useCallback(
+    (userData: User) => {
+      setUser(userData);
+      setLocale(userData.language);
+    },
+    [setLocale]
+  );
+
+  const fetchUserProfile = useCallback(async (): Promise<User | null> => {
     try {
       const userData = await api.get<User>("/auth/me");
-      setUser(userData);
+      signIn(userData);
       return userData;
     } catch {
       setUser(null);
       return null;
     }
-  };
+  }, [signIn]);
 
   useEffect(() => {
     // The session lives in HttpOnly cookies that JavaScript cannot read: ask
@@ -59,7 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     initAuth();
-  }, []);
+  }, [fetchUserProfile]);
 
   useEffect(() => {
     // ProtectedRoute sends the user to /login once `user` is null; public
@@ -83,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if ("two_factor_required" in data) {
         return "two_factor";
       }
-      setUser(data);
+      signIn(data);
       router.push("/");
       return "signed_in";
     } finally {
@@ -94,7 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verifyTwoFactor = async (code: string) => {
     // The short-lived login ticket travels in an HttpOnly cookie
     const userData = await api.post<User>("/auth/login/2fa", { code }, { skipAuth: true });
-    setUser(userData);
+    signIn(userData);
     router.push("/");
   };
 

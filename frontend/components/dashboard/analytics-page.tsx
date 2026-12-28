@@ -4,20 +4,16 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownRight, ArrowUpRight, BarChart3, PieChart, Scale } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { formatCurrency } from "../../lib/utils";
+import type { Messages } from "../../lib/i18n/messages";
 import type { CategoryBreakdownItem, CategoryBreakdownResponse, DashboardSummary, MonthlyTrendResponse } from "../../types/analytics";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { PageHeader } from "../shared/page-header";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 
-/** Message to show when the analytics cannot be loaded. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Impossibile caricare le analisi";
-}
-
 /** Name of a category; the backend sends the expenses without one in English. */
-function categoryLabel(item: CategoryBreakdownItem) {
-  return item.category_id ? item.category_name : "Senza categoria";
+function categoryLabel(item: CategoryBreakdownItem, t: Messages) {
+  return item.category_id ? item.category_name : t.common.uncategorized;
 }
 
 /** Colors of the category breakdown, assigned in order. Neighbours stay distinct with color blindness. */
@@ -34,6 +30,7 @@ function sliceColor(index: number) {
  */
 export default function AnalyticsPage() {
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, formatNumber, monthName } = useI18n();
   const currency = user?.base_currency ?? "EUR";
   const summaryQuery = useQuery<DashboardSummary>({ queryKey: ["dashboard-summary"], queryFn: () => api.get<DashboardSummary>("/analytics/summary") });
   const categoriesQuery = useQuery<CategoryBreakdownResponse>({ queryKey: ["dashboard-categories"], queryFn: () => api.get<CategoryBreakdownResponse>("/analytics/categories") });
@@ -51,47 +48,47 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Analisi" description="Leggi il rapporto tra entrate, spese e risparmio per prendere decisioni più consapevoli." />
+      <PageHeader title={t.analytics.title} description={t.analytics.description} />
 
-      {isLoading ? <LoadingState label="Elaborazione delle analisi…" /> : error ? <ErrorState message={errorMessage(error)} /> : (
+      {isLoading ? <LoadingState label={t.analytics.loading} /> : error ? <ErrorState message={errorMessage(error)} /> : (
         <>
           <section className="grid gap-4 sm:grid-cols-3">
-            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">Entrate mese</p><ArrowUpRight className="h-5 w-5 text-income" /></div><p className="mt-4 text-2xl font-extrabold text-income">{formatCurrency(summaryQuery.data?.total_income ?? 0, currency)}</p></article>
-            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">Spese mese</p><ArrowDownRight className="h-5 w-5 text-action" /></div><p className="mt-4 text-2xl font-extrabold text-ink">{formatCurrency(summaryQuery.data?.total_expense ?? 0, currency)}</p></article>
-            <article className="rounded-2xl bg-panel p-5"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">Tasso di risparmio</p><Scale className="h-5 w-5 text-action" /></div><p className="mt-4 text-2xl font-extrabold">{savingsRate.toFixed(1)}%</p></article>
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">{t.analytics.monthIncome}</p><ArrowUpRight className="h-5 w-5 text-income" /></div><p className="mt-4 text-2xl font-extrabold text-income">{formatCurrency(summaryQuery.data?.total_income ?? 0, currency)}</p></article>
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">{t.analytics.monthExpenses}</p><ArrowDownRight className="h-5 w-5 text-action" /></div><p className="mt-4 text-2xl font-extrabold text-ink">{formatCurrency(summaryQuery.data?.total_expense ?? 0, currency)}</p></article>
+            <article className="rounded-2xl bg-panel p-5"><div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-wider text-muted">{t.analytics.savingsRate}</p><Scale className="h-5 w-5 text-action" /></div><p className="mt-4 text-2xl font-extrabold">{formatNumber(savingsRate, 1, 1)}%</p></article>
           </section>
 
           <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-            <div className="mb-7 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel text-action"><BarChart3 className="h-5 w-5" /></div><div><h2 className="font-bold text-ink">Andamento ultimi 12 mesi</h2><p className="mt-0.5 text-xs text-muted">Entrate e uscite a confronto</p></div></div>
-            {!trendsQuery.data?.data.length ? <EmptyState icon={BarChart3} title="Dati insufficienti" description="Lo storico comparirà dopo aver registrato i primi movimenti." /> : (
+            <div className="mb-7 flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-panel text-action"><BarChart3 className="h-5 w-5" /></div><div><h2 className="font-bold text-ink">{t.analytics.trend}</h2><p className="mt-0.5 text-xs text-muted">{t.analytics.trendHint}</p></div></div>
+            {!trendsQuery.data?.data.length ? <EmptyState icon={BarChart3} title={t.analytics.noDataTitle} description={t.analytics.noDataDescription} /> : (
               <div className="overflow-x-auto pb-2">
                 <div className="flex h-64 min-w-[700px] items-end gap-3 border-b border-line px-2">
                   {trendsQuery.data.data.map((item) => (
                     <div key={`${item.year}-${item.month}`} className="flex h-full min-w-10 flex-1 flex-col items-center justify-end gap-2">
                       <div className="flex h-[82%] w-full items-end justify-center gap-1">
-                        <div title={`Entrate: ${formatCurrency(item.total_income, currency)}`} className="w-[38%] rounded-t-md bg-income transition hover:opacity-80" style={{ height: `${Math.max((Number(item.total_income) / maxTrend) * 100, 2)}%` }} />
-                        <div title={`Uscite: ${formatCurrency(item.total_expense, currency)}`} className="w-[38%] rounded-t-md bg-action transition hover:opacity-80" style={{ height: `${Math.max((Number(item.total_expense) / maxTrend) * 100, 2)}%` }} />
+                        <div title={`${t.common.income}: ${formatCurrency(item.total_income, currency)}`} className="w-[38%] rounded-t-md bg-income transition hover:opacity-80" style={{ height: `${Math.max((Number(item.total_income) / maxTrend) * 100, 2)}%` }} />
+                        <div title={`${t.analytics.expenses}: ${formatCurrency(item.total_expense, currency)}`} className="w-[38%] rounded-t-md bg-action transition hover:opacity-80" style={{ height: `${Math.max((Number(item.total_expense) / maxTrend) * 100, 2)}%` }} />
                       </div>
-                      <span className="pb-2 text-[11px] font-semibold text-muted">{new Intl.DateTimeFormat("it-IT", { month: "short" }).format(new Date(item.year, item.month - 1))}</span>
+                      <span className="pb-2 text-[11px] font-semibold text-muted">{monthName(`${item.year}-${String(item.month).padStart(2, "0")}-01`, "short")}</span>
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 flex justify-center gap-5 text-xs font-semibold text-muted"><span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-income" /> Entrate</span><span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-action" /> Uscite</span></div>
+                <div className="mt-4 flex justify-center gap-5 text-xs font-semibold text-muted"><span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-income" /> {t.common.income}</span><span className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-action" /> {t.analytics.expenses}</span></div>
               </div>
             )}
           </section>
 
           <section className="grid gap-8 lg:grid-cols-[1fr_1.3fr]">
             <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-              <div className="mb-6 flex items-center gap-3"><PieChart className="h-5 w-5 text-action" /><h2 className="font-bold text-ink">Distribuzione spese</h2></div>
-              {!categoriesQuery.data?.breakdown.length ? <EmptyState icon={PieChart} title="Nessuna spesa" description="Registra qualche uscita per vedere la distribuzione." /> : (
+              <div className="mb-6 flex items-center gap-3"><PieChart className="h-5 w-5 text-action" /><h2 className="font-bold text-ink">{t.analytics.breakdown}</h2></div>
+              {!categoriesQuery.data?.breakdown.length ? <EmptyState icon={PieChart} title={t.analytics.noExpensesTitle} description={t.analytics.noExpensesDescription} /> : (
                 <div className="flex flex-col items-center gap-7 sm:flex-row lg:flex-col xl:flex-row">
-                  <div className="relative h-44 w-44 shrink-0 rounded-full" style={{ background: `conic-gradient(${categoriesQuery.data.breakdown.map((item, index) => `${sliceColor(index)} ${categoriesQuery.data!.breakdown.slice(0, index).reduce((sum, current) => sum + current.percentage, 0)}% ${categoriesQuery.data!.breakdown.slice(0, index + 1).reduce((sum, current) => sum + current.percentage, 0)}%`).join(",")})` }}><div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-surface"><span className="text-xs font-semibold text-muted">Totale</span><span className="mt-1 text-sm font-extrabold text-ink">{formatCurrency(categoriesQuery.data.total_expense, currency)}</span></div></div>
-                  <div className="w-full space-y-3">{categoriesQuery.data.breakdown.slice(0, 7).map((item, index) => <div key={item.category_id ?? item.category_name} className="flex items-center justify-between gap-4 text-sm"><span className="flex min-w-0 items-center gap-2.5 font-medium text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: sliceColor(index) }} /><span className="truncate">{categoryLabel(item)}</span></span><span className="font-bold text-ink">{item.percentage.toFixed(0)}%</span></div>)}</div>
+                  <div className="relative h-44 w-44 shrink-0 rounded-full" style={{ background: `conic-gradient(${categoriesQuery.data.breakdown.map((item, index) => `${sliceColor(index)} ${categoriesQuery.data!.breakdown.slice(0, index).reduce((sum, current) => sum + current.percentage, 0)}% ${categoriesQuery.data!.breakdown.slice(0, index + 1).reduce((sum, current) => sum + current.percentage, 0)}%`).join(",")})` }}><div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-surface"><span className="text-xs font-semibold text-muted">{t.analytics.total}</span><span className="mt-1 text-sm font-extrabold text-ink">{formatCurrency(categoriesQuery.data.total_expense, currency)}</span></div></div>
+                  <div className="w-full space-y-3">{categoriesQuery.data.breakdown.slice(0, 7).map((item, index) => <div key={item.category_id ?? item.category_name} className="flex items-center justify-between gap-4 text-sm"><span className="flex min-w-0 items-center gap-2.5 font-medium text-muted"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: sliceColor(index) }} /><span className="truncate">{categoryLabel(item, t)}</span></span><span className="font-bold text-ink">{item.percentage.toFixed(0)}%</span></div>)}</div>
                 </div>
               )}
             </article>
-            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"><h2 className="font-bold text-ink">Dettaglio per categoria</h2><p className="mt-1 text-xs text-muted">Categorie ordinate per incidenza sulla spesa del mese.</p><div className="mt-6 space-y-5">{categoriesQuery.data?.breakdown.map((item, index) => <div key={item.category_id ?? item.category_name}><div className="mb-2 flex justify-between gap-4 text-sm"><span className="font-semibold text-ink">{categoryLabel(item)}</span><span className="font-bold text-ink">{formatCurrency(item.total, currency)}</span></div><div className="h-2 overflow-hidden rounded-full bg-panel"><div className="h-full rounded-full" style={{ width: `${Math.min(item.percentage, 100)}%`, backgroundColor: sliceColor(index) }} /></div></div>)}</div></article>
+            <article className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6"><h2 className="font-bold text-ink">{t.analytics.byCategory}</h2><p className="mt-1 text-xs text-muted">{t.analytics.byCategoryHint}</p><div className="mt-6 space-y-5">{categoriesQuery.data?.breakdown.map((item, index) => <div key={item.category_id ?? item.category_name}><div className="mb-2 flex justify-between gap-4 text-sm"><span className="font-semibold text-ink">{categoryLabel(item, t)}</span><span className="font-bold text-ink">{formatCurrency(item.total, currency)}</span></div><div className="h-2 overflow-hidden rounded-full bg-panel"><div className="h-full rounded-full" style={{ width: `${Math.min(item.percentage, 100)}%`, backgroundColor: sliceColor(index) }} /></div></div>)}</div></article>
           </section>
         </>
       )}
