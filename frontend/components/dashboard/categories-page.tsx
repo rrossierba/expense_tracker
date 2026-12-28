@@ -123,12 +123,12 @@ export default function CategoriesPage() {
         description={t.categories.description}
       />
 
-      <div className="grid gap-8 xl:grid-cols-[1.5fr_1fr]">
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
+      <div className="grid gap-x-14 gap-y-11 xl:grid-cols-[1.7fr_1fr]">
+        <section>
+          <div className="mb-4 flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-bold text-ink">{t.categories.categories}</h2>
-              <p className="mt-1 text-xs text-muted">{t.categories.categoriesHint}</p>
+              <h2 className="text-2xl font-bold tracking-tight">{t.categories.categories}</h2>
+              <p className="mt-1 text-[15px] text-muted">{t.categories.categoriesHint}</p>
             </div>
             <button className={primaryButtonClass} onClick={openCategoryForm}>
               <Plus className="h-4 w-4" /> {t.categories.addCategory}
@@ -141,16 +141,20 @@ export default function CategoriesPage() {
           ) : !categoriesQuery.data?.length ? (
             <EmptyState icon={CircleDollarSign} title={t.categories.emptyTitle} description={t.categories.emptyDescription} />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <ul className="grid gap-x-10 border-t border-line sm:grid-cols-2">
               {categoriesQuery.data.map((category) => (
-                <article key={category.id} className="flex items-center gap-3 rounded-2xl border border-line p-4">
+                <li
+                  key={category.id}
+                  className="flex min-h-15 items-center gap-3 border-b border-line py-2"
+                >
                   <span
-                    className="h-10 w-1.5 shrink-0 rounded-full"
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-xs"
                     style={{ backgroundColor: category.color || "var(--control)" }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-ink">{category.name}</p>
-                    <p className="mt-0.5 text-xs text-muted">
+                    <p className="font-semibold wrap-anywhere">{category.name}</p>
+                    <p className="text-sm text-muted">
                       {t.transactionTypes[category.type]} ·{" "}
                       {category.user_id === null ? t.categories.system : t.categories.personal}
                     </p>
@@ -161,22 +165,22 @@ export default function CategoriesPage() {
                       aria-label={t.categories.archiveNamed(category.name)}
                       title={t.categories.archive}
                       onClick={() => askArchiveCategory(category)}
-                      className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                      className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                     >
                       <Archive className="h-4 w-4" />
                     </button>
                   )}
-                </article>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
 
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
+        <section>
+          <div className="mb-4 flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-bold text-ink">{t.categories.tags}</h2>
-              <p className="mt-1 text-xs text-muted">{t.categories.tagsHint}</p>
+              <h2 className="text-2xl font-bold tracking-tight">{t.categories.tags}</h2>
+              <p className="mt-1 text-[15px] text-muted">{t.categories.tagsHint}</p>
             </div>
             <button className={secondaryButtonClass} onClick={openTagForm}>
               <Plus className="h-4 w-4" /> {t.categories.addTag}
@@ -193,7 +197,7 @@ export default function CategoriesPage() {
               {tagsQuery.data.map((tag) => (
                 <span
                   key={tag.id}
-                  className="group inline-flex items-center gap-2 rounded-full border border-line bg-panel py-2 pl-3 pr-1.5 text-sm font-semibold text-ink"
+                  className="inline-flex items-center gap-2 rounded-md bg-panel pl-3 text-[15px] font-medium"
                 >
                   <Hash className="h-3.5 w-3.5" style={{ color: tag.color || "var(--muted)" }} />
                   {tag.name}
@@ -201,7 +205,7 @@ export default function CategoriesPage() {
                     type="button"
                     aria-label={t.categories.deleteTagNamed(tag.name)}
                     onClick={() => askDeleteTag(tag)}
-                    className="rounded-full p-1 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

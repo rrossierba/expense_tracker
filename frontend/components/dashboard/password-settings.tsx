@@ -14,6 +14,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { SettingsSection } from "../shared/settings-section";
 import { Modal } from "../shared/modal";
 
 /** Password panel: a button that opens the dialog to change the password. */
@@ -25,14 +26,11 @@ export function PasswordSettings() {
   const [changed, setChanged] = useState(false);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-      <h2 className="text-lg font-bold text-ink">{t.common.password}</h2>
-      <p className="mt-1 text-sm text-muted">
-        {needsCode
-          ? t.password.hintWithCode
-          : t.password.hint}
-      </p>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <SettingsSection
+      title={t.common.password}
+      hint={needsCode ? t.password.hintWithCode : t.password.hint}
+    >
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           className={primaryButtonClass}
@@ -59,7 +57,7 @@ export function PasswordSettings() {
           }}
         />
       )}
-    </section>
+    </SettingsSection>
   );
 }
 

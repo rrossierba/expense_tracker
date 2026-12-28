@@ -13,7 +13,6 @@ export const en: Messages = {
     language: "Language",
     loadingData: "Loading data…",
     loading: "Loading…",
-    loadingSession: "Loading session…",
     retry: "Try again",
     close: "Close",
     cancel: "Cancel",
@@ -286,16 +285,18 @@ export const en: Messages = {
     monthExpenses: "Expenses this month",
     savingsRate: "Savings rate",
     trend: "Last 12 months",
-    trendHint: "Income and expenses compared",
     noDataTitle: "Not enough data",
     noDataDescription: "The history will appear once you record your first transactions.",
     expenses: "Expenses",
-    breakdown: "Expense breakdown",
     noExpensesTitle: "No expenses",
     noExpensesDescription: "Record some expenses to see the breakdown.",
-    total: "Total",
     byCategory: "Details by category",
     byCategoryHint: "Categories sorted by their share of this month's expenses.",
+    month: "Month",
+    saved: "Saved",
+    months: "Months, use the arrow keys to move",
+    monthSummary: (month: string, income: string, expenses: string, saved: string) =>
+      `${month}: income ${income}, expenses ${expenses}, saved ${saved}`,
   },
 
   budgets: {
@@ -454,6 +455,12 @@ export const en: Messages = {
     timeZone: "Time zone",
     savePreferences: "Save preferences",
     saved: "Saved",
+    theme: "Appearance",
+    themeHint:
+      "It applies to this browser. “Device” follows the theme of your phone or computer.",
+    themeSystem: "Device",
+    themeLight: "Light",
+    themeDark: "Dark",
     currentRates: "Rates in use today",
     currentRatesHint:
       "For each currency of your accounts: manual rates take precedence over the reference rates of the European Central Bank, updated every working day.",

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
+import { cookies } from "next/headers";
 import "./globals.css";
 import { QueryProvider } from "../components/providers/query-provider";
 import { AuthProvider } from "../components/providers/auth-provider";
 import { I18nProvider } from "../components/providers/i18n-provider";
 import { getMessages } from "../lib/i18n/messages";
 import { getLocale } from "../lib/i18n/server";
+import { THEME_COOKIE, parseTheme } from "../lib/theme";
 
 // Downloaded at build time and served by the app itself: browsers never
 // contact Google, and every user sees the same font regardless of what is
@@ -26,16 +28,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return getMessages(await getLocale()).meta;
 }
 
-/** Root layout: font, global styles and the language, query and auth providers. */
+/** Root layout: font, theme, global styles and the language, query and auth providers. */
 export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const locale = await getLocale();
+  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
 
   return (
-    <html lang={locale} className={`${archivo.variable} h-full antialiased`}>
+    <html
+      lang={locale}
+      data-theme={theme}
+      className={`${archivo.variable} h-full antialiased`}
+    >
       <body className="min-h-full flex flex-col font-sans bg-surface text-ink">
         <I18nProvider initialLocale={locale}>
           <QueryProvider>
