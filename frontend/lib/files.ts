@@ -6,10 +6,13 @@ export const XLSX_MEDIA_TYPE =
 /** Largest file that the backend accepts. */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-/** `text` as part of a file name: lowercase letters and digits joined by hyphens. */
-export function fileNamePart(text: string): string {
+/**
+ * `text` as part of a file name: lowercase letters and digits joined by
+ * hyphens, or `fallback` if it has none.
+ */
+export function fileNamePart(text: string, fallback: string): string {
   const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  return plain.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join("-") || "conto";
+  return plain.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join("-") || fallback;
 }
 
 /** Get a file from the backend and save it as `name`. */

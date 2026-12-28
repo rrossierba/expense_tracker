@@ -3,24 +3,29 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LogOut } from "lucide-react";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
+import type { Messages } from "../../lib/i18n/messages";
 import { cn } from "../../lib/utils";
 import { secondaryButtonClass } from "./form-controls";
+import { LanguageFlag } from "./language-flag";
 
 /** Dashboard sections shown in the navigation. */
-const navItems = [
-  { label: "Dashboard", href: "/" },
-  { label: "Movimenti", href: "/transactions" },
-  { label: "Ricorrenti", href: "/recurring" },
-  { label: "Conti", href: "/accounts" },
-  { label: "Categorie e tag", href: "/categories" },
-  { label: "Budget e risparmio", href: "/budgets" },
-  { label: "Analisi", href: "/analytics" },
-  { label: "Impostazioni", href: "/settings" },
+const getNavItems = ({ nav }: Messages) => [
+  { label: nav.dashboard, href: "/" },
+  { label: nav.transactions, href: "/transactions" },
+  { label: nav.recurring, href: "/recurring" },
+  { label: nav.accounts, href: "/accounts" },
+  { label: nav.categories, href: "/categories" },
+  { label: nav.budgets, href: "/budgets" },
+  { label: nav.analytics, href: "/analytics" },
+  { label: nav.settings, href: "/settings" },
 ];
 
 /**
- * Navigation of the dashboard, with the current user and the logout button.
+ * Navigation of the dashboard, with the current user, the language and the logout
+ * button.
  *
  * A side column on large screens; on small ones a top bar whose button shows
  * and hides the sections, which also close on navigation.
@@ -29,6 +34,7 @@ export function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { t } = useI18n();
 
   return (
     <aside className="flex max-h-dvh shrink-0 flex-col bg-panel lg:w-56">
@@ -43,7 +49,7 @@ export function Sidebar() {
           onClick={() => setIsOpen(!isOpen)}
           className={cn(secondaryButtonClass, "lg:hidden")}
         >
-          Menu
+          {t.nav.menu}
         </button>
       </div>
 
@@ -51,9 +57,9 @@ export function Sidebar() {
         id="dashboard-menu"
         className={cn("min-h-0 flex-1 flex-col overflow-y-auto lg:flex", isOpen ? "flex" : "hidden")}
       >
-        <nav aria-label="Sezioni" className="flex-1 px-4 py-1">
+        <nav aria-label={t.nav.label} className="flex-1 px-4 py-1">
           <ul>
-            {navItems.map((item) => {
+            {getNavItems(t).map((item) => {
               const isActive =
                 item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
 
@@ -77,15 +83,20 @@ export function Sidebar() {
         </nav>
 
         <div className="px-7 pb-4 pt-6 text-sm text-muted">
-          <p className="wrap-anywhere">{user?.email || "Utente"}</p>
-          <p>Valuta: {user?.base_currency || "EUR"}</p>
-          <button
-            type="button"
-            onClick={logout}
-            className="min-h-11 font-semibold text-action hover:text-action-hover"
-          >
-            Esci
-          </button>
+          <p className="wrap-anywhere">{user?.email || t.nav.user}</p>
+          <p>{t.nav.currency(user?.base_currency || "EUR")}</p>
+          <div className="mt-3 flex items-start justify-between gap-3">
+            <LanguageFlag />
+            <button
+              type="button"
+              onClick={logout}
+              aria-label={t.nav.logout}
+              title={t.nav.logout}
+              className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-action hover:bg-surface hover:text-action-hover"
+            >
+              <LogOut className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </aside>

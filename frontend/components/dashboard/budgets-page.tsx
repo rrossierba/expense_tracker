@@ -5,10 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDollarSign, Plus, Target } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
-import { cn, formatCurrency, formatDay, monthName, todayIn } from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import type { Budget, BudgetPeriod, SavingsGoal } from "../../types/budget";
 import type { Category } from "../../types/category";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -44,6 +45,7 @@ type OpenDialog =
  */
 export default function BudgetsPage() {
   const { user } = useAuth();
+  const { t, formatCurrency, formatDay, monthName } = useI18n();
   const currency = user?.base_currency ?? "EUR";
   const today = todayIn(user?.timezone);
   const queryClient = useQueryClient();
@@ -84,49 +86,49 @@ export default function BudgetsPage() {
 
   const budgetName = (budget: Budget) =>
     budget.category_id
-      ? (categoriesById.get(budget.category_id)?.name ?? "Categoria")
-      : "Tutte le spese";
+      ? (categoriesById.get(budget.category_id)?.name ?? t.common.category)
+      : t.common.allExpenses;
 
   const askDeleteBudget = (budget: Budget) =>
     confirm({
-      title: "Eliminare il budget?",
-      message: `Il budget “${budgetName(budget)}” verrà eliminato definitivamente. I movimenti non cambiano.`,
-      confirmLabel: "Elimina budget",
+      title: t.budgets.deleteTitle,
+      message: t.budgets.deleteMessage(budgetName(budget)),
+      confirmLabel: t.budgets.deleteConfirm,
       danger: true,
       onConfirm: () => deleteBudget.mutateAsync(budget.id),
     });
   const askDeleteGoal = (goal: SavingsGoal) =>
     confirm({
-      title: "Eliminare l'obiettivo?",
-      message: `“${goal.name}” verrà eliminato definitivamente, insieme al risparmio registrato di ${formatCurrency(goal.current_amount, currency)}.`,
-      confirmLabel: "Elimina obiettivo",
+      title: t.goals.deleteTitle,
+      message: t.goals.deleteMessage(goal.name, formatCurrency(goal.current_amount, currency)),
+      confirmLabel: t.goals.deleteConfirm,
       danger: true,
       onConfirm: () => deleteGoal.mutateAsync(goal.id),
     });
 
   return (
     <div>
-      <PageHeader title="Budget e risparmio" />
+      <PageHeader title={t.budgets.title} />
 
       <section className="mt-9">
-        <SectionHeader title="Budget">
+        <SectionHeader title={t.budgets.budgets}>
           <button
             type="button"
             className={primaryButtonClass}
             onClick={() => setDialog({ kind: "budget", budget: null })}
           >
-            <Plus className="h-4 w-4" /> Nuovo budget
+            <Plus className="h-4 w-4" /> {t.budgets.newBudget}
           </button>
         </SectionHeader>
         {budgetsQuery.isPending ? (
           <LoadingState />
         ) : budgetsQuery.isError ? (
-          <LoadError message={budgetsQuery.error.message} onRetry={() => budgetsQuery.refetch()} />
+          <LoadError error={budgetsQuery.error} onRetry={() => budgetsQuery.refetch()} />
         ) : !budgetsQuery.data.length ? (
           <EmptyState
             icon={CircleDollarSign}
-            title="Nessun budget"
-            description="Imposta un limite mensile o annuale, per tutte le spese o per una categoria."
+            title={t.budgets.emptyTitle}
+            description={t.budgets.emptyDescription}
           />
         ) : (
           PERIODS.map((period) => {
@@ -136,7 +138,7 @@ export default function BudgetsPage() {
               .sort(
                 (a, b) =>
                   Number(!!a.category_id) - Number(!!b.category_id) ||
-                  budgetName(a).localeCompare(budgetName(b), "it")
+                  budgetName(a).localeCompare(budgetName(b), t.intl)
               );
             if (!budgets.length) return null;
             const { day, length } = periodDays(period, today);
@@ -145,7 +147,7 @@ export default function BudgetsPage() {
               <div key={period} className="mt-5">
                 <div className={cn(ROW_COLUMNS, "items-end border-b border-line pb-1.5")}>
                   <h3 className="font-semibold">
-                    {period === "MONTHLY" ? monthName(today) : `Anno ${today.slice(0, 4)}`}
+                    {period === "MONTHLY" ? monthName(today) : t.budgets.year(today.slice(0, 4))}
                   </h3>
                   {/* The label stays inside the bar at both ends */}
                   <p className={cn(BAR_CELL, "relative h-5 text-sm text-muted")}>
@@ -153,7 +155,7 @@ export default function BudgetsPage() {
                       className="absolute whitespace-nowrap"
                       style={{ left: `${elapsed}%`, transform: `translateX(-${elapsed}%)` }}
                     >
-                      oggi, {formatDay(today)}
+                      {t.budgets.today(formatDay(today))}
                     </span>
                   </p>
                 </div>
@@ -179,24 +181,24 @@ export default function BudgetsPage() {
       </section>
 
       <section className="mt-11">
-        <SectionHeader title="Obiettivi di risparmio">
+        <SectionHeader title={t.goals.title}>
           <button
             type="button"
             className={secondaryButtonClass}
             onClick={() => setDialog({ kind: "goal", goal: null })}
           >
-            <Plus className="h-4 w-4" /> Nuovo obiettivo
+            <Plus className="h-4 w-4" /> {t.goals.newGoal}
           </button>
         </SectionHeader>
         {goalsQuery.isPending ? (
           <LoadingState />
         ) : goalsQuery.isError ? (
-          <LoadError message={goalsQuery.error.message} onRetry={() => goalsQuery.refetch()} />
+          <LoadError error={goalsQuery.error} onRetry={() => goalsQuery.refetch()} />
         ) : !goalsQuery.data.length ? (
           <EmptyState
             icon={Target}
-            title="Nessun obiettivo"
-            description="Crea un traguardo per un viaggio, un acquisto o il fondo emergenze."
+            title={t.goals.emptyTitle}
+            description={t.goals.emptyDescription}
           />
         ) : (
           <ul className="mt-4 border-t border-line">
@@ -251,16 +253,17 @@ function SectionHeader({ title, children }: { title: string; children: ReactNode
 }
 
 /** Error of a list that did not load, with a button to try again. */
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t, errorMessage } = useI18n();
   return (
     <div className="mt-4">
-      <ErrorState message={message} />
+      <ErrorState message={errorMessage(error)} />
       <button
         type="button"
         onClick={onRetry}
         className="mt-2 min-h-11 font-semibold text-action underline"
       >
-        Riprova
+        {t.common.retry}
       </button>
     </div>
   );
@@ -298,6 +301,7 @@ function BudgetRow({
   daysLeft: number | null;
   onOpen: () => void;
 }) {
+  const { t, formatCurrency } = useI18n();
   const spent = Number(budget.spent_amount);
   const limit = Number(budget.amount_limit);
   const left = limit - spent;
@@ -340,10 +344,10 @@ function BudgetRow({
           )}
         >
           {isExceeded
-            ? "oltre il limite"
+            ? t.budgets.overLimit
             : isWarning
-              ? `oltre l'avviso (${budget.notify_threshold}%)`
-              : "ancora da spendere"}
+              ? t.budgets.overThreshold(budget.notify_threshold)
+              : t.budgets.left}
         </span>
       </span>
       <span className={BAR_CELL}>
@@ -361,9 +365,9 @@ function BudgetRow({
           />
         </span>
         <span className="mt-2 block text-sm tabular-nums text-muted">
-          {formatCurrency(spent, currency)} di {formatCurrency(limit, currency)}
+          {t.budgets.amountOf(formatCurrency(spent, currency), formatCurrency(limit, currency))}
           {daysLeft && left > 0
-            ? `. Restano ${formatCurrency(left / daysLeft, currency)} al giorno`
+            ? `. ${t.budgets.leftPerDay(formatCurrency(left / daysLeft, currency))}`
             : ""}
         </span>
       </span>
@@ -383,6 +387,7 @@ function GoalRow({
   onOpen: () => void;
   onMove: (action: "deposit" | "withdraw") => void;
 }) {
+  const { t, formatCurrency } = useI18n();
   const saved = Number(goal.current_amount);
   const target = Number(goal.target_amount);
   // Not from is_completed, which does not follow the changes of the target
@@ -401,20 +406,20 @@ function GoalRow({
         <span className="min-w-0 font-semibold wrap-anywhere">{goal.name}</span>
         <span className="text-right md:col-start-3">
           {isReached ? (
-            <span className="text-lg font-bold text-income">Raggiunto</span>
+            <span className="text-lg font-bold text-income">{t.goals.reached}</span>
           ) : (
             <>
               <span className="block whitespace-nowrap text-lg font-bold tabular-nums">
                 {formatCurrency(target - saved, currency)}
               </span>
-              <span className="block text-sm text-muted">da mettere da parte</span>
+              <span className="block text-sm text-muted">{t.goals.left}</span>
             </>
           )}
         </span>
         <span className={BAR_CELL}>
           <Bar value={saved} max={target} className="bg-action" />
           <span className="mt-2 block text-sm tabular-nums text-muted">
-            {formatCurrency(saved, currency)} di {formatCurrency(target, currency)}
+            {t.budgets.amountOf(formatCurrency(saved, currency), formatCurrency(target, currency))}
           </span>
         </span>
       </button>
@@ -422,21 +427,21 @@ function GoalRow({
         {!isReached && (
           <button
             type="button"
-            aria-label={`Aggiungi a ${goal.name}`}
+            aria-label={t.goals.depositTo(goal.name)}
             className={secondaryButtonClass}
             onClick={() => onMove("deposit")}
           >
-            Aggiungi
+            {t.goals.deposit}
           </button>
         )}
         {saved > 0 && (
           <button
             type="button"
-            aria-label={`Preleva da ${goal.name}`}
+            aria-label={t.goals.withdrawFrom(goal.name)}
             className={secondaryButtonClass}
             onClick={() => onMove("withdraw")}
           >
-            Preleva
+            {t.goals.withdraw}
           </button>
         )}
       </div>

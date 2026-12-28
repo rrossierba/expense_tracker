@@ -1,12 +1,16 @@
+"use client";
+
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle, Loader2 } from "lucide-react";
+import { useI18n } from "../providers/i18n-provider";
 
 /** Spinner with a label, shown while data loads. */
-export function LoadingState({ label = "Caricamento dati…" }: { label?: string }) {
+export function LoadingState({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-48 items-center justify-center gap-3 text-sm font-medium text-muted">
       <Loader2 className="h-5 w-5 animate-spin text-action" />
-      {label}
+      {label ?? t.common.loadingData}
     </div>
   );
 }

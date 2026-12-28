@@ -1,12 +1,17 @@
+"use client";
+
+import { useI18n } from "../../components/providers/i18n-provider";
+
 // Shown at once when navigating between dashboard pages. Pages are rendered
 // per request (CSP nonce), so without a loading boundary Next.js would not
 // prefetch them and a click would wait for the server before changing screen.
-// Static markup only: no user data, and it renders inside the layout's
-// ProtectedRoute like the pages themselves.
+// No user data, only a label in the language of the user; it renders inside
+// the layout's ProtectedRoute like the pages themselves.
 export default function DashboardLoading() {
+  const { t } = useI18n();
   return (
     <div className="space-y-6 animate-pulse" aria-busy="true" aria-live="polite">
-      <span className="sr-only">Caricamento...</span>
+      <span className="sr-only">{t.common.loading}</span>
       <div className="space-y-2">
         <div className="h-8 w-48 rounded-lg bg-panel" />
         <div className="h-4 w-72 rounded bg-panel" />

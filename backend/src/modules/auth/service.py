@@ -115,6 +115,7 @@ class AuthService:
             password_hash=get_password_hash(user_in.password),
             base_currency=user_in.base_currency.upper(),
             timezone=user_in.timezone,
+            language=user_in.language,
         )
         db.add(user)
         await db.commit()

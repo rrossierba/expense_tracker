@@ -3,6 +3,9 @@ import { Archivo } from "next/font/google";
 import "./globals.css";
 import { QueryProvider } from "../components/providers/query-provider";
 import { AuthProvider } from "../components/providers/auth-provider";
+import { I18nProvider } from "../components/providers/i18n-provider";
+import { getMessages } from "../lib/i18n/messages";
+import { getLocale } from "../lib/i18n/server";
 
 // Downloaded at build time and served by the app itself: browsers never
 // contact Google, and every user sees the same font regardless of what is
@@ -18,23 +21,27 @@ const archivo = Archivo({
 // each request, and a page prerendered at build time would carry none.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Expense Tracker | Gestione Finanziaria Personale",
-  description: "Traccia entrate, spese, trasferimenti e pianifica i tuoi budget personali",
-};
+/** Title and description of the pages, in the language of the user. */
+export async function generateMetadata(): Promise<Metadata> {
+  return getMessages(await getLocale()).meta;
+}
 
-/** Root layout: font, global styles and the query and auth providers. */
-export default function RootLayout({
+/** Root layout: font, global styles and the language, query and auth providers. */
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const locale = await getLocale();
+
   return (
-    <html lang="it" className={`${archivo.variable} h-full antialiased`}>
+    <html lang={locale} className={`${archivo.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-surface text-ink">
-        <QueryProvider>
-          <AuthProvider>{children}</AuthProvider>
-        </QueryProvider>
+        <I18nProvider initialLocale={locale}>
+          <QueryProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </QueryProvider>
+        </I18nProvider>
       </body>
     </html>
   );
