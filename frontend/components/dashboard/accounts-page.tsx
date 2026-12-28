@@ -166,7 +166,7 @@ export default function AccountsPage() {
       </section>
 
       {accountsQuery.isLoading ? (
-        <LoadingState />
+        <LoadingState shape="notes" />
       ) : accountsQuery.isError ? (
         <ErrorState message={errorMessage(accountsQuery.error)} />
       ) : !accountsQuery.data?.length ? (

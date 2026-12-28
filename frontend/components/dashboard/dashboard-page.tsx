@@ -143,7 +143,7 @@ export default function DashboardPage() {
           {summaryQuery.isError ? (
             <ErrorState message={t.dashboard.accountsError} />
           ) : !summaryQuery.data ? (
-            <LoadingState />
+            <LoadingState shape="notes" />
           ) : (
             <AccountNotes balances={summaryQuery.data.account_balances} baseCurrency={baseCurrency} />
           )}
@@ -400,7 +400,7 @@ function TopCategories({ baseCurrency }: { baseCurrency: string }) {
               </div>
               <div className="mt-1 h-2 rounded-xs bg-panel">
                 <div
-                  className="h-full rounded-xs bg-action"
+                  className="h-full origin-left animate-fill rounded-xs bg-action transition-[width] duration-500 ease-soft"
                   style={{ width: `${Math.min(category.percentage, 100)}%` }}
                 />
               </div>

@@ -13,7 +13,6 @@ export const es: Messages = {
     language: "Idioma",
     loadingData: "Cargando datos…",
     loading: "Cargando…",
-    loadingSession: "Cargando sesión…",
     retry: "Reintentar",
     close: "Cerrar",
     cancel: "Cancelar",

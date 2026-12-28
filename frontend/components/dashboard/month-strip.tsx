@@ -167,7 +167,7 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
               )}
             >
               <span
-                className="flex w-[72%] max-w-5 origin-bottom animate-grow flex-col motion-reduce:animate-none sm:w-[62%]"
+                className="flex w-[72%] max-w-5 origin-bottom animate-grow flex-col transition-[height] duration-500 ease-soft sm:w-[62%]"
                 style={{ height: `${day.height}%`, animationDelay: `${i * 14}ms` }}
               >
                 {day.upcomingExpense > 0 && (

@@ -77,7 +77,15 @@
   --color-on-danger: var(--on-danger);
   --font-sans: var(--font-archivo), "Avenir Next", "Segoe UI", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, monospace;
-  --animate-grow: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fill: fill 0.5s var(--ease-soft) backwards;
+  --animate-grow: grow 0.7s var(--ease-soft) backwards;
+
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+  }
 
   @keyframes grow {
     from {
@@ -182,5 +190,118 @@ select:disabled {
     order: 1;
     margin-left: auto;
     color: var(--action);
+  }
+}
+
+/* Dialogs: a sheet from the bottom on small screens, a slight zoom elsewhere */
+dialog {
+  animation: sheet-in 0.25s var(--ease-soft);
+}
+
+dialog::backdrop {
+  animation: fade-in 0.25s ease-out;
+}
+
+/* A dialog already closed, fading out over the page (see modal.tsx) */
+.dialog-ghost {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  pointer-events: none;
+  background: #0b11228c;
+  animation: fade-in 0.15s ease-in reverse forwards;
+}
+
+.dialog-ghost > dialog {
+  position: static;
+  animation: sheet-out 0.15s ease-in forwards;
+}
+
+@media (width >= 40rem) {
+  dialog {
+    animation-name: dialog-in;
+  }
+
+  .dialog-ghost > dialog {
+    animation-name: dialog-out;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    transform: scale(0.98);
+  }
+}
+
+/* Page changes (see page-transition.tsx): clicks go through to the new page */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(site-nav) {
+  z-index: 1;
+  animation: none;
+}
+
+::view-transition-old(site-nav) {
+  display: none;
+}
+
+::view-transition-new(site-nav) {
+  animation: none;
+}
+
+::view-transition-old(.page) {
+  animation: fade-in 0.09s ease-in reverse both;
+}
+
+::view-transition-new(.page) {
+  animation: fade-in 0.18s ease-out 0.04s both;
+}
+
+/* An account between its banknote and its page */
+::view-transition-group(.note) {
+  animation-duration: 0.35s;
+  animation-timing-function: var(--ease-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

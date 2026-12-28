@@ -18,7 +18,6 @@ export const it = {
     language: "Lingua",
     loadingData: "Caricamento dati…",
     loading: "Caricamento…",
-    loadingSession: "Caricamento sessione…",
     retry: "Riprova",
     close: "Chiudi",
     cancel: "Annulla",
