@@ -112,6 +112,70 @@ async def test_end_date_deactivates_the_item(
     assert listed[0]["is_active"] is False
 
 
+@pytest.mark.parametrize("auto_create", [True, False])
+async def test_finished_items_cannot_be_resumed(
+    client: AsyncClient, auth_headers: AuthHeaders, db_session: AsyncSession, auto_create: bool
+) -> None:
+    account = await create_account(client, auth_headers, initial_balance="100.00")
+    start = TODAY - relativedelta(days=5)
+    item = await _create(
+        client,
+        auth_headers,
+        account_id=account["id"],
+        amount="1.00",
+        type="EXPENSE",
+        frequency="DAILY",
+        start_date=start.isoformat(),
+        end_date=start.isoformat(),
+        auto_create=auto_create,
+    )
+    url = f"/recurring-transactions/{item['id']}"
+    if auto_create:
+        assert await recurring_service.process_due(db_session) == 1
+    else:
+        confirmed = await client.post(f"{url}/confirm", headers=auth_headers)
+        assert confirmed.status_code == 201
+
+    resumed = await client.patch(url, json={"is_active": True}, headers=auth_headers)
+    assert resumed.status_code == 400
+    await db_session.rollback()  # as at the end of a failed request
+    assert await recurring_service.process_due(db_session) == 0
+    assert len(await _transactions(client, auth_headers)) == 1
+
+    # With a later end date there are occurrences left
+    extended = await client.patch(
+        url, json={"is_active": True, "end_date": TODAY.isoformat()}, headers=auth_headers
+    )
+    assert extended.status_code == 200, extended.text
+    assert extended.json()["is_active"] is True
+
+
+async def test_an_end_date_before_the_next_occurrence_finishes_the_item(
+    client: AsyncClient, auth_headers: AuthHeaders, db_session: AsyncSession
+) -> None:
+    account = await create_account(client, auth_headers, initial_balance="100.00")
+    start = TODAY - relativedelta(days=5)
+    item = await _create(
+        client,
+        auth_headers,
+        account_id=account["id"],
+        amount="1.00",
+        type="EXPENSE",
+        frequency="WEEKLY",
+        start_date=start.isoformat(),
+        auto_create=True,
+    )
+    assert await recurring_service.process_due(db_session) == 1
+
+    updated = await client.patch(
+        f"/recurring-transactions/{item['id']}",
+        json={"end_date": TODAY.isoformat()},
+        headers=auth_headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["is_active"] is False
+
+
 async def test_invalid_items_are_refused(
     client: AsyncClient, create_user
 ) -> None:
@@ -138,6 +202,16 @@ async def test_invalid_items_are_refused(
         json={**base, "end_date": (TODAY - relativedelta(days=1)).isoformat()},
         headers=owner,
     )
+    next_past_end = await client.post(
+        "/recurring-transactions",
+        json={
+            **base,
+            "end_date": TODAY.isoformat(),
+            "next_execution_date": (TODAY + relativedelta(days=1)).isoformat(),
+        },
+        headers=owner,
+    )
+    assert next_past_end.status_code == 422
     assert custom.status_code == 422
     assert transfer.status_code == 400
     assert foreign_account.status_code == 404

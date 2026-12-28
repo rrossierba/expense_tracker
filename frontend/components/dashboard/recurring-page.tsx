@@ -282,6 +282,9 @@ export default function RecurringPage() {
               {items.map((item) => {
                 const account = accountsById.get(item.account_id);
                 const isDue = item.is_active && item.next_execution_date <= today;
+                // No occurrences left before the end date: it cannot be resumed
+                const isFinished =
+                  !item.is_active && !!item.end_date && item.next_execution_date > item.end_date;
                 const label = itemLabel(item);
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
@@ -293,7 +296,11 @@ export default function RecurringPage() {
                     </td>
                     <td className="px-5 py-4 text-muted">{frequencyLabels[item.frequency]}</td>
                     <td className="px-5 py-4 text-muted">
-                      {item.is_active ? formatDate(item.next_execution_date) : "Conclusa o in pausa"}
+                      {item.is_active
+                        ? formatDate(item.next_execution_date)
+                        : isFinished
+                          ? "Conclusa"
+                          : "In pausa"}
                       {isDue && !item.auto_create && (
                         <span className="ml-2 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
                           Da confermare
@@ -326,13 +333,15 @@ export default function RecurringPage() {
                             </button>
                           </>
                         )}
-                        <button
-                          title={item.is_active ? "Metti in pausa" : "Riattiva"}
-                          onClick={() => handleToggle(item)}
-                          className="rounded-lg p-2 text-muted transition hover:bg-panel"
-                        >
-                          {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                        </button>
+                        {!isFinished && (
+                          <button
+                            title={item.is_active ? "Metti in pausa" : "Riattiva"}
+                            onClick={() => handleToggle(item)}
+                            className="rounded-lg p-2 text-muted transition hover:bg-panel"
+                          >
+                            {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                          </button>
+                        )}
                         <button
                           title="Elimina"
                           onClick={() => askDelete(item)}

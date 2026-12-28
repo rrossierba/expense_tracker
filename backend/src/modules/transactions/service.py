@@ -478,7 +478,8 @@ class RecurringTransactionService:
 
         Like a transaction, an item that is no longer a transfer loses its
         destination, and a rate that no longer applies is reset to 1 (sending
-        one is an error).
+        one is an error). An item with no occurrences left before its end date
+        is deactivated, and cannot be activated again.
 
         Raises:
             NotFoundException: if the item, an account or the category is not visible.
@@ -509,6 +510,12 @@ class RecurringTransactionService:
             raise BadRequestException("next_execution_date cannot be before start_date")
         if item.end_date is not None and item.end_date < item.start_date:
             raise BadRequestException("end_date cannot be before start_date")
+        if item.end_date is not None and item.next_execution_date > item.end_date:
+            if update_data.get("is_active"):
+                raise BadRequestException(
+                    "Recurring transaction is finished: no occurrences left before end_date"
+                )
+            item.is_active = False
         await db.commit()
         await db.refresh(item)
         return item

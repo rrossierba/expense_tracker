@@ -22,8 +22,8 @@ function occurrence(start: string, frequency: RecurrenceFrequency, index: number
  * How many movements the backend creates right away for an active automatic
  * item: one for each occurrence from `next` to `today`, both included.
  *
- * All dates are `YYYY-MM-DD`. The occurrence at `next` counts even if it is
- * past `end`, as in the backend, which checks the end date only afterwards.
+ * All dates are `YYYY-MM-DD`, and `next` is not after `end`: the backend
+ * refuses to activate a finished item.
  */
 export function dueOccurrences(
   item: { start: string; next: string; end: string | null; frequency: RecurrenceFrequency },
