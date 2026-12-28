@@ -469,6 +469,12 @@ export const it = {
     timeZone: "Fuso orario",
     savePreferences: "Salva preferenze",
     saved: "Salvate",
+    theme: "Aspetto",
+    themeHint:
+      "Vale per questo browser. “Dispositivo” segue il tema del telefono o del computer.",
+    themeSystem: "Dispositivo",
+    themeLight: "Chiaro",
+    themeDark: "Scuro",
     currentRates: "Tassi in uso oggi",
     currentRatesHint:
       "Per ogni valuta dei tuoi conti: i tassi manuali hanno la precedenza su quelli di riferimento della Banca Centrale Europea, aggiornati ogni giorno lavorativo.",

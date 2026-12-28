@@ -455,6 +455,12 @@ export const en: Messages = {
     timeZone: "Time zone",
     savePreferences: "Save preferences",
     saved: "Saved",
+    theme: "Appearance",
+    themeHint:
+      "It applies to this browser. “Device” follows the theme of your phone or computer.",
+    themeSystem: "Device",
+    themeLight: "Light",
+    themeDark: "Dark",
     currentRates: "Rates in use today",
     currentRatesHint:
       "For each currency of your accounts: manual rates take precedence over the reference rates of the European Central Bank, updated every working day.",

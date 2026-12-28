@@ -12,6 +12,7 @@ import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../type
 import { PageHeader } from "../shared/page-header";
 import { SettingsSection } from "../shared/settings-section";
 import { PasswordSettings } from "./password-settings";
+import { ThemeSettings } from "./theme-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
@@ -158,6 +159,8 @@ export default function SettingsPage() {
           }}
         />
       )}
+
+      <ThemeSettings />
 
       <PasswordSettings />
 

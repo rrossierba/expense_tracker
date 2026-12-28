@@ -233,7 +233,8 @@ function ScanStep({
           width={200}
           height={200}
           unoptimized
-          className="rounded-lg border border-line"
+          // Dark on white in both themes, or the apps could not scan it
+          className="rounded-lg border border-line bg-[#ffffff]"
         />
       </div>
       <div className="space-y-4">

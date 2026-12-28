@@ -462,6 +462,12 @@ export const es: Messages = {
     timeZone: "Zona horaria",
     savePreferences: "Guardar preferencias",
     saved: "Guardadas",
+    theme: "Apariencia",
+    themeHint:
+      "Se aplica a este navegador. «Dispositivo» sigue el tema del teléfono o del ordenador.",
+    themeSystem: "Dispositivo",
+    themeLight: "Claro",
+    themeDark: "Oscuro",
     currentRates: "Tipos de cambio en uso hoy",
     currentRatesHint:
       "Para cada moneda de tus cuentas: los tipos manuales tienen prioridad sobre los de referencia del Banco Central Europeo, actualizados cada día laborable.",
