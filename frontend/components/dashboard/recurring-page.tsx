@@ -251,16 +251,16 @@ export default function RecurringPage() {
           description={t.recurring.emptyDescription}
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-xs">
-          <table className="w-full text-sm">
-            <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
+        <div className="overflow-x-auto">
+          <table className="w-full text-[15px]">
+            <thead className="border-b border-line text-left text-muted">
               <tr>
-                <th className="px-5 py-3">{t.recurring.transaction}</th>
-                <th className="px-5 py-3">{t.recurring.frequency}</th>
-                <th className="px-5 py-3">{t.recurring.nextDate}</th>
-                <th className="px-5 py-3">{t.recurring.mode}</th>
-                <th className="px-5 py-3 text-right">{t.common.amount}</th>
-                <th className="px-3 py-3" />
+                <th className="py-2 pr-5 font-normal">{t.recurring.transaction}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.frequency}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.nextDate}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.mode}</th>
+                <th className="py-2 pr-5 font-normal text-right">{t.common.amount}</th>
+                <th className="py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -273,46 +273,46 @@ export default function RecurringPage() {
                 const label = itemLabel(item);
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
-                    <td className="px-5 py-4">
+                    <td className="py-3 pr-5">
                       <p className="font-semibold text-ink">{label}</p>
-                      <p className="text-xs text-muted">
+                      <p className="text-sm text-muted">
                         {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
                       </p>
                     </td>
-                    <td className="px-5 py-4 text-muted">{t.recurring.frequencies[item.frequency]}</td>
-                    <td className="px-5 py-4 text-muted">
+                    <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
+                    <td className="py-3 pr-5 text-muted">
                       {item.is_active
                         ? formatDate(item.next_execution_date)
                         : isFinished
                           ? t.recurring.finished
                           : t.recurring.paused}
                       {isDue && !item.auto_create && (
-                        <span className="ml-2 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
+                        <span className="ml-2 whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
                           {t.recurring.toConfirm}
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-muted">
+                    <td className="py-3 pr-5 text-muted">
                       {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
                     </td>
-                    <td className="px-5 py-4 text-right font-bold text-ink">
+                    <td className="py-3 pr-5 whitespace-nowrap text-right font-semibold tabular-nums">
                       {formatCurrency(item.amount, account?.currency ?? user?.base_currency ?? "EUR")}
                     </td>
-                    <td className="px-3 py-4">
+                    <td className="py-3">
                       <div className="flex justify-end gap-1">
                         {isDue && !item.auto_create && (
                           <>
                             <button
                               title={t.recurring.confirm}
                               onClick={() => confirmItem.mutate(item.id)}
-                              className="rounded-lg p-2 text-action transition hover:bg-action/10"
+                              className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
                             >
                               <Check className="h-4 w-4" />
                             </button>
                             <button
                               title={t.recurring.skip}
                               onClick={() => askSkip(item)}
-                              className="rounded-lg p-2 text-muted transition hover:bg-panel"
+                              className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
                             >
                               <SkipForward className="h-4 w-4" />
                             </button>
@@ -322,7 +322,7 @@ export default function RecurringPage() {
                           <button
                             title={item.is_active ? t.recurring.pause : t.recurring.resume}
                             onClick={() => handleToggle(item)}
-                            className="rounded-lg p-2 text-muted transition hover:bg-panel"
+                            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
                           >
                             {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                           </button>
@@ -330,7 +330,7 @@ export default function RecurringPage() {
                         <button
                           title={t.common.delete}
                           onClick={() => askDelete(item)}
-                          className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -505,7 +505,7 @@ export default function RecurringPage() {
               />
             </Field>
           </div>
-          <label className="flex items-start gap-3 rounded-xl bg-panel p-3 text-sm text-ink">
+          <label className="flex items-start gap-3 rounded-md bg-panel p-3 text-sm text-ink">
             <input
               type="checkbox"
               className="mt-0.5 h-4 w-4 accent-action"
