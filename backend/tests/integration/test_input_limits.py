@@ -228,6 +228,40 @@ async def test_search_with_a_nul_character_is_refused(
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("POST", "/auth/register", r'{"email": "a\ud800@example.com", "password": "Abcdef123456!"}'),
+        ("POST", "/auth/register", r'{"email": "a@example.com", "password": "Abcdef123456!\ud800"}'),
+        ("POST", "/auth/login", r'{"email": "a@example.com", "password": "\ud800"}'),
+        ("POST", "/auth/login", r'{"\ud800": "x"}'),
+        ("PATCH", "/auth/me", r'{"timezone": "\ud800"}'),
+        ("POST", "/accounts", r'{"name": "\ud800"}'),
+        ("POST", "/accounts", '{"name": "x", "initial_balance": NaN}'),
+        ("POST", "/savings-goals", '{"name": "x", "target_amount": Infinity}'),
+    ],
+)
+async def test_values_that_cannot_be_repeated_are_refused(
+    client: AsyncClient, auth_headers: AuthHeaders, method: str, path: str, body: str
+) -> None:
+    """Lone surrogates and non-finite numbers are valid for Python's JSON
+    parser, but cannot be written in a response."""
+    headers = {**auth_headers, "Content-Type": "application/json"}
+    response = await client.request(method, path, content=body, headers=headers)
+    assert response.status_code == 422
+
+
+async def test_validation_errors_do_not_repeat_the_values(client: AsyncClient) -> None:
+    body = {"email": "not-an-email", "password": "private-value"}
+    response = await client.post("/auth/login", json=body)
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["body", "email"]
+    assert error["msg"]
+    assert "input" not in error
+    assert "private-value" not in response.text
+
+
 @pytest.mark.parametrize("path", ["/transactions", "/analytics/summary", "/analytics/categories"])
 @pytest.mark.parametrize("bad", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"])
 async def test_extreme_dates_in_the_filters_are_refused(

@@ -85,7 +85,7 @@ class UserLogin(BaseModel):
     """Credentials of the first login step."""
 
     email: EmailStr
-    password: str
+    password: str = Field(..., max_length=128)
 
 
 class TokenPayload(BaseModel):
