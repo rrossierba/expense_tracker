@@ -3,9 +3,10 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowLeftRight, Plus } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Download, Plus, Upload } from "lucide-react";
 import { accountTypeMeta } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { downloadFile, fileNamePart } from "../../lib/files";
 import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
 import {
   MOVEMENT_KEYS,
@@ -20,9 +21,10 @@ import type { Category } from "../../types/category";
 import type { Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
-import { primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
+import { FormError, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
+import { ImportDialog } from "./import-dialog";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
@@ -89,6 +91,8 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
   // Transaction in the form: null for a new one, undefined while it is closed
   const [editing, setEditing] = useState<Transaction | null | undefined>(undefined);
 
+  const [importing, setImporting] = useState(false);
+
   const timeZone = user?.timezone;
   const today = todayIn(timeZone);
 
@@ -115,6 +119,14 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
         MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       );
     },
+  });
+
+  const exportTransactions = useMutation({
+    mutationFn: () =>
+      downloadFile(
+        `/accounts/${account.id}/transactions/export`,
+        `movimenti-${fileNamePart(account.name)}-${today}.xlsx`
+      ),
   });
 
   const accountsById = useMemo(
@@ -192,7 +204,34 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
         </div>
       </section>
 
-      <h2 className="mt-8 text-2xl font-bold tracking-tight">Movimenti</h2>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold tracking-tight">Movimenti</h2>
+        <div className="flex flex-wrap gap-3">
+          {!account.is_archived && (
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => setImporting(true)}
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" /> Importa da Excel
+            </button>
+          )}
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={exportTransactions.isPending || !days.length}
+            onClick={() => exportTransactions.mutate()}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exportTransactions.isPending ? "Esportazione…" : "Esporta in Excel"}
+          </button>
+        </div>
+      </div>
+      {exportTransactions.isError && (
+        <div className="mt-3">
+          <FormError message={errorMessage(exportTransactions.error)} />
+        </div>
+      )}
       {transactionsQuery.isPending ? (
         <LoadingState />
       ) : transactionsQuery.isError && !days.length ? (
@@ -254,6 +293,14 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
           onClose={() => setEditing(undefined)}
           onSaved={() => setEditing(undefined)}
           onDelete={askDelete}
+        />
+      )}
+      {importing && (
+        <ImportDialog
+          account={account}
+          accounts={accountsById}
+          categories={categoriesById}
+          onClose={() => setImporting(false)}
         />
       )}
       {confirmDialog}

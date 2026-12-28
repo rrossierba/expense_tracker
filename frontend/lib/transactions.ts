@@ -22,6 +22,20 @@ export const MOVEMENT_KEYS = [
   ["budgets"],
 ];
 
+/** What the lists show of a transaction, recorded or still to import. */
+export type Movement = Pick<
+  Transaction,
+  | "account_id"
+  | "destination_account_id"
+  | "category_id"
+  | "type"
+  | "amount"
+  | "exchange_rate"
+  | "date"
+  | "payee"
+  | "description"
+>;
+
 /** Texts that describe a transaction in a list. */
 export interface TransactionTexts {
   /** Payee, or the destination account of a transfer. */
@@ -36,7 +50,7 @@ export interface TransactionTexts {
 
 /** Texts to show for `transaction`, given the user's accounts and categories by id. */
 export function describeTransaction(
-  transaction: Transaction,
+  transaction: Movement,
   accounts: Map<string, Account>,
   categories: Map<string, Category>
 ): TransactionTexts {
@@ -60,7 +74,7 @@ export function describeTransaction(
  * Whether `transaction` is a transfer that `accountId` receives; the account is
  * the source of every other transaction in its list.
  */
-export function isIncomingTransfer(transaction: Transaction, accountId: string): boolean {
+export function isIncomingTransfer(transaction: Movement, accountId: string): boolean {
   return transaction.type === "TRANSFER" && transaction.destination_account_id === accountId;
 }
 
@@ -68,7 +82,7 @@ export function isIncomingTransfer(transaction: Transaction, accountId: string):
  * Change that `transaction` makes to the balance of `accountId`, in the
  * account's currency: a transfer arrives converted with its exchange rate.
  */
-export function balanceChange(transaction: Transaction, accountId: string): number {
+export function balanceChange(transaction: Movement, accountId: string): number {
   const amount = Number(transaction.amount);
   if (isIncomingTransfer(transaction, accountId)) {
     return amount * Number(transaction.exchange_rate);

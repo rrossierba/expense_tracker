@@ -11,6 +11,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "fastapi[standard]>=0.142.2",
     "httpx>=0.29.0",
+    "openpyxl>=3.1.5",
     "pwdlib[argon2]>=0.4.2",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -70,5 +71,5 @@ check_untyped_defs = true
 ignore_missing_imports = false
 
 [[tool.mypy.overrides]]
-module = ["dateutil.*", "defusedxml.*", "testcontainers.*"]
+module = ["dateutil.*", "defusedxml.*", "openpyxl.*", "testcontainers.*"]
 ignore_missing_imports = true

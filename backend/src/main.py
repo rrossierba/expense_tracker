@@ -27,6 +27,7 @@ from src.modules.budgets.router import router as budgets_router
 from src.modules.categories.router import router as categories_router
 from src.modules.exchange_rates.router import router as exchange_rates_router
 from src.modules.exchange_rates.service import run_ecb_updater
+from src.modules.transaction_files.router import router as transaction_files_router
 from src.modules.transactions.router import router as transactions_router
 from src.modules.transactions.service import run_recurring_scheduler
 
@@ -142,6 +143,7 @@ app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
 app.include_router(accounts_router, prefix=settings.API_V1_PREFIX)
 app.include_router(categories_router, prefix=settings.API_V1_PREFIX)
 app.include_router(transactions_router, prefix=settings.API_V1_PREFIX)
+app.include_router(transaction_files_router, prefix=settings.API_V1_PREFIX)
 app.include_router(budgets_router, prefix=settings.API_V1_PREFIX)
 app.include_router(analytics_router, prefix=settings.API_V1_PREFIX)
 app.include_router(exchange_rates_router, prefix=settings.API_V1_PREFIX)

@@ -358,6 +358,27 @@ surface as frontend type-checking errors.
   occurrences; the others wait in *Recurring* for the user to confirm or skip
   them. Monthly items keep their day (31 January, 28 February, 31 March).
 
+## Excel import and export
+
+The page of an account exports its transactions to an `.xlsx` file and imports
+them from one with the same columns (`backend/src/modules/transaction_files/`).
+Only `Data`, `Tipo` and `Importo` are required; the page also offers an empty
+template with drop-down lists.
+
+- **Nothing is recorded before the confirmation.** The preview shows the rows
+  with errors, which are left out, and the probable duplicates (same day, type,
+  accounts, amount and payee as a recorded transaction), which the user can
+  include one by one. The import records all the chosen rows or none.
+- **Amounts** are always positive and in the currency of the source account;
+  `Tipo` decides the sign. `Trasferimento ricevuto` is a transfer whose source
+  is `Altro conto`. `Cambio` is needed only between different currencies.
+- **Categories** are matched by name, subcategories also as `Parent > Name`. An
+  unknown one is not created: the transaction is imported without a category.
+- **Dates** are in the user's time zone; without a time they become noon.
+- Tags, receipts and the cleared flag are not in the file.
+- **Limits:** 2 MB and 5,000 rows per file. Files are not stored; their XML is
+  parsed with defusedxml, and texts are never written as formulas.
+
 ## Production
 
 `compose.prod.yaml` builds the `prod` targets of the Dockerfiles: no dev
