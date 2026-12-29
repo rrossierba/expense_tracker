@@ -6,7 +6,7 @@ import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "l
 import { api } from "../../lib/api-client";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
-import { todayIn } from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type {
@@ -313,6 +313,69 @@ export default function RecurringPage() {
       onConfirm: () => deleteItem.mutateAsync(item.id),
     });
 
+  /** Due, and waiting for the user to confirm or skip it. */
+  const needsConfirmation = (item: RecurringTransaction) =>
+    item.is_active && !item.auto_create && item.next_execution_date <= today;
+  const nextDateText = (item: RecurringTransaction) => {
+    if (item.is_active) return formatDate(item.next_execution_date);
+    return isFinished(item) ? t.recurring.finished : t.recurring.paused;
+  };
+  const amountText = (item: RecurringTransaction) =>
+    formatCurrency(
+      item.amount,
+      accountsById.get(item.account_id)?.currency ?? user?.base_currency ?? "EUR"
+    );
+  const toConfirmBadge = (
+    <span className="whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
+      {t.recurring.toConfirm}
+    </span>
+  );
+  const renderActions = (item: RecurringTransaction) => (
+    <div className="flex justify-end gap-1">
+      {needsConfirmation(item) && (
+        <>
+          <button
+            title={t.recurring.confirm}
+            onClick={() => confirmItem.mutate(item.id)}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
+          >
+            <Check className="h-4 w-4" />
+          </button>
+          <button
+            title={t.recurring.skip}
+            onClick={() => askSkip(item)}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+          >
+            <SkipForward className="h-4 w-4" />
+          </button>
+        </>
+      )}
+      {!isFinished(item) && (
+        <button
+          title={item.is_active ? t.recurring.pause : t.recurring.resume}
+          onClick={() => handleToggle(item)}
+          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+        >
+          {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+        </button>
+      )}
+      <button
+        title={t.recurring.edit}
+        onClick={() => openForm(item)}
+        className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+      >
+        <Pencil className="h-4 w-4" />
+      </button>
+      <button
+        title={t.common.delete}
+        onClick={() => askDelete(item)}
+        className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
   const items = recurringQuery.data ?? [];
   const actionError = [confirmItem, skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
 
@@ -342,102 +405,79 @@ export default function RecurringPage() {
           description={t.recurring.emptyDescription}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-[15px]">
-            <thead className="border-b border-line text-left text-muted">
-              <tr>
-                <th className="py-2 pr-5 font-normal">{t.recurring.transaction}</th>
-                <th className="py-2 pr-5 font-normal">{t.recurring.frequency}</th>
-                <th className="py-2 pr-5 font-normal">{t.recurring.nextDate}</th>
-                <th className="py-2 pr-5 font-normal">{t.recurring.mode}</th>
-                <th className="py-2 pr-5 font-normal text-right">{t.common.amount}</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {items.map((item) => {
-                const account = accountsById.get(item.account_id);
-                const isDue = item.is_active && item.next_execution_date <= today;
-                const finished = isFinished(item);
-                const label = itemLabel(item);
-                return (
-                  <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
-                    <td className="py-3 pr-5">
-                      <p className="font-semibold text-ink">{label}</p>
-                      <p className="text-sm text-muted">
-                        {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
-                      </p>
-                    </td>
-                    <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
-                    <td className="py-3 pr-5 text-muted">
-                      {item.is_active
-                        ? formatDate(item.next_execution_date)
-                        : finished
-                          ? t.recurring.finished
-                          : t.recurring.paused}
-                      {isDue && !item.auto_create && (
-                        <span className="ml-2 whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
-                          {t.recurring.toConfirm}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 pr-5 text-muted">
-                      {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
-                    </td>
-                    <td className="py-3 pr-5 whitespace-nowrap text-right font-semibold tabular-nums">
-                      {formatCurrency(item.amount, account?.currency ?? user?.base_currency ?? "EUR")}
-                    </td>
-                    <td className="py-3">
-                      <div className="flex justify-end gap-1">
-                        {isDue && !item.auto_create && (
-                          <>
-                            <button
-                              title={t.recurring.confirm}
-                              onClick={() => confirmItem.mutate(item.id)}
-                              className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
-                            >
-                              <Check className="h-4 w-4" />
-                            </button>
-                            <button
-                              title={t.recurring.skip}
-                              onClick={() => askSkip(item)}
-                              className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
-                            >
-                              <SkipForward className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
-                        {!finished && (
-                          <button
-                            title={item.is_active ? t.recurring.pause : t.recurring.resume}
-                            onClick={() => handleToggle(item)}
-                            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
-                          >
-                            {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                          </button>
-                        )}
-                        <button
-                          title={t.recurring.edit}
-                          onClick={() => openForm(item)}
-                          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          title={t.common.delete}
-                          onClick={() => askDelete(item)}
-                          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {/* The columns do not fit on narrow screens: one block for each item */}
+          <ul className="divide-y divide-line border-y border-line text-[15px] xl:hidden">
+            {items.map((item) => (
+              <li key={item.id} className={cn("py-3", !item.is_active && "opacity-50")}>
+                <div className="flex items-baseline justify-between gap-4">
+                  <p className="min-w-0 font-semibold text-ink wrap-anywhere">{itemLabel(item)}</p>
+                  <p className="shrink-0 font-semibold tabular-nums">{amountText(item)}</p>
+                </div>
+                <p className="text-sm text-muted wrap-anywhere">
+                  {typeLabels[item.type]} ·{" "}
+                  {accountsById.get(item.account_id)?.name ?? t.common.unknownAccount}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-x-4">
+                  <div className="text-sm text-muted">
+                    <p>
+                      {t.recurring.frequencies[item.frequency]} · {nextDateText(item)}
+                    </p>
+                    <p>
+                      {needsConfirmation(item)
+                        ? toConfirmBadge
+                        : item.auto_create
+                          ? t.recurring.automatic
+                          : t.recurring.withConfirmation}
+                    </p>
+                  </div>
+                  <div className="-mr-3.5 ml-auto">{renderActions(item)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto xl:block">
+            <table className="w-full text-[15px]">
+              <thead className="border-b border-line text-left text-muted">
+                <tr>
+                  <th className="py-2 pr-5 font-normal">{t.recurring.transaction}</th>
+                  <th className="py-2 pr-5 font-normal">{t.recurring.frequency}</th>
+                  <th className="py-2 pr-5 font-normal">{t.recurring.nextDate}</th>
+                  <th className="py-2 pr-5 font-normal">{t.recurring.mode}</th>
+                  <th className="py-2 pr-5 font-normal text-right">{t.common.amount}</th>
+                  <th className="py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {items.map((item) => {
+                  const account = accountsById.get(item.account_id);
+                  return (
+                    <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
+                      <td className="py-3 pr-5">
+                        <p className="font-semibold text-ink">{itemLabel(item)}</p>
+                        <p className="text-sm text-muted">
+                          {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
+                        </p>
+                      </td>
+                      <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
+                      <td className="py-3 pr-5 text-muted">
+                        {nextDateText(item)}
+                        {needsConfirmation(item) && <span className="ml-2">{toConfirmBadge}</span>}
+                      </td>
+                      <td className="py-3 pr-5 text-muted">
+                        {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
+                      </td>
+                      <td className="py-3 pr-5 whitespace-nowrap text-right font-semibold tabular-nums">
+                        {amountText(item)}
+                      </td>
+                      <td className="py-3">{renderActions(item)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       <Modal
