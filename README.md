@@ -342,10 +342,11 @@ surface as frontend type-checking errors.
 - **Currencies.** Every account has its own currency; totals, budgets and
   charts are converted into the user's base currency. Rates come from the ECB
   euro reference rates, downloaded at startup and every 6 hours
-  (`EXCHANGE_RATES_ECB_ENABLED`), and from manual rates entered in *Settings*,
-  which take precedence. Income and expenses of a period use the rate of the
-  period's last day, balances today's rate. A currency without any rate is
-  left out of the totals and listed in `unconverted_currencies`.
+  (`EXCHANGE_RATES_ECB_ENABLED`; the first time the whole history since 1999,
+  about 60 MB in the database), and from manual rates entered in *Settings*,
+  which take precedence from their date on. Income and expenses use the rate of
+  their day, balances today's rate. A currency without any rate is left out of
+  the totals and listed in `unconverted_currencies`.
 - **Transfers across currencies** carry an `exchange_rate`: the destination
   account receives `amount × exchange_rate`. Between accounts in the same
   currency, and for income and expenses, the rate must be 1.

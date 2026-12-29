@@ -1,12 +1,13 @@
 """Exchange rates: ECB reference rates plus per-user manual rates.
 
-Conversion rules (see RateBook.rate):
-1. A manual rate of the user for the pair, direct or inverse, wins.
-2. Otherwise the ECB rates are crossed through EUR.
-For each source the rate used is the latest one on or before the requested
-date; if all known rates are later, the earliest one is used. When no rate is
-known at all the conversion returns None and callers report the currency as
-unconverted instead of adding amounts in different currencies.
+Conversion rules (see RateBook.rate), for the rates of a given day:
+1. A manual rate of the user for the pair, direct or inverse, applies from its
+   date on, until a more recent one.
+2. Before that, the ECB rates are crossed through EUR: the latest ones on or
+   before the day, since none are published on weekends and holidays.
+3. If all known rates are later, the earliest one is used, manual ones first.
+When no rate is known at all the conversion returns None and callers report the
+currency as unconverted instead of adding amounts in different currencies.
 """
 
 import asyncio
@@ -15,12 +16,12 @@ import logging
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 import httpx
 from defusedxml import ElementTree
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,8 +31,11 @@ from src.modules.exchange_rates.schemas import ManualRateCreate
 
 logger = logging.getLogger(__name__)
 
-ECB_DAILY_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
-ECB_HISTORY_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+ECB_RECENT_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+ECB_HISTORY_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml"
+ECB_RECENT_DAYS = 80  # days surely covered by the recent file, with some margin
+# The history starts on 1999-01-04: a later first day means it is not stored yet
+ECB_HISTORY_STORED_BEFORE = date(2000, 1, 1)
 ECB_UPDATE_INTERVAL_SECONDS = 6 * 60 * 60  # the ECB publishes once a day, ~16:00 CET
 CENT = Decimal("0.01")
 
@@ -107,6 +111,7 @@ class RateBook:
 
         direct = self._manual.get((source, target))
         inverse = self._manual.get((target, source))
+        manual: AppliedRate | None = None
         candidates = []
         if direct and (found := direct.at(on)):
             candidates.append((found[1], found[0]))
@@ -114,15 +119,22 @@ class RateBook:
             candidates.append((found[1], Decimal(1) / found[0]))
         if candidates:
             # Prefer the most recent manual rate not after `on`
-            not_after = [c for c in candidates if c[0] <= on] or candidates
-            rate_date, rate = max(not_after, key=lambda c: c[0])
-            return AppliedRate(rate, rate_date, RateSource.MANUAL)
+            in_force = [c for c in candidates if c[0] <= on]
+            if in_force:
+                rate_date, rate = max(in_force, key=lambda c: c[0])
+            else:
+                rate_date, rate = min(candidates, key=lambda c: c[0])
+            manual = AppliedRate(rate, rate_date, RateSource.MANUAL)
+            if in_force:
+                return manual
 
         source_eur = self._per_eur(source, on)
         target_eur = self._per_eur(target, on)
         if source_eur is None or target_eur is None:
-            return None
+            return manual
         dates = [d for d in (source_eur[1], target_eur[1]) if d is not None]
+        if manual and any(d > on for d in dates):
+            return manual
         return AppliedRate(
             target_eur[0] / source_eur[0], min(dates) if dates else None, RateSource.ECB
         )
@@ -144,42 +156,75 @@ class RateBook:
 class MoneyTotal:
     """Sum of amounts in several currencies, converted into one target currency."""
 
-    def __init__(self, book: RateBook, target: str, on: date) -> None:
+    def __init__(self, book: RateBook, target: str) -> None:
         self.book = book
         self.target = target
-        self.on = on
-        self.total = Decimal("0.00")
         self.unconverted: set[str] = set()
+        self._sum = Decimal(0)
 
-    def add(self, amount: Decimal, currency: str) -> Decimal | None:
-        """Add `amount` in `currency` to the total.
+    @property
+    def total(self) -> Decimal:
+        """The sum, rounded to cents only here: it does not depend on how the
+        amounts were grouped, so different views show the same total."""
+        return self._sum.quantize(CENT)
+
+    def add(self, amount: Decimal, currency: str, on: date) -> Decimal | None:
+        """Add `amount` in `currency` to the total, at the rate of the day `on`.
 
         Returns:
-            The converted amount, or None if it could not be converted: the
-            currency is then recorded in `unconverted` and the total is unchanged.
+            The converted amount rounded to cents, or None if it could not be
+            converted: the currency is then recorded in `unconverted` and the
+            total is unchanged.
         """
-        converted = self.book.convert(amount, currency, self.target, self.on)
-        if converted is None:
+        applied = self.book.rate(currency, self.target, on)
+        if applied is None:
             self.unconverted.add(currency)
-        else:
-            self.total += converted
-        return converted
+            return None
+        converted = amount * applied.rate
+        self._sum += converted
+        return converted.quantize(CENT)
 
 
 async def load_rate_book(
-    db: AsyncSession, user_id: uuid.UUID, currencies: set[str]
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    currencies: set[str],
+    since: date | None = None,
 ) -> RateBook:
-    """All the rates needed to convert between `currencies` for one user."""
+    """The rates needed to convert between `currencies` for one user, on any day
+    from `since` (default and at most today) on.
+
+    Older ECB rates are not loaded: the history has thousands for each currency.
+    """
     wanted = {c.upper() for c in currencies}
     if len(wanted) <= 1:
         return RateBook([])
-    stmt = select(ExchangeRate).where(
-        (ExchangeRate.user_id == user_id)
-        | (
-            ExchangeRate.user_id.is_(None)
-            & (ExchangeRate.source == RateSource.ECB)
-            & ExchangeRate.quote_currency.in_(wanted)
+    today = datetime.now(UTC).date()
+    since = min(since, today) if since else today
+    is_ecb = (
+        ExchangeRate.user_id.is_(None)
+        & (ExchangeRate.source == RateSource.ECB)
+        & (ExchangeRate.base_currency == "EUR")
+        & ExchangeRate.quote_currency.in_(wanted)
+    )
+    # The rate in force on `since` can be from an earlier day
+    first = (
+        select(
+            ExchangeRate.quote_currency.label("currency"),
+            func.max(ExchangeRate.rate_date).label("day"),
         )
+        .where(is_ecb, ExchangeRate.rate_date <= since)
+        .group_by(ExchangeRate.quote_currency)
+        .subquery()
+    )
+    stmt = (
+        select(ExchangeRate)
+        .outerjoin(first, first.c.currency == ExchangeRate.quote_currency)
+        .where(
+            (ExchangeRate.user_id == user_id)
+            | (is_ecb & (ExchangeRate.rate_date >= func.coalesce(first.c.day, since)))
+        )
+        .order_by(ExchangeRate.rate_date)
     )
     return RateBook(list((await db.execute(stmt)).scalars().all()))
 
@@ -242,14 +287,27 @@ async def store_ecb_rates(
 
 
 async def update_ecb_rates(db: AsyncSession, client: httpx.AsyncClient) -> int:
-    """Download the latest ECB rates (the last 90 days on the first run)."""
-    has_rates = await db.scalar(
-        select(ExchangeRate.id).where(ExchangeRate.source == RateSource.ECB).limit(1)
-    )
-    url = ECB_DAILY_URL if has_rates else ECB_HISTORY_URL
+    """Download the ECB rates that are missing.
+
+    Usually the last 90 days, which also fills the days when the app was off.
+    The whole history (since 1999) if it is not stored yet, or if the app was
+    off for longer than that.
+    """
+    oldest, newest = (
+        await db.execute(
+            select(
+                func.min(ExchangeRate.rate_date), func.max(ExchangeRate.rate_date)
+            ).where(ExchangeRate.source == RateSource.ECB)
+        )
+    ).one()
+    recent_start = datetime.now(UTC).date() - timedelta(days=ECB_RECENT_DAYS)
+    has_history = oldest is not None and oldest < ECB_HISTORY_STORED_BEFORE
+    url = ECB_RECENT_URL if has_history and newest >= recent_start else ECB_HISTORY_URL
     response = await client.get(url, timeout=30)
     response.raise_for_status()
-    return await store_ecb_rates(db, parse_ecb_xml(response.content))
+    # In a thread: the whole history takes long enough to delay the requests
+    rates = await asyncio.to_thread(parse_ecb_xml, response.content)
+    return await store_ecb_rates(db, rates)
 
 
 async def run_ecb_updater() -> None:
