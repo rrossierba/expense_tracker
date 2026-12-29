@@ -1,7 +1,7 @@
 import { ViewTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { readablePair } from "../../lib/colors";
-import { cn } from "../../lib/utils";
+import { cn, fitAmount } from "../../lib/utils";
 import { Rosette } from "../shared/rosette";
 
 type NoteSize = "small" | "medium" | "large";
@@ -13,19 +13,19 @@ function sizeClasses(size: NoteSize) {
       return {
         note: "min-h-44 sm:min-h-56 sm:px-7 sm:py-6",
         rosette: "-right-24 -top-28 h-110 w-110",
-        amount: "text-[34px] sm:text-[48px]",
+        amount: "[--amount-size:34px] sm:[--amount-size:48px]",
       };
     case "medium":
       return {
         note: "min-h-32 sm:min-h-48 sm:px-6 sm:py-5",
         rosette: "-right-20 -top-20 h-85 w-85",
-        amount: "text-[28px] sm:text-[34px]",
+        amount: "[--amount-size:28px] sm:[--amount-size:34px]",
       };
     default:
       return {
         note: "min-h-26 sm:min-h-36",
         rosette: "-right-18 -top-14 h-65 w-65",
-        amount: "text-[25px]",
+        amount: "[--amount-size:25px]",
       };
   }
 }
@@ -84,12 +84,13 @@ export function AccountNote({
           <span className="font-semibold wrap-anywhere">{title}</span>
           {action && <span className="relative z-10 -mr-2 -mt-1.5">{action}</span>}
         </div>
-        <div className="relative">
+        <div className="@container relative">
           <b
             className={cn(
-              "block leading-tight tracking-tight tabular-nums font-stretch-[112%]",
+              "block whitespace-nowrap leading-tight tracking-tight tabular-nums font-stretch-[112%]",
               classes.amount
             )}
+            style={fitAmount(amount)}
           >
             {amount}
           </b>

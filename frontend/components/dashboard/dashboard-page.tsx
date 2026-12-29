@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { describeTransaction } from "../../lib/transactions";
-import { cn, todayIn } from "../../lib/utils";
+import { cn, fitAmount, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type {
   AccountBalance,
@@ -60,6 +60,8 @@ export default function DashboardPage() {
     ]),
   ];
 
+  const netWorth = formatCurrency(summaryQuery.data?.net_worth ?? 0, baseCurrency);
+
   return (
     <>
       {/* As wide as the page: it leaves the content column of the layout */}
@@ -112,7 +114,8 @@ export default function DashboardPage() {
             {dueRecurring > 0 && (
               <p className="rounded-md bg-upcoming px-4 py-3">
                 {t.dashboard.dueRecurring(dueRecurring)}{" "}
-                <Link href="/recurring" className={linkClass}>
+                {/* The padding only makes it easier to tap: it takes no space */}
+                <Link href="/recurring" className={cn(linkClass, "py-3.5")}>
                   {t.dashboard.toRecurring}
                 </Link>
               </p>
@@ -120,7 +123,7 @@ export default function DashboardPage() {
             {unconvertedCurrencies.length > 0 && (
               <p className="rounded-md bg-warning/10 px-4 py-3 text-warning">
                 {t.dashboard.missingRates(unconvertedCurrencies.join(", "), baseCurrency)}{" "}
-                <Link href="/settings" className="font-medium underline">
+                <Link href="/settings" className="py-3.5 font-medium underline">
                   {t.dashboard.addRate}
                 </Link>
               </p>
@@ -128,14 +131,17 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <section>
+        <section className="@container">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <h2 className="text-xl font-bold">{t.dashboard.accounts}</h2>
             {summaryQuery.data && (
               <p>
                 {t.dashboard.netWorth}{" "}
-                <b className="whitespace-nowrap text-2xl tabular-nums font-stretch-[115%]">
-                  {formatCurrency(summaryQuery.data.net_worth, baseCurrency)}
+                <b
+                  className="whitespace-nowrap leading-8 tabular-nums font-stretch-[115%] [--amount-size:1.5rem]"
+                  style={fitAmount(netWorth)}
+                >
+                  {netWorth}
                 </b>
               </p>
             )}
@@ -190,7 +196,7 @@ function MonthRecap({ flow }: { flow: DailyFlowResponse | undefined }) {
           </dd>
         </div>
       ))}
-      <div className="mt-2 flex items-center justify-between border-t border-control pt-3.5 md:mt-0 md:block md:border-l md:border-t-0 md:pl-7 xl:pl-11 md:pt-0">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-control pt-3.5 md:mt-0 md:block md:border-l md:border-t-0 md:pl-7 xl:pl-11 md:pt-0">
         <dt className="text-[15px] font-semibold">{t.dashboard.monthEnd}</dt>
         <dd className="whitespace-nowrap text-[28px] font-bold leading-none tracking-tight tabular-nums font-stretch-[115%] md:mt-1 md:text-[40px]">
           {flow ? formatSigned(flow.projected_net, flow.base_currency, "negative") : "…"}
@@ -256,7 +262,7 @@ function SectionHeader({ title, href, link }: { title: string; href: string; lin
   return (
     <div className="flex items-baseline justify-between gap-4">
       <h2 className="text-xl font-bold">{title}</h2>
-      <Link href={href} className={cn(linkClass, "py-2 text-sm")}>
+      <Link href={href} className={cn(linkClass, "-my-1 py-3 text-sm")}>
         {link}
       </Link>
     </div>

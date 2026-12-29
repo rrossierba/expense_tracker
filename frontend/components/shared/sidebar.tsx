@@ -43,6 +43,12 @@ const getNavItems = ({ nav }: Messages) => [
 export function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
+  const [shownPath, setShownPath] = useState(pathname);
+  // Also after a link of the page under the menu, or the back button
+  if (pathname !== shownPath) {
+    setShownPath(pathname);
+    setIsOpen(false);
+  }
   const { user, logout } = useAuth();
   const { t } = useI18n();
   const items = getNavItems(t);
