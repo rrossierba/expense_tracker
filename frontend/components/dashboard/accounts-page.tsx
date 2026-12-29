@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, Landmark, Plus } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
+import { fitAmount } from "../../lib/utils";
 import type { Messages } from "../../lib/i18n/messages";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
 import type { DashboardSummary } from "../../types/analytics";
@@ -116,6 +117,9 @@ export default function AccountsPage() {
   };
 
   const missingRates = summaryQuery.data?.unconverted_currencies ?? [];
+  const total = summaryQuery.data
+    ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
+    : "—";
 
   return (
     <div className="space-y-8">
@@ -129,12 +133,13 @@ export default function AccountsPage() {
         }
       />
 
-      <section>
+      <section className="@container">
         <p className="text-muted">{t.accounts.total}</p>
-        <p className="mt-1 text-[34px] font-bold leading-tight tracking-tight tabular-nums font-stretch-[115%] sm:text-[44px]">
-          {summaryQuery.data
-            ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
-            : "—"}
+        <p
+          className="mt-1 whitespace-nowrap font-bold leading-tight tracking-tight tabular-nums font-stretch-[115%] [--amount-size:34px] sm:[--amount-size:44px]"
+          style={fitAmount(total)}
+        >
+          {total}
         </p>
         <p className="mt-1 text-[15px] text-muted">
           {summaryQuery.isError ? t.accounts.totalError : t.accounts.totalHint}
