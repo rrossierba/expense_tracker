@@ -43,3 +43,6 @@ export type RecurringTransactionCreatePayload = Omit<
 export type RecurringTransactionUpdatePayload =
   components["schemas"]["RecurringTransactionUpdate"];
 
+export type ImportPreview = components["schemas"]["ImportPreview"];
+export type ImportRow = components["schemas"]["ImportRow"];
+export type ImportResult = components["schemas"]["ImportResult"];

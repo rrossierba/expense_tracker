@@ -133,7 +133,8 @@ class RecurringTransactionCreate(RecurringTransactionBase, InputModel):
         """Default `next_execution_date` to `start_date` and check the date order.
 
         Raises:
-            ValueError: if `next_execution_date` or `end_date` is before `start_date`.
+            ValueError: if `next_execution_date` or `end_date` is before
+                `start_date`, or `next_execution_date` is after `end_date`.
         """
         if self.next_execution_date is None:
             self.next_execution_date = self.start_date
@@ -141,6 +142,8 @@ class RecurringTransactionCreate(RecurringTransactionBase, InputModel):
             raise ValueError("next_execution_date cannot be before start_date")
         if self.end_date is not None and self.end_date < self.start_date:
             raise ValueError("end_date cannot be before start_date")
+        if self.end_date is not None and self.next_execution_date > self.end_date:
+            raise ValueError("next_execution_date cannot be after end_date")
         return self
 
 

@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
-import { cn, formatCurrency, monthName } from "../../lib/utils";
+import { cn } from "../../lib/utils";
 import type { MonthlyTrendResponse } from "../../types/analytics";
+import { useI18n } from "../providers/i18n-provider";
 
 /**
  * The last 12 months as bars, as high as their expenses; a click selects one.
@@ -17,6 +18,7 @@ export function MonthPicker({
   selected: string | null;
   onSelect: (month: string) => void;
 }) {
+  const { t, formatCurrency, monthName } = useI18n();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const { data } = useQuery<MonthlyTrendResponse>({
     queryKey: ["analytics-trends"],
@@ -40,19 +42,19 @@ export function MonthPicker({
     <div
       ref={scrollerRef}
       role="group"
-      aria-label="Mesi, con le spese di ognuno"
+      aria-label={t.transactions.months}
       className="-mx-5 grid min-h-25 auto-cols-[minmax(3.5rem,1fr)] grid-flow-col gap-1 overflow-x-auto px-5 py-1 sm:-mx-1 sm:px-1"
     >
       {months.map(({ month, year, expense }) => {
         const isSelected = month === selected;
-        const name = monthName(`${month}-01`);
+        const spent = t.transactions.spentAmount(formatCurrency(expense, data?.base_currency));
         return (
           <button
             key={month}
             type="button"
             aria-pressed={isSelected}
-            aria-label={`${name} ${year}, ${formatCurrency(expense, data?.base_currency)} spesi`}
-            title={`${formatCurrency(expense, data?.base_currency)} spesi`}
+            aria-label={`${monthName(`${month}-01`)} ${year}, ${spent}`}
+            title={spent}
             onClick={() => onSelect(month)}
             className={cn(
               "flex flex-col items-center gap-1.5 rounded-md px-0.5 pb-1.5 pt-2 text-sm hover:bg-panel",
@@ -68,7 +70,7 @@ export function MonthPicker({
                 style={{ height: `${(expense / highest) * 100}%` }}
               />
             </span>
-            {name.slice(0, 3).toLowerCase()}
+            {monthName(`${month}-01`, "short")}
           </button>
         );
       })}

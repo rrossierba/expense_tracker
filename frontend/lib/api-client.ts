@@ -46,12 +46,14 @@ export class ApiClientError extends Error {
  *
  * `params` with null, undefined or empty values are left out of the URL.
  * `skipAuth` disables the session refresh on 401; `authRetried` marks the
- * single retry after a refresh or a new CSRF token.
+ * single retry after a refresh or a new CSRF token. `asBlob` returns the body
+ * as a file instead of parsing it as JSON.
  */
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | null | undefined>;
   skipAuth?: boolean;
   authRetried?: boolean;
+  asBlob?: boolean;
 }
 
 // --- CSRF ---------------------------------------------------------------------
@@ -151,7 +153,8 @@ function refreshSessionOnce(): Promise<void> {
 }
 
 /**
- * Call the backend API and return the parsed JSON body (null for 204).
+ * Call the backend API and return the parsed JSON body (null for 204), or the
+ * file with `asBlob`.
  *
  * Requests carry the session cookies and, for writes, the CSRF token. On a
  * 401 the session is refreshed once and the request retried; on a 403 for
@@ -168,6 +171,7 @@ export async function apiClient<T = unknown>(
     params,
     skipAuth = false,
     authRetried = false,
+    asBlob = false,
     headers = {},
     ...customConfig
   } = options;
@@ -252,10 +256,13 @@ export async function apiClient<T = unknown>(
     return null as unknown as T;
   }
 
-  return response.json();
+  return asBlob ? ((await response.blob()) as T) : response.json();
 }
 
-/** Shorthands of {@link apiClient} per HTTP method; request bodies are sent as JSON. */
+/**
+ * Shorthands of {@link apiClient} per HTTP method; request bodies are sent as
+ * JSON, except the file of `upload`.
+ */
 export const api = {
   get: <T = unknown>(endpoint: string, options?: RequestOptions) =>
     apiClient<T>(endpoint, { ...options, method: "GET" }),
@@ -283,4 +290,15 @@ export const api = {
 
   delete: <T = unknown>(endpoint: string, options?: RequestOptions) =>
     apiClient<T>(endpoint, { ...options, method: "DELETE" }),
+
+  /** Get a file. */
+  download: (endpoint: string) => apiClient<Blob>(endpoint, { method: "GET", asBlob: true }),
+
+  /** Send a file as the request body. */
+  upload: <T = unknown>(endpoint: string, file: Blob, contentType: string) =>
+    apiClient<T>(endpoint, {
+      method: "POST",
+      body: file,
+      headers: { "Content-Type": contentType },
+    }),
 };

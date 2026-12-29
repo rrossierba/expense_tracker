@@ -284,14 +284,14 @@ async def get_current_user_profile(
 @router.patch(
     "/me",
     response_model=UserResponse,
-    summary="Update the current user's preferences (base currency, time zone)",
+    summary="Update the current user's preferences (base currency, time zone, language)",
 )
 async def update_current_user_profile(
     user_in: UserUpdate,
     current_user: CurrentUser,
     db: DBSession,
 ) -> UserResponse:
-    """Change the base currency and/or time zone of the current user."""
+    """Change the base currency, time zone and/or language of the current user."""
     user = await auth_service.update_profile(db, current_user, user_in)
     return UserResponse.model_validate(user)
 

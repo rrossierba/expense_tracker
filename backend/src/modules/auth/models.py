@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.database import Base, TimestampMixin
+from src.core.languages import DEFAULT_LANGUAGE
 
 if TYPE_CHECKING:
     from src.modules.accounts.models import Account
@@ -47,6 +48,13 @@ class User(Base, TimestampMixin):
         String(64),
         default="UTC",
         nullable=False,
+    )
+    language: Mapped[str] = mapped_column(
+        String(2),
+        default=DEFAULT_LANGUAGE,
+        server_default=DEFAULT_LANGUAGE,
+        nullable=False,
+        comment="Language of the interface and of the Excel files",
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean,

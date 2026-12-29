@@ -2,14 +2,14 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BadRequestException, NotFoundException
-from src.core.periods import month_bounds, user_zone, year_bounds
+from src.core.periods import local_day, month_bounds, user_zone, year_bounds
 from src.modules.accounts.models import Account
 from src.modules.auth.models import User
 from src.modules.budgets.models import Budget, BudgetPeriod, SavingsGoal
@@ -47,6 +47,8 @@ async def _compute_spent(
 ) -> dict[uuid.UUID, Decimal]:
     """Expenses of the current period of each budget, in the base currency.
 
+    Each expense is converted at the rate of its day.
+
     A budget on a category also counts its subcategories; a budget without a
     category counts all expenses. One query per budget period (at most two),
     whatever the number of budgets.
@@ -54,15 +56,23 @@ async def _compute_spent(
     if not budgets:
         return {}
     base = user.base_currency
-    book = await load_rate_book(db, user.id, await user_currencies(db, user.id) | {base})
+    tz = user_zone(user.timezone)
+    bounds = {period: _period_bounds(period, user) for period in {b.period for b in budgets}}
+    book = await load_rate_book(
+        db,
+        user.id,
+        await user_currencies(db, user.id) | {base},
+        min(start for start, _ in bounds.values()).astimezone(tz).date(),
+    )
+    day = local_day(Transaction.date, tz)
     spent: dict[uuid.UUID, Decimal] = {}
 
-    for period in {budget.period for budget in budgets}:
-        start, end = _period_bounds(period, user)
+    for period, (start, end) in bounds.items():
         stmt = (
             select(
                 Transaction.category_id,
                 Category.parent_id,
+                day,
                 Account.currency,
                 func.sum(Transaction.amount),
             )
@@ -74,21 +84,20 @@ async def _compute_spent(
                 Transaction.date >= start,
                 Transaction.date <= end,
             )
-            .group_by(Transaction.category_id, Category.parent_id, Account.currency)
+            .group_by(Transaction.category_id, Category.parent_id, day, Account.currency)
         )
         rows = (await db.execute(stmt)).all()
-        rate_day = min(end.astimezone(user_zone(user.timezone)).date(), datetime.now(UTC).date())
 
         for budget in budgets:
             if budget.period != period:
                 continue
-            total = MoneyTotal(book, base, rate_day)
-            for category_id, parent_id, currency, amount in rows:
+            total = MoneyTotal(book, base)
+            for category_id, parent_id, on, currency, amount in rows:
                 if budget.category_id is None or budget.category_id in (
                     category_id,
                     parent_id,
                 ):
-                    total.add(Decimal(amount), currency)
+                    total.add(Decimal(amount), currency, on)
             spent[budget.id] = total.total
     return spent
 

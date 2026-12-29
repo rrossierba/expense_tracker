@@ -3,22 +3,14 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Archive,
-  Banknote,
-  Building2,
-  CreditCard,
-  Landmark,
-  Plus,
-  TrendingUp,
-  WalletCards,
-} from "lucide-react";
+import { Archive, Landmark, Plus } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
-import { formatCurrency } from "../../lib/utils";
+import { DEFAULT_COLOR } from "../../lib/colors";
+import type { Messages } from "../../lib/i18n/messages";
 import type { Account, AccountCreatePayload, AccountType } from "../../types/account";
 import type { DashboardSummary } from "../../types/analytics";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -31,32 +23,25 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { AccountNote } from "./account-note";
 
-const accountTypes: Array<{ value: AccountType; label: string }> = [
-  { value: "CHECKING", label: "Conto corrente" },
-  { value: "SAVINGS", label: "Conto risparmio" },
-  { value: "CREDIT_CARD", label: "Carta di credito" },
-  { value: "CASH", label: "Contanti" },
-  { value: "INVESTMENT", label: "Investimenti" },
+/** Types of account of the form. */
+const getAccountTypes = (t: Messages): Array<{ value: AccountType; label: string }> => [
+  { value: "CHECKING", label: t.accountTypes.CHECKING },
+  { value: "SAVINGS", label: t.accounts.savingsAccount },
+  { value: "CREDIT_CARD", label: t.accountTypes.CREDIT_CARD },
+  { value: "CASH", label: t.accountTypes.CASH },
+  { value: "INVESTMENT", label: t.accountTypes.INVESTMENT },
 ];
 
-const typeMeta: Record<AccountType, { label: string; icon: typeof Landmark }> = {
-  CHECKING: { label: "Conto corrente", icon: Landmark },
-  SAVINGS: { label: "Risparmio", icon: Building2 },
-  CREDIT_CARD: { label: "Carta di credito", icon: CreditCard },
-  CASH: { label: "Contanti", icon: Banknote },
-  INVESTMENT: { label: "Investimenti", icon: TrendingUp },
-};
-
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
+/** Currencies of the form. */
+const ACCOUNT_CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
 /** List of the user's financial accounts with balances, and a form to add one. */
 export default function AccountsPage() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, currencyLabel } = useI18n();
   const { confirm, confirmDialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -112,9 +97,9 @@ export default function AccountsPage() {
 
   const askArchive = (account: Account) =>
     confirm({
-      title: "Archiviare il conto?",
-      message: `“${account.name}” uscirà dall'elenco e dal saldo complessivo; i suoi movimenti restano. Dall'app non si può ripristinare. Eventuali ricorrenze collegate restano attive: se non servono più, mettile in pausa.`,
-      confirmLabel: "Archivia conto",
+      title: t.accounts.archiveTitle,
+      message: t.accounts.archiveMessage(account.name),
+      confirmLabel: t.accounts.archive,
       danger: true,
       onConfirm: () => archiveAccount.mutateAsync(account.id),
     });
@@ -135,147 +120,123 @@ export default function AccountsPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Conti finanziari"
-        description="Riunisci conti, carte e liquidità in un'unica vista aggiornata."
+        title={t.accounts.title}
+        description={t.accounts.description}
         action={
           <button className={primaryButtonClass} onClick={openForm}>
-            <Plus className="h-4 w-4" /> Nuovo conto
+            <Plus className="h-4 w-4" /> {t.accounts.newAccount}
           </button>
         }
       />
 
-      <section className="overflow-hidden rounded-3xl bg-panel p-6 sm:p-8">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted">
-              Saldo complessivo
-            </p>
-            <p className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {summaryQuery.data
-                ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
-                : "—"}
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              {summaryQuery.isError
-                ? "Il totale non è stato caricato."
-                : "Somma dei saldi dei conti attivi"}
-            </p>
-            {missingRates.length > 0 && (
-              <p className="mt-2 text-sm text-warning">
-                Manca il tasso di cambio per {missingRates.join(", ")}: questi saldi non sono inclusi.{" "}
-                <Link href="/settings" className="font-semibold underline">
-                  Aggiungi un tasso
-                </Link>
-              </p>
-            )}
-          </div>
-          <div className="hidden h-16 w-16 items-center justify-center rounded-2xl bg-surface text-action sm:flex">
-            <WalletCards className="h-8 w-8" />
-          </div>
-        </div>
+      <section>
+        <p className="text-muted">{t.accounts.total}</p>
+        <p className="mt-1 text-[34px] font-bold leading-tight tracking-tight tabular-nums font-stretch-[115%] sm:text-[44px]">
+          {summaryQuery.data
+            ? formatCurrency(summaryQuery.data.net_worth, user?.base_currency ?? "EUR")
+            : "—"}
+        </p>
+        <p className="mt-1 text-[15px] text-muted">
+          {summaryQuery.isError ? t.accounts.totalError : t.accounts.totalHint}
+        </p>
+        {missingRates.length > 0 && (
+          <p className="mt-2 text-[15px] text-warning">
+            {t.accounts.missingRates(missingRates.join(", "))}{" "}
+            <Link href="/settings" className="font-semibold underline">
+              {t.common.addRate}
+            </Link>
+          </p>
+        )}
       </section>
 
       {accountsQuery.isLoading ? (
-        <LoadingState />
+        <LoadingState shape="notes" />
       ) : accountsQuery.isError ? (
         <ErrorState message={errorMessage(accountsQuery.error)} />
       ) : !accountsQuery.data?.length ? (
         <EmptyState
           icon={Landmark}
-          title="Nessun conto configurato"
-          description="Crea il primo conto per iniziare a registrare movimenti e monitorare il patrimonio."
+          title={t.accounts.emptyTitle}
+          description={t.accounts.emptyDescription}
         />
       ) : (
-        <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {accountsQuery.data.map((account) => {
-            const meta = typeMeta[account.type];
-            const Icon = meta.icon;
-            return (
-              <article
-                key={account.id}
-                className="group rounded-2xl border border-line bg-surface p-5 shadow-xs transition hover:-translate-y-0.5 hover:shadow-lg"
-              >
-                <div className="flex items-start justify-between">
-                  <div
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-sm"
-                    style={readablePair(account.color)}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+          {accountsQuery.data.map((account) => (
+            <li key={account.id}>
+              <AccountNote
+                accountId={account.id}
+                color={account.color}
+                title={account.name}
+                amount={formatCurrency(account.current_balance, account.currency)}
+                linked
+                size="medium"
+                action={
                   <button
                     type="button"
-                    title="Archivia conto"
-                    aria-label={`Archivia ${account.name}`}
+                    title={t.accounts.archive}
+                    aria-label={t.accounts.archiveNamed(account.name)}
                     disabled={archiveAccount.isPending}
                     onClick={() => askArchive(account)}
-                    className="rounded-xl p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-11 items-center justify-center rounded-md outline-current transition-colors hover:bg-current/15"
                   >
                     <Archive className="h-4 w-4" />
                   </button>
-                </div>
-                <p className="mt-5 text-sm font-bold text-ink">{account.name}</p>
-                <p className="mt-1 text-xs text-muted">{meta.label}</p>
-                <p className="mt-5 text-2xl font-extrabold tracking-tight text-ink">
-                  {formatCurrency(account.current_balance, account.currency)}
-                </p>
-                <div className="mt-4 flex items-center justify-between border-t border-line pt-4 text-xs text-muted">
-                  <span>Saldo iniziale</span>
-                  <span className="font-semibold text-muted">
-                    {formatCurrency(account.initial_balance, account.currency)}
-                  </span>
-                </div>
-              </article>
-            );
-          })}
-        </section>
+                }
+              >
+                {t.accountTypes[account.type]}
+              </AccountNote>
+            </li>
+          ))}
+        </ul>
       )}
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Aggiungi un conto"
-        description="Inserisci il saldo reale di partenza: i movimenti successivi lo aggiorneranno automaticamente."
+        title={t.accounts.addTitle}
+        description={t.accounts.addDescription}
       >
         <form className="space-y-5" onSubmit={handleSubmit}>
-          <Field label="Nome del conto" htmlFor="account-name">
+          <Field label={t.accounts.name} htmlFor="account-name">
             <TextInput
               id="account-name"
               required
               maxLength={100}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Es. Conto principale"
+              placeholder={t.accounts.namePlaceholder}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tipologia" htmlFor="account-type">
+            <Field label={t.accounts.type} htmlFor="account-type">
               <SelectInput
                 id="account-type"
                 value={type}
                 onChange={(event) => setType(event.target.value as AccountType)}
               >
-                {accountTypes.map((item) => (
+                {getAccountTypes(t).map((item) => (
                   <option key={item.value} value={item.value}>
                     {item.label}
                   </option>
                 ))}
               </SelectInput>
             </Field>
-            <Field label="Valuta" htmlFor="account-currency">
+            <Field label={t.common.currency} htmlFor="account-currency">
               <SelectInput
                 id="account-currency"
                 value={currency}
                 onChange={(event) => setCurrency(event.target.value)}
               >
-                <option value="EUR">EUR — Euro</option>
-                <option value="USD">USD — Dollaro</option>
-                <option value="GBP">GBP — Sterlina</option>
-                <option value="CHF">CHF — Franco svizzero</option>
+                {ACCOUNT_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {currencyLabel(code)}
+                  </option>
+                ))}
               </SelectInput>
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Saldo iniziale" htmlFor="initial-balance">
+            <Field label={t.accounts.initialBalance} htmlFor="initial-balance">
               <TextInput
                 id="initial-balance"
                 type="number"
@@ -284,7 +245,7 @@ export default function AccountsPage() {
                 onChange={(event) => setInitialBalance(event.target.value)}
               />
             </Field>
-            <Field label="Colore" htmlFor="account-color">
+            <Field label={t.common.color} htmlFor="account-color">
               <TextInput
                 id="account-color"
                 type="color"
@@ -299,10 +260,10 @@ export default function AccountsPage() {
           />
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
-              Annulla
+              {t.common.cancel}
             </button>
             <button type="submit" className={primaryButtonClass} disabled={createAccount.isPending}>
-              {createAccount.isPending ? "Salvataggio…" : "Crea conto"}
+              {createAccount.isPending ? t.common.saving : t.accounts.create}
             </button>
           </div>
         </form>

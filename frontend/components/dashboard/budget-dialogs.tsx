@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
-import { cn, formatCurrency } from "../../lib/utils";
+import { cn } from "../../lib/utils";
 import type {
   Budget,
   BudgetCreatePayload,
@@ -15,6 +15,7 @@ import type {
   SavingsGoalUpdatePayload,
 } from "../../types/budget";
 import type { Category } from "../../types/category";
+import { useI18n } from "../providers/i18n-provider";
 import {
   Field,
   FormError,
@@ -43,19 +44,21 @@ function useSave(queryKey: string, request: () => Promise<unknown>, onClose: () 
 /** Form of a dialog, with its error message and its buttons. */
 function DialogForm({
   save,
-  label = "Salva",
+  label,
   onClose,
   onDelete,
   children,
 }: {
   save: ReturnType<typeof useSave>;
-  /** Label of the submit button. */
+  /** Label of the submit button, by default "Save". */
   label?: string;
   onClose: () => void;
   /** Shows the delete button. */
   onDelete?: () => void;
   children: ReactNode;
 }) {
+  const { t, errorMessage } = useI18n();
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     save.mutate();
@@ -64,7 +67,7 @@ function DialogForm({
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
       {children}
-      <FormError message={save.error?.message ?? null} />
+      <FormError message={save.error ? errorMessage(save.error) : null} />
       <div className="flex flex-wrap justify-end gap-3 pt-2">
         {onDelete && (
           <button
@@ -76,14 +79,14 @@ function DialogForm({
             disabled={save.isPending}
             onClick={onDelete}
           >
-            Elimina
+            {t.common.delete}
           </button>
         )}
         <button type="button" className={secondaryButtonClass} onClick={onClose}>
-          Annulla
+          {t.common.cancel}
         </button>
         <button type="submit" className={primaryButtonClass} disabled={save.isPending}>
-          {save.isPending ? "Salvataggio…" : label}
+          {save.isPending ? t.common.saving : (label ?? t.common.save)}
         </button>
       </div>
     </form>
@@ -105,6 +108,7 @@ export function BudgetDialog({
   onClose: () => void;
   onDelete: (budget: Budget) => void;
 }) {
+  const { t } = useI18n();
   const [categoryId, setCategoryId] = useState(budget?.category_id ?? "");
   const [limit, setLimit] = useState(budget ? String(budget.amount_limit) : "");
   const [period, setPeriod] = useState<BudgetPeriod>(budget?.period ?? "MONTHLY");
@@ -129,18 +133,16 @@ export function BudgetDialog({
   );
 
   return (
-    <Modal open title={budget ? "Modifica budget" : "Nuovo budget"} onClose={onClose}>
+    <Modal open title={budget ? t.budgets.editBudget : t.budgets.newBudget} onClose={onClose}>
       <DialogForm
         save={save}
         onClose={onClose}
         onDelete={budget ? () => onDelete(budget) : undefined}
       >
         <Field
-          label="Categoria"
+          label={t.common.category}
           htmlFor="budget-category"
-          hint={
-            budget ? "Per un'altra categoria crea un nuovo budget." : "Comprende le sottocategorie."
-          }
+          hint={budget ? t.budgets.otherCategoryHint : t.budgets.categoryHint}
         >
           <SelectInput
             id="budget-category"
@@ -148,7 +150,7 @@ export function BudgetDialog({
             value={categoryId}
             onChange={(event) => setCategoryId(event.target.value)}
           >
-            <option value="">Tutte le spese</option>
+            <option value="">{t.common.allExpenses}</option>
             {categories
               .filter((category) => category.type === "EXPENSE")
               .map((category) => (
@@ -159,7 +161,7 @@ export function BudgetDialog({
           </SelectInput>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Limite" htmlFor="budget-limit">
+          <Field label={t.budgets.limit} htmlFor="budget-limit">
             <TextInput
               id="budget-limit"
               required
@@ -168,24 +170,24 @@ export function BudgetDialog({
               type="number"
               value={limit}
               onChange={(event) => setLimit(event.target.value)}
-              placeholder="0,00"
+              placeholder={t.common.zeroAmount}
             />
           </Field>
-          <Field label="Periodo" htmlFor="budget-period">
+          <Field label={t.budgets.period} htmlFor="budget-period">
             <SelectInput
               id="budget-period"
               value={period}
               onChange={(event) => setPeriod(event.target.value as BudgetPeriod)}
             >
-              <option value="MONTHLY">Mensile</option>
-              <option value="YEARLY">Annuale</option>
+              <option value="MONTHLY">{t.budgets.monthly}</option>
+              <option value="YEARLY">{t.budgets.yearly}</option>
             </SelectInput>
           </Field>
         </div>
         <Field
-          label="Soglia di avviso (%)"
+          label={t.budgets.threshold}
           htmlFor="budget-threshold"
-          hint="Da qui in poi la barra cambia colore."
+          hint={t.budgets.thresholdHint}
         >
           <TextInput
             id="budget-threshold"
@@ -212,6 +214,7 @@ export function GoalDialog({
   onClose: () => void;
   onDelete: (goal: SavingsGoal) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(goal?.name ?? "");
   const [target, setTarget] = useState(goal ? String(goal.target_amount) : "");
 
@@ -231,25 +234,25 @@ export function GoalDialog({
   );
 
   return (
-    <Modal open title={goal ? "Modifica obiettivo" : "Nuovo obiettivo"} onClose={onClose}>
+    <Modal open title={goal ? t.goals.editGoal : t.goals.newGoal} onClose={onClose}>
       <DialogForm
         save={save}
         onClose={onClose}
         onDelete={goal ? () => onDelete(goal) : undefined}
       >
-        <Field label="Nome" htmlFor="goal-name">
+        <Field label={t.common.name} htmlFor="goal-name">
           <TextInput
             id="goal-name"
             required
             pattern=".*\S.*"
-            title="Scrivi un nome"
+            title={t.goals.nameRequired}
             maxLength={100}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Es. Fondo emergenze"
+            placeholder={t.goals.namePlaceholder}
           />
         </Field>
-        <Field label="Importo da raggiungere" htmlFor="goal-target">
+        <Field label={t.goals.target} htmlFor="goal-target">
           <TextInput
             id="goal-target"
             required
@@ -258,7 +261,7 @@ export function GoalDialog({
             type="number"
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            placeholder="0,00"
+            placeholder={t.common.zeroAmount}
           />
         </Field>
       </DialogForm>
@@ -278,6 +281,7 @@ export function GoalMoneyDialog({
   currency: string;
   onClose: () => void;
 }) {
+  const { t, formatCurrency } = useI18n();
   const [amount, setAmount] = useState("");
   const isDeposit = action === "deposit";
   const current = Number(goal.current_amount);
@@ -292,17 +296,21 @@ export function GoalMoneyDialog({
   return (
     <Modal
       open
-      title={isDeposit ? `Aggiungi a ${goal.name}` : `Preleva da ${goal.name}`}
+      title={isDeposit ? t.goals.depositTo(goal.name) : t.goals.withdrawFrom(goal.name)}
       onClose={onClose}
     >
-      <DialogForm save={save} label={isDeposit ? "Aggiungi" : "Preleva"} onClose={onClose}>
+      <DialogForm
+        save={save}
+        label={isDeposit ? t.goals.deposit : t.goals.withdraw}
+        onClose={onClose}
+      >
         <Field
-          label="Importo"
+          label={t.common.amount}
           htmlFor="goal-amount"
           hint={
             Number(amount) > 0 && total >= 0
-              ? `Nuovo totale: ${formatCurrency(total, currency)}`
-              : `Ora ci sono ${formatCurrency(current, currency)}`
+              ? t.goals.newTotal(formatCurrency(total, currency))
+              : t.goals.currentTotal(formatCurrency(current, currency))
           }
         >
           <TextInput
@@ -314,11 +322,11 @@ export function GoalMoneyDialog({
             type="number"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
-            placeholder="0,00"
+            placeholder={t.common.zeroAmount}
           />
         </Field>
         <p className="text-[15px] text-muted">
-          Il saldo dei conti non cambia: per spostare denaro registra un trasferimento.
+          {t.goals.balanceHint}
         </p>
       </DialogForm>
     </Modal>

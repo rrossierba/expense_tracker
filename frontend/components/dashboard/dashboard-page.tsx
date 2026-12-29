@@ -6,8 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { describeTransaction } from "../../lib/transactions";
-import { readablePair } from "../../lib/colors";
-import { cn, formatCurrency, formatDay, formatSigned, monthName, todayIn } from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type {
   AccountBalance,
@@ -18,9 +17,11 @@ import type {
 import type { Category } from "../../types/category";
 import type { RecurringTransaction, Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { primaryButtonClass } from "../shared/form-controls";
 import { Rosette } from "../shared/rosette";
+import { AccountNote } from "./account-note";
 import { MonthStrip } from "./month-strip";
 
 const linkClass = "font-medium text-action underline hover:text-action-hover";
@@ -32,6 +33,7 @@ const linkClass = "font-medium text-action underline hover:text-action-hover";
  */
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { t, formatCurrency, monthName } = useI18n();
   const baseCurrency = user?.base_currency || "EUR";
 
   const dailyQuery = useQuery<DailyFlowResponse>({
@@ -77,18 +79,18 @@ export default function DashboardPage() {
               href="/transactions?new=1"
               className={cn(primaryButtonClass, "hover:bg-action-hover")}
             >
-              Nuovo movimento
+              {t.common.newTransaction}
             </Link>
           </div>
           {dailyQuery.isError ? (
             <div role="alert" className="mt-8">
-              <p>I dati del mese non sono stati caricati.</p>
+              <p>{t.dashboard.monthError}</p>
               <button
                 type="button"
                 onClick={() => dailyQuery.refetch()}
                 className="min-h-11 font-semibold underline"
               >
-                Riprova
+                {t.common.retry}
               </button>
             </div>
           ) : (
@@ -109,20 +111,17 @@ export default function DashboardPage() {
           <div className="space-y-3">
             {dueRecurring > 0 && (
               <p className="rounded-md bg-upcoming px-4 py-3">
-                {dueRecurring === 1
-                  ? "Hai 1 movimento ricorrente da confermare."
-                  : `Hai ${dueRecurring} movimenti ricorrenti da confermare.`}{" "}
+                {t.dashboard.dueRecurring(dueRecurring)}{" "}
                 <Link href="/recurring" className={linkClass}>
-                  Vai ai ricorrenti
+                  {t.dashboard.toRecurring}
                 </Link>
               </p>
             )}
             {unconvertedCurrencies.length > 0 && (
               <p className="rounded-md bg-warning/10 px-4 py-3 text-warning">
-                Manca il tasso di cambio per {unconvertedCurrencies.join(", ")}: questi importi non
-                sono inclusi nei totali in {baseCurrency}.{" "}
+                {t.dashboard.missingRates(unconvertedCurrencies.join(", "), baseCurrency)}{" "}
                 <Link href="/settings" className="font-medium underline">
-                  Aggiungi un tasso nelle impostazioni
+                  {t.dashboard.addRate}
                 </Link>
               </p>
             )}
@@ -131,10 +130,10 @@ export default function DashboardPage() {
 
         <section>
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 className="text-xl font-bold">Conti</h2>
+            <h2 className="text-xl font-bold">{t.dashboard.accounts}</h2>
             {summaryQuery.data && (
               <p>
-                Patrimonio{" "}
+                {t.dashboard.netWorth}{" "}
                 <b className="whitespace-nowrap text-2xl tabular-nums font-stretch-[115%]">
                   {formatCurrency(summaryQuery.data.net_worth, baseCurrency)}
                 </b>
@@ -142,9 +141,9 @@ export default function DashboardPage() {
             )}
           </div>
           {summaryQuery.isError ? (
-            <ErrorState message="I conti non sono stati caricati." />
+            <ErrorState message={t.dashboard.accountsError} />
           ) : !summaryQuery.data ? (
-            <LoadingState />
+            <LoadingState shape="notes" />
           ) : (
             <AccountNotes balances={summaryQuery.data.account_balances} baseCurrency={baseCurrency} />
           )}
@@ -161,17 +160,18 @@ export default function DashboardPage() {
 
 /** Figures of the month; the marks before the names are those of the strip. */
 function MonthRecap({ flow }: { flow: DailyFlowResponse | undefined }) {
+  const { t, formatSigned } = useI18n();
   const show = (amount: number) => (flow ? formatSigned(amount, flow.base_currency) : "…");
   const upcoming = Number(flow?.upcoming_income) - Number(flow?.upcoming_expense);
   const figures = [
     {
-      name: "Entrate",
+      name: t.common.income,
       mark: "rounded-full bg-income",
       value: show(Number(flow?.total_income)),
     },
-    { name: "Speso", mark: "rounded-xs bg-action", value: show(-Number(flow?.total_expense)) },
+    { name: t.common.spent, mark: "rounded-xs bg-action", value: show(-Number(flow?.total_expense)) },
     {
-      name: "In arrivo",
+      name: t.dashboard.upcoming,
       mark: "rounded-xs border-[1.5px] border-dashed border-(--upcoming-line) bg-upcoming",
       value: show(upcoming),
     },
@@ -191,7 +191,7 @@ function MonthRecap({ flow }: { flow: DailyFlowResponse | undefined }) {
         </div>
       ))}
       <div className="mt-2 flex items-center justify-between border-t border-control pt-3.5 md:mt-0 md:block md:border-l md:border-t-0 md:pl-7 xl:pl-11 md:pt-0">
-        <dt className="text-[15px] font-semibold">Resta a fine mese</dt>
+        <dt className="text-[15px] font-semibold">{t.dashboard.monthEnd}</dt>
         <dd className="whitespace-nowrap text-[28px] font-bold leading-none tracking-tight tabular-nums font-stretch-[115%] md:mt-1 md:text-[40px]">
           {flow ? formatSigned(flow.projected_net, flow.base_currency, "negative") : "…"}
         </dd>
@@ -208,6 +208,7 @@ function AccountNotes({
   balances: AccountBalance[];
   baseCurrency: string;
 }) {
+  const { t, formatCurrency } = useI18n();
   const { data: accounts } = useQuery<Account[]>({
     queryKey: ["accounts"],
     queryFn: () => api.get<Account[]>("/accounts"),
@@ -219,11 +220,11 @@ function AccountNotes({
       <>
         <EmptyState
           icon={Wallet}
-          title="Nessun conto"
-          description="Aggiungi il conto o il contante che usi di più: i movimenti partono da lì."
+          title={t.dashboard.noAccountsTitle}
+          description={t.dashboard.noAccountsDescription}
         />
         <Link href="/accounts" className={cn(primaryButtonClass, "hover:bg-action-hover")}>
-          Crea il primo conto
+          {t.dashboard.firstAccount}
         </Link>
       </>
     );
@@ -231,31 +232,19 @@ function AccountNotes({
 
   return (
     <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-      {balances.map((balance, i) => (
+      {balances.map((balance) => (
         <li key={balance.account_id}>
-          <Link
-            href="/accounts"
-            className="relative flex h-full min-h-26 flex-col justify-between gap-4 overflow-hidden rounded-lg px-5 py-4 transition-transform hover:-translate-y-0.5 motion-reduce:transition-none sm:min-h-36"
-            style={readablePair(colors.get(balance.account_id))}
+          <AccountNote
+            accountId={balance.account_id}
+            color={colors.get(balance.account_id)}
+            title={balance.account_name}
+            amount={formatCurrency(balance.current_balance, balance.currency)}
+            linked
           >
-            <Rosette
-              lobes={[7, 9, 5, 8, 6][i % 5]}
-              lines={11}
-              strokeWidth={0.3}
-              className="absolute -right-18 -top-14 h-65 w-65 opacity-20"
-            />
-            <span className="relative font-semibold wrap-anywhere">{balance.account_name}</span>
-            <span className="relative">
-              <b className="block text-[25px] leading-tight tracking-tight tabular-nums font-stretch-[112%]">
-                {formatCurrency(balance.current_balance, balance.currency)}
-              </b>
-              {balance.currency !== baseCurrency && balance.current_balance_base != null && (
-                <span className="text-sm tabular-nums">
-                  circa {formatCurrency(balance.current_balance_base, baseCurrency)}
-                </span>
-              )}
-            </span>
-          </Link>
+            {balance.currency !== baseCurrency &&
+              balance.current_balance_base != null &&
+              t.dashboard.about(formatCurrency(balance.current_balance_base, baseCurrency))}
+          </AccountNote>
         </li>
       ))}
     </ul>
@@ -284,6 +273,7 @@ function RecentTransactions({
   baseCurrency: string;
   timeZone: string | undefined;
 }) {
+  const { t, formatCurrency, formatDay, formatSigned } = useI18n();
   const transactionsQuery = useQuery<Transaction[]>({
     queryKey: ["recent-transactions"],
     queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
@@ -307,16 +297,20 @@ function RecentTransactions({
 
   return (
     <section>
-      <SectionHeader title="Movimenti recenti" href="/transactions" link="Tutti i movimenti" />
+      <SectionHeader
+        title={t.dashboard.recent}
+        href="/transactions"
+        link={t.dashboard.allTransactions}
+      />
       {transactionsQuery.isError ? (
-        <ErrorState message="I movimenti non sono stati caricati." />
+        <ErrorState message={t.dashboard.recentError} />
       ) : !transactionsQuery.data ? (
         <LoadingState />
       ) : !groups.size ? (
         <EmptyState
           icon={ArrowLeftRight}
-          title="Nessun movimento"
-          description="Registra una spesa o un'entrata: comparirà qui e nella striscia del mese."
+          title={t.dashboard.noTransactionsTitle}
+          description={t.dashboard.noTransactionsDescription}
         />
       ) : (
         [...groups].map(([day, transactions]) => (
@@ -327,7 +321,8 @@ function RecentTransactions({
                 const { title, category, account } = describeTransaction(
                   transaction,
                   accountsById,
-                  categoriesById
+                  categoriesById,
+                  t
                 );
                 const currency = accountsById.get(transaction.account_id)?.currency ?? baseCurrency;
                 const amount = Number(transaction.amount);
@@ -336,7 +331,9 @@ function RecentTransactions({
                     <span className="min-w-0 wrap-anywhere">
                       {title}
                       <span className="block text-[13px] text-muted">
-                        {transaction.type === "TRANSFER" ? `Trasferimento da ${account}` : category}
+                        {transaction.type === "TRANSFER"
+                          ? t.dashboard.transferFrom(account)
+                          : category}
                       </span>
                     </span>
                     <span
@@ -362,6 +359,7 @@ function RecentTransactions({
 
 /** The five categories with the highest expenses of the month. */
 function TopCategories({ baseCurrency }: { baseCurrency: string }) {
+  const { t, formatCurrency } = useI18n();
   const { data, isError } = useQuery<CategoryBreakdownResponse>({
     queryKey: ["dashboard-categories"],
     queryFn: () => api.get<CategoryBreakdownResponse>("/analytics/categories"),
@@ -369,20 +367,20 @@ function TopCategories({ baseCurrency }: { baseCurrency: string }) {
 
   return (
     <section>
-      <SectionHeader title="Dove sono andati" href="/analytics" link="Dettagli" />
+      <SectionHeader title={t.dashboard.topCategories} href="/analytics" link={t.dashboard.details} />
       {isError ? (
-        <ErrorState message="Le categorie non sono state caricate." />
+        <ErrorState message={t.dashboard.categoriesError} />
       ) : !data ? (
         <LoadingState />
       ) : !data.breakdown.length ? (
-        <p className="mt-3 text-muted">Nessuna spesa questo mese.</p>
+        <p className="mt-3 text-muted">{t.dashboard.noExpenses}</p>
       ) : (
         <ul className="mt-3 space-y-3">
           {data.breakdown.slice(0, 5).map((category) => (
             <li key={category.category_id ?? "none"}>
               <div className="flex justify-between gap-4">
                 <span className="min-w-0 wrap-anywhere">
-                  {category.category_id ? category.category_name : "Senza categoria"}
+                  {category.category_id ? category.category_name : t.common.uncategorized}
                 </span>
                 <span className="whitespace-nowrap tabular-nums">
                   {formatCurrency(category.total, baseCurrency)}
@@ -390,7 +388,7 @@ function TopCategories({ baseCurrency }: { baseCurrency: string }) {
               </div>
               <div className="mt-1 h-2 rounded-xs bg-panel">
                 <div
-                  className="h-full rounded-xs bg-action"
+                  className="h-full origin-left animate-fill rounded-xs bg-action transition-[width] duration-500 ease-soft"
                   style={{ width: `${Math.min(category.percentage, 100)}%` }}
                 />
               </div>

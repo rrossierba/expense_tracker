@@ -5,8 +5,8 @@ import Image from "next/image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { twoFactorErrorMessage } from "../../lib/two-factor";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import type { RecoveryCodes, TwoFactorSetup, TwoFactorStatus } from "../../types/auth";
 import { ErrorState, LoadingState } from "../shared/async-state";
 import {
@@ -16,6 +16,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { SettingsSection } from "../shared/settings-section";
 
 const STATUS_KEY = ["two-factor-status"];
 const LOW_RECOVERY_CODES = 3;
@@ -34,6 +35,7 @@ function groupSecret(secret: string) {
  */
 export function TwoFactorSettings() {
   const { refreshUserProfile } = useAuth();
+  const { t, errorMessage } = useI18n();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>("idle");
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
@@ -57,32 +59,27 @@ export function TwoFactorSettings() {
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-ink">Verifica in due passaggi</h2>
-          <p className="mt-1 text-sm text-muted">
-            All&apos;accesso, oltre alla password, viene chiesto un codice generato da
-            un&apos;app di autenticazione (Google Authenticator, 1Password, Authy e simili).
-          </p>
-        </div>
-        {status.data &&
-          (status.data.enabled ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-action/10 px-3 py-1 text-xs font-semibold text-action">
-              <ShieldCheck className="h-4 w-4" /> Attiva
-            </span>
-          ) : (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-panel px-3 py-1 text-xs font-semibold text-muted">
-              <ShieldAlert className="h-4 w-4" /> Non attiva
-            </span>
-          ))}
-      </div>
-
-      <div className="mt-5">
+    <SettingsSection
+      title={t.twoFactor.title}
+      hint={t.twoFactor.description}
+      status={
+        status.data &&
+        (status.data.enabled ? (
+          <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-action">
+            <ShieldCheck className="h-4 w-4" /> {t.twoFactor.enabled}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-muted">
+            <ShieldAlert className="h-4 w-4" /> {t.twoFactor.disabled}
+          </span>
+        ))
+      }
+    >
+      <div>
         {status.isLoading ? (
-          <LoadingState label="Caricamento" />
+          <LoadingState label={t.common.loading} />
         ) : status.error ? (
-          <ErrorState message={twoFactorErrorMessage(status.error)} />
+          <ErrorState message={errorMessage(status.error)} />
         ) : mode === "codes" ? (
           <RecoveryCodesPanel codes={recoveryCodes} onDone={() => setMode("idle")} />
         ) : mode === "password" ? (
@@ -126,9 +123,9 @@ export function TwoFactorSettings() {
                   : "text-muted"
               }`}
             >
-              Codici di recupero non ancora usati: {status.data.recovery_codes_remaining}.
+              {t.twoFactor.codesLeft(status.data.recovery_codes_remaining)}
               {status.data.recovery_codes_remaining <= LOW_RECOVERY_CODES &&
-                " Generane di nuovi prima di restare senza."}
+                ` ${t.twoFactor.codesLow}`}
             </p>
             <div className="flex flex-wrap gap-3">
               <button
@@ -136,24 +133,24 @@ export function TwoFactorSettings() {
                 className={secondaryButtonClass}
                 onClick={() => setMode("regenerate")}
               >
-                Nuovi codici di recupero
+                {t.twoFactor.newCodes}
               </button>
               <button
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => setMode("disable")}
               >
-                Disattiva
+                {t.twoFactor.disable}
               </button>
             </div>
           </div>
         ) : (
           <button type="button" className={primaryButtonClass} onClick={() => setMode("password")}>
-            Attiva la verifica in due passaggi
+            {t.twoFactor.start}
           </button>
         )}
       </div>
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -165,6 +162,7 @@ function PasswordStep({
   onCancel: () => void;
   onReady: (setup: TwoFactorSetup) => void;
 }) {
+  const { t, errorMessage } = useI18n();
   const [password, setPassword] = useState("");
   const start = useMutation({
     mutationFn: () => api.post<TwoFactorSetup>("/auth/2fa/setup", { password }),
@@ -178,7 +176,7 @@ function PasswordStep({
 
   return (
     <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
-      <Field label="Conferma la password" htmlFor="two-factor-password">
+      <Field label={t.twoFactor.confirmPassword} htmlFor="two-factor-password">
         <TextInput
           id="two-factor-password"
           type="password"
@@ -188,13 +186,13 @@ function PasswordStep({
           onChange={(event) => setPassword(event.target.value)}
         />
       </Field>
-      <FormError message={start.error ? twoFactorErrorMessage(start.error) : null} />
+      <FormError message={start.error ? errorMessage(start.error) : null} />
       <div className="flex gap-3">
         <button type="submit" className={primaryButtonClass} disabled={start.isPending}>
-          Continua
+          {t.twoFactor.continue}
         </button>
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-          Annulla
+          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -214,6 +212,7 @@ function ScanStep({
   onCancel: () => void;
   onEnabled: (codes: string[]) => void;
 }) {
+  const { t, errorMessage } = useI18n();
   const [code, setCode] = useState("");
   const enable = useMutation({
     mutationFn: () => api.post<RecoveryCodes>("/auth/2fa/enable", { code }),
@@ -230,24 +229,25 @@ function ScanStep({
       <div className="flex flex-col items-center gap-2">
         <Image
           src={setup.qr_code_svg}
-          alt="Codice QR da inquadrare con l'app di autenticazione"
+          alt={t.twoFactor.qrCode}
           width={200}
           height={200}
           unoptimized
-          className="rounded-lg border border-line"
+          // Dark on white in both themes, or the apps could not scan it
+          className="rounded-lg border border-line bg-[#ffffff]"
         />
       </div>
       <div className="space-y-4">
         <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-          <li>Apri l&apos;app di autenticazione e aggiungi un nuovo account.</li>
-          <li>Inquadra il codice QR, oppure inserisci a mano la chiave qui sotto.</li>
-          <li>Scrivi il codice a 6 cifre che l&apos;app mostra.</li>
+          <li>{t.twoFactor.stepOpen}</li>
+          <li>{t.twoFactor.stepScan}</li>
+          <li>{t.twoFactor.stepCode}</li>
         </ol>
         <p className="rounded-lg bg-panel px-3 py-2 font-mono text-sm tracking-wider text-ink break-all">
           {groupSecret(setup.secret)}
         </p>
         <form onSubmit={handleSubmit} className="max-w-xs space-y-4">
-          <Field label="Codice dall'app" htmlFor="two-factor-enable-code">
+          <Field label={t.twoFactor.appCode} htmlFor="two-factor-enable-code">
             <TextInput
               id="two-factor-enable-code"
               required
@@ -260,13 +260,13 @@ function ScanStep({
               onChange={(event) => setCode(event.target.value)}
             />
           </Field>
-          <FormError message={enable.error ? twoFactorErrorMessage(enable.error) : null} />
+          <FormError message={enable.error ? errorMessage(enable.error) : null} />
           <div className="flex gap-3">
             <button type="submit" className={primaryButtonClass} disabled={enable.isPending}>
-              Attiva
+              {t.twoFactor.enable}
             </button>
             <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-              Annulla
+              {t.common.cancel}
             </button>
           </div>
         </form>
@@ -288,6 +288,7 @@ function ConfirmStep({
   onCancel: () => void;
   onDone: (codes?: string[]) => void | Promise<void>;
 }) {
+  const { t, errorMessage } = useI18n();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const confirm = useMutation({
@@ -311,10 +312,10 @@ function ConfirmStep({
     <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
       <p className="text-sm text-muted">
         {action === "disable"
-          ? "Disattivandola, l'accesso richiederà solo la password e le altre sessioni aperte verranno chiuse."
-          : "I codici di recupero attuali smetteranno di funzionare."}
+          ? t.twoFactor.disableHint
+          : t.twoFactor.regenerateHint}
       </p>
-      <Field label="Password" htmlFor="two-factor-confirm-password">
+      <Field label={t.common.password} htmlFor="two-factor-confirm-password">
         <TextInput
           id="two-factor-confirm-password"
           type="password"
@@ -324,7 +325,7 @@ function ConfirmStep({
           onChange={(event) => setPassword(event.target.value)}
         />
       </Field>
-      <Field label="Codice dall'app o di recupero" htmlFor="two-factor-confirm-code">
+      <Field label={t.twoFactor.anyCode} htmlFor="two-factor-confirm-code">
         <TextInput
           id="two-factor-confirm-code"
           required
@@ -334,13 +335,13 @@ function ConfirmStep({
           onChange={(event) => setCode(event.target.value)}
         />
       </Field>
-      <FormError message={confirm.error ? twoFactorErrorMessage(confirm.error) : null} />
+      <FormError message={confirm.error ? errorMessage(confirm.error) : null} />
       <div className="flex gap-3">
         <button type="submit" className={primaryButtonClass} disabled={confirm.isPending}>
-          {action === "disable" ? "Disattiva" : "Genera nuovi codici"}
+          {action === "disable" ? t.twoFactor.disable : t.twoFactor.regenerate}
         </button>
         <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-          Annulla
+          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -349,6 +350,7 @@ function ConfirmStep({
 
 /** Shows the recovery codes once, with copy and download buttons. */
 function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const text = codes.join("\n");
 
@@ -368,11 +370,10 @@ function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl bg-warning/10 p-4 text-sm text-warning">
-        Salva questi codici in un posto sicuro, per esempio un gestore di password. Servono
-        se perdi il telefono: ognuno vale una sola volta e non verranno più mostrati.
+      <div className="rounded-md bg-warning/10 p-4 text-sm text-warning">
+        {t.twoFactor.saveCodes}
       </div>
-      <ul className="grid grid-cols-2 gap-2 rounded-xl bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-2 rounded-md bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
@@ -380,14 +381,14 @@ function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => 
       <div className="flex flex-wrap gap-3">
         <button type="button" className={secondaryButtonClass} onClick={copy}>
           <Copy className="mr-2 inline h-4 w-4" />
-          {copied ? "Copiati" : "Copia"}
+          {copied ? t.twoFactor.copied : t.twoFactor.copy}
         </button>
         <button type="button" className={secondaryButtonClass} onClick={download}>
           <Download className="mr-2 inline h-4 w-4" />
-          Scarica
+          {t.twoFactor.download}
         </button>
         <button type="button" className={primaryButtonClass} onClick={onDone}>
-          Ho salvato i codici
+          {t.twoFactor.codesSaved}
         </button>
       </div>
     </div>

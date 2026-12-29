@@ -154,8 +154,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update the current user's preferences (base currency, time zone)
-         * @description Change the base currency and/or time zone of the current user.
+         * Update the current user's preferences (base currency, time zone, language)
+         * @description Change the base currency, time zone and/or language of the current user.
          */
         patch: operations["update_current_user_profile_api_v1_auth_me_patch"];
         trace?: never;
@@ -608,6 +608,92 @@ export interface paths {
          *     creating a transaction.
          */
         post: operations["skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/transactions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the transactions of an account to Excel
+         * @description All the transactions of the account, transfers received included.
+         */
+        get: operations["export_transactions_api_v1_accounts__account_id__transactions_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/transactions/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Empty Excel file to fill in and import
+         * @description The columns of the import, with the user's categories and accounts as choices.
+         */
+        get: operations["get_import_template_api_v1_accounts__account_id__transactions_import_template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/transactions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an Excel file without recording anything
+         * @description Rows of the file sent as the request body, with errors and probable duplicates.
+         *
+         *     The body is the file itself and not a form: a form is read whole, whatever
+         *     its size, before the user is authenticated.
+         */
+        post: operations["preview_import_api_v1_accounts__account_id__transactions_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/transactions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the transactions chosen from the preview
+         * @description Record all the transactions sent, or none if one is not valid.
+         *
+         *     Accounts, category and exchange rate follow the same rules as a single
+         *     transaction. Duplicates are not checked again.
+         */
+        post: operations["import_transactions_api_v1_accounts__account_id__transactions_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1487,6 +1573,105 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * ImportPreview
+         * @description The rows of a file, with nothing recorded yet.
+         */
+        ImportPreview: {
+            /** Rows */
+            rows: components["schemas"]["ImportRow"][];
+            /** Ignored Columns */
+            ignored_columns: string[];
+        };
+        /**
+         * ImportResult
+         * @description Outcome of an import.
+         */
+        ImportResult: {
+            /** Created */
+            created: number;
+        };
+        /**
+         * ImportRow
+         * @description A row of the file. `transaction` is null only when there are errors.
+         */
+        ImportRow: {
+            /**
+             * Row
+             * @description Row number in the sheet, as Excel shows it
+             */
+            row: number;
+            status: components["schemas"]["ImportRowStatus"];
+            transaction: components["schemas"]["ImportedTransaction-Output"] | null;
+            /** Errors */
+            errors: string[];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * ImportRowStatus
+         * @description What the preview found about a row.
+         * @enum {string}
+         */
+        ImportRowStatus: "NEW" | "DUPLICATE" | "ERROR";
+        /**
+         * ImportedTransaction
+         * @description A transaction read from a file: the preview returns it, the import takes it back.
+         */
+        "ImportedTransaction-Input": {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Destination Account Id */
+            destination_account_id: string | null;
+            /** Category Id */
+            category_id: string | null;
+            /** Amount */
+            amount: number | string;
+            /** Exchange Rate */
+            exchange_rate: number | string;
+            type: components["schemas"]["TransactionType"];
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+            /** Payee */
+            payee: string | null;
+            /** Description */
+            description: string | null;
+        };
+        /**
+         * ImportedTransaction
+         * @description A transaction read from a file: the preview returns it, the import takes it back.
+         */
+        "ImportedTransaction-Output": {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Destination Account Id */
+            destination_account_id: string | null;
+            /** Category Id */
+            category_id: string | null;
+            /** Amount */
+            amount: string;
+            /** Exchange Rate */
+            exchange_rate: string;
+            type: components["schemas"]["TransactionType"];
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+            /** Payee */
+            payee: string | null;
+            /** Description */
+            description: string | null;
+        };
+        /**
          * ManualRateCreate
          * @description 1 `base_currency` = `rate` `quote_currency`, valid from `rate_date`.
          */
@@ -1934,6 +2119,14 @@ export interface components {
             tag_ids: string[];
         };
         /**
+         * TransactionImport
+         * @description Transactions to record, chosen among the ones of the preview.
+         */
+        TransactionImport: {
+            /** Transactions */
+            transactions: components["schemas"]["ImportedTransaction-Input"][];
+        };
+        /**
          * TransactionResponse
          * @description A transaction with its tags.
          */
@@ -2142,6 +2335,12 @@ export interface components {
              */
             timezone: string;
             /**
+             * Language
+             * @default it
+             * @enum {string}
+             */
+            language: "it" | "en" | "es";
+            /**
              * Password
              * @description Plain user password with minimum 8 characters
              */
@@ -2181,6 +2380,12 @@ export interface components {
              */
             timezone: string;
             /**
+             * Language
+             * @default it
+             * @enum {string}
+             */
+            language: "it" | "en" | "es";
+            /**
              * Id
              * Format: uuid
              */
@@ -2209,6 +2414,8 @@ export interface components {
             base_currency?: string | null;
             /** Timezone */
             timezone?: string | null;
+            /** Language */
+            language?: ("it" | "en" | "es") | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3615,6 +3822,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RecurringTransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_transactions_api_v1_accounts__account_id__transactions_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_import_template_api_v1_accounts__account_id__transactions_import_template_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_import_api_v1_accounts__account_id__transactions_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_transactions_api_v1_accounts__account_id__transactions_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
                 };
             };
             /** @description Validation Error */
