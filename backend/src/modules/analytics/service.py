@@ -1,9 +1,8 @@
 """Dashboard analytics.
 
 All amounts are converted into the user's base currency (see
-src/modules/exchange_rates/service.py). Income and expenses of a period are
-converted at the rate of the period's last day (or today, if earlier); balances
-at today's rate. Periods follow the user's time zone. Expenses in a
+src/modules/exchange_rates/service.py). Income and expenses are converted at
+the rate of their day; balances at today's rate. Periods follow the user's time zone. Expenses in a
 subcategory count towards its parent category. Every endpoint runs a fixed
 number of queries, whatever the amount of data.
 """
@@ -13,11 +12,11 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.core.periods import month_bounds, user_zone
+from src.core.periods import local_day, month_bounds, user_zone
 from src.modules.accounts.models import Account
 from src.modules.accounts.service import account_service
 from src.modules.analytics.schemas import (
@@ -35,6 +34,7 @@ from src.modules.auth.models import User
 from src.modules.categories.models import Category
 from src.modules.exchange_rates.service import (
     MoneyTotal,
+    RateBook,
     load_rate_book,
     user_currencies,
 )
@@ -53,10 +53,14 @@ def _today() -> date:
     return datetime.now(UTC).date()
 
 
-def _rate_day(period_end: datetime, user: User) -> date:
-    """Day whose rates convert a period: its last local day, at most today."""
-    local_end = period_end.astimezone(user_zone(user.timezone)).date()
-    return min(local_end, _today())
+async def _load_book(db: AsyncSession, user: User, start: datetime) -> RateBook:
+    """Rates between the user's currencies, from the local day of `start` on."""
+    return await load_rate_book(
+        db,
+        user.id,
+        await user_currencies(db, user.id) | {user.base_currency},
+        start.astimezone(user_zone(user.timezone)).date(),
+    )
 
 
 def _resolve_period(
@@ -85,13 +89,14 @@ class AnalyticsService:
         """
         start_date, end_date = _resolve_period(user, start_date, end_date)
         base = user.base_currency
-        book = await load_rate_book(
-            db, user.id, await user_currencies(db, user.id) | {base}
-        )
+        book = await _load_book(db, user, start_date)
 
-        # Income and expenses of the period, per type and account currency
+        # Income and expenses of the period, per day, type and account currency
+        day = local_day(Transaction.date, user_zone(user.timezone))
         totals_stmt = (
-            select(Transaction.type, Account.currency, func.sum(Transaction.amount))
+            select(
+                day, Transaction.type, Account.currency, func.sum(Transaction.amount)
+            )
             .join(Account, Account.id == Transaction.account_id)
             .where(
                 Transaction.user_id == user.id,
@@ -99,14 +104,13 @@ class AnalyticsService:
                 Transaction.date >= start_date,
                 Transaction.date <= end_date,
             )
-            .group_by(Transaction.type, Account.currency)
+            .group_by(day, Transaction.type, Account.currency)
         )
-        rate_day = _rate_day(end_date, user)
-        income = MoneyTotal(book, base, rate_day)
-        expense = MoneyTotal(book, base, rate_day)
-        for tx_type, currency, total in (await db.execute(totals_stmt)).all():
+        income = MoneyTotal(book, base)
+        expense = MoneyTotal(book, base)
+        for on, tx_type, currency, total in (await db.execute(totals_stmt)).all():
             target = income if tx_type == TransactionType.INCOME else expense
-            target.add(Decimal(total), currency)
+            target.add(Decimal(total), currency, on)
 
         # Current balances, converted at today's rate
         accounts = (
@@ -121,7 +125,8 @@ class AnalyticsService:
             .scalars()
             .all()
         )
-        net_worth = MoneyTotal(book, base, _today())
+        net_worth = MoneyTotal(book, base)
+        today = _today()
         account_balances = [
             AccountBalance(
                 account_id=account.id,
@@ -130,7 +135,7 @@ class AnalyticsService:
                 initial_balance=account.initial_balance,
                 current_balance=account.current_balance,
                 current_balance_base=net_worth.add(
-                    account.current_balance, account.currency
+                    account.current_balance, account.currency, today
                 ),
             )
             for account in await account_service.build_responses(db, accounts)
@@ -160,15 +165,20 @@ class AnalyticsService:
         """Expenses of the period per top-level category, sorted by total."""
         start_date, end_date = _resolve_period(user, start_date, end_date)
         base = user.base_currency
-        book = await load_rate_book(
-            db, user.id, await user_currencies(db, user.id) | {base}
-        )
+        book = await _load_book(db, user, start_date)
 
         # Subcategories are rolled up into their top-level category
         category = aliased(Category)
         root = aliased(Category)
+        day = local_day(Transaction.date, user_zone(user.timezone))
         stmt = (
-            select(root.id, root.name, Account.currency, func.sum(Transaction.amount))
+            select(
+                root.id,
+                root.name,
+                day,
+                Account.currency,
+                func.sum(Transaction.amount),
+            )
             .join(Account, Account.id == Transaction.account_id)
             .outerjoin(category, category.id == Transaction.category_id)
             .outerjoin(root, root.id == func.coalesce(category.parent_id, category.id))
@@ -178,25 +188,27 @@ class AnalyticsService:
                 Transaction.date >= start_date,
                 Transaction.date <= end_date,
             )
-            .group_by(root.id, root.name, Account.currency)
+            .group_by(root.id, root.name, day, Account.currency)
         )
 
-        rate_day = _rate_day(end_date, user)
-        grand_total = MoneyTotal(book, base, rate_day)
-        per_category: dict[uuid.UUID | None, Decimal] = defaultdict(Decimal)
+        grand_total = MoneyTotal(book, base)
+        per_category: dict[uuid.UUID | None, MoneyTotal] = {}
         names: dict[uuid.UUID | None, str] = {}
-        for category_id, name, currency, total in (await db.execute(stmt)).all():
-            converted = grand_total.add(Decimal(total), currency)
+        for category_id, name, on, currency, total in (await db.execute(stmt)).all():
+            if grand_total.add(Decimal(total), currency, on) is None:
+                continue
             names[category_id] = name or "Uncategorized"
-            if converted is not None:
-                per_category[category_id] += converted
+            category_total = per_category.setdefault(
+                category_id, MoneyTotal(book, base)
+            )
+            category_total.add(Decimal(total), currency, on)
 
         breakdown = [
             CategoryBreakdown(
                 category_id=category_id,
                 category_name=names[category_id],
-                total=amount,
-                percentage=round(float(amount / grand_total.total * 100), 2)
+                total=amount.total,
+                percentage=round(float(amount.total / grand_total.total * 100), 2)
                 if grand_total.total
                 else 0.0,
             )
@@ -222,18 +234,14 @@ class AnalyticsService:
         """Income, expense and net of the last `months` local calendar months."""
         tz = user_zone(user.timezone)
         base = user.base_currency
-        book = await load_rate_book(
-            db, user.id, await user_currencies(db, user.id) | {base}
-        )
         month_list = [month_bounds(tz, months_ago=i) for i in range(months - 1, -1, -1)]
+        book = await _load_book(db, user, month_list[0][0])
 
-        # One query for all months, grouped by the local calendar month
-        local_month = func.date_trunc(
-            "month", func.timezone(tz.key, Transaction.date)
-        ).label("local_month")
+        # One query for all months, grouped by local day
+        day = local_day(Transaction.date, user_zone(user.timezone))
         stmt = (
             select(
-                local_month,
+                day,
                 Transaction.type,
                 Account.currency,
                 func.sum(Transaction.amount),
@@ -245,25 +253,22 @@ class AnalyticsService:
                 Transaction.date >= month_list[0][0],
                 Transaction.date <= month_list[-1][1],
             )
-            .group_by(local_month, Transaction.type, Account.currency)
+            .group_by(day, Transaction.type, Account.currency)
         )
         rows: dict[tuple[int, int], list] = defaultdict(list)
-        for month_start, tx_type, currency, total in (await db.execute(stmt)).all():
-            rows[(month_start.year, month_start.month)].append(
-                (tx_type, currency, Decimal(total))
-            )
+        for on, tx_type, currency, total in (await db.execute(stmt)).all():
+            rows[(on.year, on.month)].append((tx_type, currency, Decimal(total), on))
 
         unconverted: set[str] = set()
         trend_data: list[MonthlyTrend] = []
-        for period_start, period_end in month_list:
+        for period_start, _ in month_list:
             local_start = period_start.astimezone(tz)
             key = (local_start.year, local_start.month)
-            rate_day = _rate_day(period_end, user)
-            income = MoneyTotal(book, base, rate_day)
-            expense = MoneyTotal(book, base, rate_day)
-            for tx_type, currency, total in rows.get(key, []):
+            income = MoneyTotal(book, base)
+            expense = MoneyTotal(book, base)
+            for tx_type, currency, total, on in rows.get(key, []):
                 target = income if tx_type == TransactionType.INCOME else expense
-                target.add(total, currency)
+                target.add(total, currency, on)
             unconverted |= income.unconverted | expense.unconverted
             trend_data.append(
                 MonthlyTrend(
@@ -300,17 +305,12 @@ class AnalyticsService:
         first_day = period_start.astimezone(tz).date()
         last_day = period_end.astimezone(tz).date()
         base = user.base_currency
-        rate_day = _rate_day(period_end, user)
-        book = await load_rate_book(
-            db, user.id, await user_currencies(db, user.id) | {base}
-        )
+        book = await _load_book(db, user, period_start)
 
-        local_day = cast(func.timezone(tz.key, Transaction.date), Date).label(
-            "local_day"
-        )
+        tx_day = local_day(Transaction.date, user_zone(user.timezone))
         flows_stmt = (
             select(
-                local_day,
+                tx_day,
                 Transaction.type,
                 Account.currency,
                 func.sum(Transaction.amount),
@@ -322,7 +322,7 @@ class AnalyticsService:
                 Transaction.date >= period_start,
                 Transaction.date <= period_end,
             )
-            .group_by(local_day, Transaction.type, Account.currency)
+            .group_by(tx_day, Transaction.type, Account.currency)
         )
         days = {
             day: DailyFlow(date=day)
@@ -331,23 +331,17 @@ class AnalyticsService:
                 for i in range((last_day - first_day).days + 1)
             )
         }
-        # Converted once per currency, not as a sum of rounded days, so the
-        # totals are the same as in the summary
-        per_currency: dict[tuple[TransactionType, str], Decimal] = defaultdict(Decimal)
+        income = MoneyTotal(book, base)
+        expense = MoneyTotal(book, base)
         for day, tx_type, currency, total in (await db.execute(flows_stmt)).all():
-            per_currency[(tx_type, currency)] += total
-            converted = book.convert(total, currency, base, rate_day)
+            target = income if tx_type == TransactionType.INCOME else expense
+            converted = target.add(total, currency, day)
             if converted is None:
                 continue
             if tx_type == TransactionType.INCOME:
                 days[day].income += converted
             else:
                 days[day].expense += converted
-        income = MoneyTotal(book, base, rate_day)
-        expense = MoneyTotal(book, base, rate_day)
-        for (tx_type, currency), total in per_currency.items():
-            target = income if tx_type == TransactionType.INCOME else expense
-            target.add(total, currency)
 
         recurring_stmt = (
             select(RecurringTransaction, Account.currency)
@@ -359,8 +353,8 @@ class AnalyticsService:
                 RecurringTransaction.next_execution_date <= last_day,
             )
         )
-        upcoming_income = MoneyTotal(book, base, rate_day)
-        upcoming_expense = MoneyTotal(book, base, rate_day)
+        upcoming_income = MoneyTotal(book, base)
+        upcoming_expense = MoneyTotal(book, base)
         upcoming: list[UpcomingOccurrence] = []
         for item, currency in (await db.execute(recurring_stmt)).all():
             target = (
@@ -375,14 +369,15 @@ class AnalyticsService:
                 first_day,
                 min(last_day, item.end_date or last_day),
             ):
-                converted = target.add(item.amount, currency)
+                expected_date = max(due_date, today)
+                converted = target.add(item.amount, currency, expected_date)
                 if converted is None:
                     continue
                 upcoming.append(
                     UpcomingOccurrence(
                         recurring_id=item.id,
                         due_date=due_date,
-                        expected_date=max(due_date, today),
+                        expected_date=expected_date,
                         type=item.type,
                         amount=converted,
                         payee=item.payee,
