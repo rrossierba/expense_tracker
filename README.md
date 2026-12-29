@@ -68,8 +68,8 @@ The services are available at:
 The backend runs database migrations automatically when it starts.
 
 Both containers run as unprivileged users (`app` for the backend, `node` for
-the frontend). If containers created before this change are still around,
-recreate their anonymous volumes once so they are not owned by root:
+the frontend). If a container fails because it cannot write to an old anonymous
+volume, owned by root, recreate the volumes once:
 
 ```bash
 docker compose --profile full up --build --renew-anon-volumes
@@ -267,14 +267,15 @@ Other protections:
 - Security events are logged as one JSON line each on the `src.security`
   logger (`backend/src/core/security_log.py`): logins (failed, with the
   reason, and successful), registrations, logouts, `429` responses, reused
-  refresh tokens, CSRF rejections, 2FA codes (failed, or accepted with the
-  factor used), and enabling or disabling 2FA. Each line has the user id
-  when known and the client IP. Passwords, codes and tokens are never
-  logged: only an allowlist of fields is accepted, and emails of unknown
-  accounts appear as a keyed hash (`email_hash`). Lines at `WARNING` are
-  the ones to watch: failures, a reused rotated token (likely theft), a
-  recovery code used, 2FA disabled. In development `DEBUG=true` also turns
-  on SQLAlchemy's query log, which prints query parameters such as emails.
+  refresh tokens, CSRF rejections, password changes, 2FA codes (failed, or
+  accepted with the factor used), enabling or disabling 2FA and new recovery
+  codes. Each line has the user id when known and the client IP. Passwords,
+  codes and tokens are never logged: only an allowlist of fields is accepted,
+  and emails of unknown accounts appear as a keyed hash (`email_hash`). Lines
+  at `WARNING` are the ones to watch: failures, a reused rotated token (likely
+  theft), a recovery code used, a password changed, 2FA disabled. In
+  development `DEBUG=true` also turns on SQLAlchemy's query log, which hides
+  the query parameters.
 
 ### Passwords
 
