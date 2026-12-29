@@ -176,6 +176,109 @@ async def test_an_end_date_before_the_next_occurrence_finishes_the_item(
     assert updated.json()["is_active"] is False
 
 
+async def _confirm(client: AsyncClient, headers: AuthHeaders, item_id: str) -> str:
+    """Confirm the due occurrence and return the next date of the item."""
+    confirmed = await client.post(f"/recurring-transactions/{item_id}/confirm", headers=headers)
+    assert confirmed.status_code == 201, confirmed.text
+    listed = (await client.get("/recurring-transactions", headers=headers)).json()
+    return next(item["next_execution_date"] for item in listed if item["id"] == item_id)
+
+
+@pytest.mark.parametrize(
+    ("created", "changes", "following"),
+    [
+        # The new day is kept, instead of going back to the 1st
+        (
+            {"frequency": "MONTHLY", "start_date": "2025-01-01"},
+            {"next_execution_date": "2025-02-15"},
+            "2025-03-15",
+        ),
+        # The new frequency counts from the next date, not from the first one
+        (
+            {
+                "frequency": "WEEKLY",
+                "start_date": "2025-01-06",
+                "next_execution_date": "2025-02-03",
+            },
+            {"frequency": "MONTHLY"},
+            "2025-03-03",
+        ),
+        # Earlier than the start date
+        (
+            {"frequency": "MONTHLY", "start_date": "2025-02-10"},
+            {"next_execution_date": "2025-01-20"},
+            "2025-02-20",
+        ),
+        # Other changes keep the 31st, also when date and frequency are sent unchanged
+        (
+            {
+                "frequency": "MONTHLY",
+                "start_date": "2025-01-31",
+                "next_execution_date": "2025-02-28",
+            },
+            {
+                "amount": "20.00",
+                "frequency": "MONTHLY",
+                "next_execution_date": "2025-02-28",
+            },
+            "2025-03-31",
+        ),
+    ],
+)
+async def test_occurrences_follow_a_changed_date_or_frequency(
+    client: AsyncClient,
+    auth_headers: AuthHeaders,
+    created: dict,
+    changes: dict,
+    following: str,
+) -> None:
+    account = await create_account(client, auth_headers)
+    item = await _create(
+        client,
+        auth_headers,
+        account_id=account["id"],
+        amount="10.00",
+        type="EXPENSE",
+        **created,
+    )
+    updated = await client.patch(
+        f"/recurring-transactions/{item['id']}", json=changes, headers=auth_headers
+    )
+    assert updated.status_code == 200, updated.text
+    assert await _confirm(client, auth_headers, item["id"]) == following
+
+
+async def test_a_changed_date_must_not_be_after_the_end(
+    client: AsyncClient, auth_headers: AuthHeaders, db_session: AsyncSession
+) -> None:
+    account = await create_account(client, auth_headers)
+    item = await _create(
+        client,
+        auth_headers,
+        account_id=account["id"],
+        amount="10.00",
+        type="EXPENSE",
+        frequency="MONTHLY",
+        start_date="2025-01-01",
+        end_date="2025-06-30",
+    )
+    url = f"/recurring-transactions/{item['id']}"
+    refused = await client.patch(
+        url, json={"next_execution_date": "2025-07-01"}, headers=auth_headers
+    )
+    assert refused.status_code == 400
+    await db_session.rollback()  # as at the end of a failed request
+
+    # Once moved, the item can still be ended before its next date
+    moved = await client.patch(
+        url, json={"next_execution_date": "2025-02-15"}, headers=auth_headers
+    )
+    assert moved.status_code == 200, moved.text
+    ended = await client.patch(url, json={"end_date": "2025-02-01"}, headers=auth_headers)
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["is_active"] is False
+
+
 async def test_invalid_items_are_refused(
     client: AsyncClient, create_user
 ) -> None:

@@ -226,7 +226,8 @@ async def update_recurring_transaction(
 ) -> RecurringTransaction:
     """Change the fields sent of a recurring transaction.
 
-    The same rules as on creation apply to the result.
+    The same rules as on creation apply to the result. A new next date or
+    frequency restarts the occurrences from the next date.
     """
     return await recurring_service.update_recurring(
         db=db,

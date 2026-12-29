@@ -413,6 +413,7 @@ export const en: Messages = {
     skip: "Skip this occurrence",
     pause: "Pause",
     resume: "Resume",
+    edit: "Edit recurring transaction",
     backlogTitle: "Record the past ones too?",
     backlogMessage: (count) =>
       count === 1
@@ -437,6 +438,9 @@ export const en: Messages = {
     formTitle: "New recurring transaction",
     formDescription:
       "The first transaction falls on the start date, then it repeats at the chosen frequency.",
+    editTitle: "Edit recurring transaction",
+    editDescription:
+      "Changes apply from the next occurrence on. Transactions already recorded stay as they are.",
     from: "From",
     until: "Until (optional)",
     payeePlaceholder: "E.g. Rent",
@@ -587,6 +591,8 @@ export const en: Messages = {
     "The savings goal balance would be too large": "The total of the goal would be too large.",
     "Recurring transaction is finished: no occurrences left before end_date":
       "The recurring transaction is finished: there are no occurrences left.",
+    "next_execution_date cannot be after end_date":
+      "The next date cannot be after the end date.",
     "Recurring transaction is not active": "The recurring transaction is paused.",
     "Recurring transaction is not due yet": "The recurring transaction is not due yet.",
   },
