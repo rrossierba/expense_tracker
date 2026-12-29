@@ -363,8 +363,8 @@ surface as frontend type-checking errors.
 
 The interface is in Italian, English and Spanish.
 
-- **Which one.** Each user has a `language`, changed with the flag in the
-  sidebar and stored with the account. The `et_locale` cookie keeps it for the
+- **Which one.** Each user has a `language`, changed from the sidebar and
+  stored with the account. The `et_locale` cookie keeps it for the
   pages before the login, where a selector changes it; without the cookie the
   browser's `Accept-Language` decides, and English is used if it asks for none
   of the three.
@@ -377,8 +377,10 @@ The interface is in Italian, English and Spanish.
   in an Excel file are the exception: the backend writes them in the user's
   language.
 - **To add a language,** extend `Language` in `backend/src/core/languages.py`
-  and `FILE_TEXTS` in `transaction_files/texts.py`, regenerate the API types,
-  then add the language to `lib/i18n/config.ts` and its file of texts.
+  and `FILE_TEXTS` in `transaction_files/texts.py`, and regenerate the API
+  types. In the frontend add it to `lib/i18n/config.ts`, write its file of
+  texts and return it in `lib/i18n/messages/index.ts`: without this last step,
+  Italian is used.
 
 ## Theme
 

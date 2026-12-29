@@ -3,24 +3,34 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import {
+  ArrowLeftRight,
+  BarChart3,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  PiggyBank,
+  Repeat,
+  Settings,
+  Tags,
+} from "lucide-react";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import type { Messages } from "../../lib/i18n/messages";
 import { cn } from "../../lib/utils";
 import { secondaryButtonClass } from "./form-controls";
-import { LanguageFlag } from "./language-flag";
+import { LanguageSwitcher, sidebarActionClass } from "./language-switcher";
 
 /** Dashboard sections shown in the navigation. */
 const getNavItems = ({ nav }: Messages) => [
-  { label: nav.dashboard, href: "/" },
-  { label: nav.transactions, href: "/transactions" },
-  { label: nav.recurring, href: "/recurring" },
-  { label: nav.accounts, href: "/accounts" },
-  { label: nav.categories, href: "/categories" },
-  { label: nav.budgets, href: "/budgets" },
-  { label: nav.analytics, href: "/analytics" },
-  { label: nav.settings, href: "/settings" },
+  { label: nav.dashboard, href: "/", icon: LayoutDashboard },
+  { label: nav.transactions, href: "/transactions", icon: ArrowLeftRight },
+  { label: nav.recurring, href: "/recurring", icon: Repeat },
+  { label: nav.accounts, href: "/accounts", icon: Landmark },
+  { label: nav.categories, href: "/categories", icon: Tags },
+  { label: nav.budgets, href: "/budgets", icon: PiggyBank },
+  { label: nav.analytics, href: "/analytics", icon: BarChart3 },
+  { label: nav.settings, href: "/settings", icon: Settings },
 ];
 
 /**
@@ -42,7 +52,7 @@ export function Sidebar() {
 
   return (
     // The name keeps it still, and on top, while pages cross-fade
-    <aside className="[view-transition-name:site-nav] flex max-h-dvh shrink-0 flex-col bg-panel lg:w-56">
+    <aside className="[view-transition-name:site-nav] flex max-h-dvh shrink-0 flex-col bg-panel lg:w-64">
       <div className="flex shrink-0 items-center justify-between px-5 py-2.5 lg:px-7 lg:pb-5 lg:pt-7">
         <Link href="/" className="py-2 text-lg font-bold font-stretch-[115%]">
           Expense Tracker
@@ -88,10 +98,11 @@ export function Sidebar() {
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => setIsOpen(false)}
                       className={cn(
-                        "relative flex h-11 items-center whitespace-nowrap rounded-md px-3 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2",
+                        "relative flex h-11 items-center gap-3 whitespace-nowrap rounded-md px-3 text-[15px] font-medium transition-colors focus-visible:-outline-offset-2",
                         isActive ? "font-semibold text-ink" : "text-muted hover:text-ink"
                       )}
                     >
+                      <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                       {item.label}
                     </Link>
                   </li>
@@ -103,16 +114,15 @@ export function Sidebar() {
           <div className="px-7 pb-4 pt-6 text-sm text-muted">
             <p className="wrap-anywhere">{user?.email || t.nav.user}</p>
             <p>{t.nav.currency(user?.base_currency || "EUR")}</p>
-            <div className="mt-3 flex items-start justify-between gap-3">
-              <LanguageFlag />
+            <div className="-mx-3 mt-2">
+              <LanguageSwitcher />
               <button
                 type="button"
                 onClick={logout}
-                aria-label={t.nav.logout}
-                title={t.nav.logout}
-                className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-action hover:bg-surface hover:text-action-hover"
+                className={cn(sidebarActionClass, "gap-3 hover:text-ink")}
               >
-                <LogOut className="h-5 w-5" aria-hidden="true" />
+                <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t.nav.logout}
               </button>
             </div>
           </div>

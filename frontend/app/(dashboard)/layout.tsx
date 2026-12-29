@@ -23,7 +23,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <ProtectedRoute
       fallback={
-        <Shell navigation={<div className="h-16 shrink-0 bg-panel lg:h-auto lg:w-56" />}>
+        <Shell navigation={<div className="h-16 shrink-0 bg-panel lg:h-auto lg:w-64" />}>
           <PageSkeleton />
         </Shell>
       }
