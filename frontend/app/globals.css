@@ -170,15 +170,19 @@ select:disabled {
     background: var(--panel);
   }
 
+  /* The chosen option: a tinted row in place of the checkmark */
   option:checked {
+    background: color-mix(in srgb, var(--action) 16%, transparent);
     color: var(--action);
     font-weight: 600;
   }
 
+  option:checked:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--action) 24%, transparent);
+  }
+
   option::checkmark {
-    order: 1;
-    margin-left: auto;
-    color: var(--action);
+    display: none;
   }
 }
 
