@@ -566,7 +566,8 @@ export interface paths {
          * Update recurring transaction
          * @description Change the fields sent of a recurring transaction.
          *
-         *     The same rules as on creation apply to the result.
+         *     The same rules as on creation apply to the result. A new next date or
+         *     frequency restarts the occurrences from the next date.
          */
         patch: operations["update_recurring_transaction_api_v1_recurring_transactions__recurring_id__patch"];
         trace?: never;

@@ -478,8 +478,10 @@ class RecurringTransactionService:
 
         Like a transaction, an item that is no longer a transfer loses its
         destination, and a rate that no longer applies is reset to 1 (sending
-        one is an error). An item with no occurrences left before its end date
-        is deactivated, and cannot be activated again.
+        one is an error). A new next date or frequency restarts the occurrences
+        from the next date, which becomes the start date. An item with no
+        occurrences left before its end date is deactivated, and cannot be
+        activated again.
 
         Raises:
             NotFoundException: if the item, an account or the category is not visible.
@@ -487,9 +489,15 @@ class RecurringTransactionService:
                 not met.
         """
         item = await cls.get_by_id(db, recurring_id, user_id)
+        old_schedule = (item.next_execution_date, item.frequency)
         update_data = update_in.model_dump(exclude_unset=True)
         for field, value in update_data.items():
             setattr(item, field, value)
+        # Occurrences are counted from the start date: left as it was, the ones
+        # after the next would go back to the old day
+        rescheduled = (item.next_execution_date, item.frequency) != old_schedule
+        if rescheduled:
+            item.start_date = item.next_execution_date
         # Only transfers have a destination; only cross-currency ones a rate
         if item.type != TransactionType.TRANSFER:
             item.destination_account_id = None
@@ -506,11 +514,9 @@ class RecurringTransactionService:
             item.category_id,
             item.exchange_rate,
         )
-        if item.next_execution_date < item.start_date:
-            raise BadRequestException("next_execution_date cannot be before start_date")
-        if item.end_date is not None and item.end_date < item.start_date:
-            raise BadRequestException("end_date cannot be before start_date")
         if item.end_date is not None and item.next_execution_date > item.end_date:
+            if rescheduled:
+                raise BadRequestException("next_execution_date cannot be after end_date")
             if update_data.get("is_active"):
                 raise BadRequestException(
                     "Recurring transaction is finished: no occurrences left before end_date"

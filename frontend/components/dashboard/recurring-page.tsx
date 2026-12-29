@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pause, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
+import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
@@ -13,6 +13,7 @@ import type {
   RecurrenceFrequency,
   RecurringTransaction,
   RecurringTransactionCreatePayload,
+  RecurringTransactionUpdatePayload,
   TransactionType,
 } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
@@ -33,9 +34,14 @@ import {
 // Queries that change when a recurring item changes or creates a transaction
 const CHANGED_KEYS = [["recurring"], ...MOVEMENT_KEYS];
 
+/** No occurrences left before the end date: it cannot be resumed as it is. */
+function isFinished(item: RecurringTransaction): boolean {
+  return !item.is_active && !!item.end_date && item.next_execution_date > item.end_date;
+}
+
 /**
- * Recurring transactions: create them, confirm or skip the due occurrences,
- * pause and delete them.
+ * Recurring transactions: create and edit them, confirm or skip the due
+ * occurrences, pause and delete them.
  */
 export default function RecurringPage() {
   const { user } = useAuth();
@@ -49,6 +55,8 @@ export default function RecurringPage() {
   const today = todayIn(user?.timezone);
 
   const [open, setOpen] = useState(false);
+  // Item in the form, or null for a new one
+  const [editing, setEditing] = useState<RecurringTransaction | null>(null);
   const [type, setType] = useState<TransactionType>("EXPENSE");
   const [accountId, setAccountId] = useState("");
   const [destinationAccountId, setDestinationAccountId] = useState("");
@@ -56,6 +64,7 @@ export default function RecurringPage() {
   const [amount, setAmount] = useState("");
   const [exchangeRate, setExchangeRate] = useState("1");
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("MONTHLY");
+  // Start date of a new item, next date of an existing one
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState("");
   const [payee, setPayee] = useState("");
@@ -87,14 +96,21 @@ export default function RecurringPage() {
   const refresh = () =>
     Promise.all(CHANGED_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
+  const closeForm = async () => {
+    await refresh();
+    setOpen(false);
+  };
   const createItem = useMutation({
     mutationFn: (payload: RecurringTransactionCreatePayload) =>
       api.post<RecurringTransaction>("/recurring-transactions", payload),
-    onSuccess: async () => {
-      await refresh();
-      setOpen(false);
-    },
+    onSuccess: closeForm,
   });
+  const updateItem = useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: RecurringTransactionUpdatePayload }) =>
+      api.patch<RecurringTransaction>(`/recurring-transactions/${id}`, changes),
+    onSuccess: closeForm,
+  });
+  const saveItem = editing ? updateItem : createItem;
   const confirmItem = useMutation({
     mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/confirm`),
     onSuccess: refresh,
@@ -124,26 +140,34 @@ export default function RecurringPage() {
     (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
   );
 
-  const openForm = () => {
-    setType("EXPENSE");
-    setAccountId(accountsQuery.data?.[0]?.id ?? "");
-    setDestinationAccountId("");
-    setCategoryId("");
-    setAmount("");
-    setExchangeRate("1");
-    setFrequency("MONTHLY");
-    setStartDate(today);
-    setEndDate("");
-    setPayee("");
-    setDescription("");
-    setAutoCreate(true);
+  const openForm = (item: RecurringTransaction | null) => {
+    setEditing(item);
+    setType(item?.type ?? "EXPENSE");
+    setAccountId(item?.account_id ?? accountsQuery.data?.[0]?.id ?? "");
+    setDestinationAccountId(item?.destination_account_id ?? "");
+    setCategoryId(item?.category_id ?? "");
+    setAmount(item ? String(item.amount) : "");
+    // Number() drops the trailing zeros
+    setExchangeRate(String(Number(item?.exchange_rate ?? 1)));
+    setFrequency(item?.frequency ?? "MONTHLY");
+    setStartDate(item?.next_execution_date ?? today);
+    setEndDate(item?.end_date ?? "");
+    setPayee(item?.payee ?? "");
+    setDescription(item?.description ?? "");
+    setAutoCreate(item?.auto_create ?? true);
     createItem.reset();
+    updateItem.reset();
     setOpen(true);
   };
 
+  // A new date or frequency restarts the occurrences from the next date
+  const rescheduled =
+    !!editing &&
+    (startDate !== editing.next_execution_date || frequency !== editing.frequency);
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    const payload: RecurringTransactionCreatePayload = {
+    const values = {
       type,
       account_id: accountId,
       destination_account_id: type === "TRANSFER" ? destinationAccountId : null,
@@ -151,12 +175,16 @@ export default function RecurringPage() {
       amount: Number(amount),
       exchange_rate: needsExchangeRate ? Number(exchangeRate) : 1,
       frequency,
-      start_date: startDate,
       end_date: endDate || null,
       payee: payee.trim() || null,
       description: description.trim() || null,
       auto_create: autoCreate,
     };
+    if (editing) {
+      submitChanges(editing, { ...values, next_execution_date: startDate });
+      return;
+    }
+    const payload: RecurringTransactionCreatePayload = { ...values, start_date: startDate };
     // An automatic item that starts in the past records its past occurrences too
     if (!autoCreate || startDate >= today) {
       createItem.mutate(payload);
@@ -171,6 +199,69 @@ export default function RecurringPage() {
       message: t.recurring.backlogMessage(count),
       confirmLabel: t.recurring.save,
       onConfirm: () => createItem.mutateAsync(payload),
+    });
+  };
+
+  const submitChanges = (
+    item: RecurringTransaction,
+    values: RecurringTransactionUpdatePayload
+  ) => {
+    // Only what the user changed: the hourly job may have moved the next date
+    // since the form was opened
+    const before: RecurringTransactionUpdatePayload = {
+      ...item,
+      amount: Number(item.amount),
+      exchange_rate: Number(item.exchange_rate),
+    };
+    const changes = Object.fromEntries(
+      Object.entries(values).filter(
+        ([key, value]) => value !== (before[key as keyof typeof before] ?? null)
+      )
+    ) as RecurringTransactionUpdatePayload;
+    if (Object.keys(changes).length === 0) {
+      setOpen(false);
+      return;
+    }
+
+    // A finished item with occurrences left again starts over; a paused one stays paused
+    const hasOccurrences = !endDate || startDate <= endDate;
+    if (isFinished(item) && hasOccurrences) changes.is_active = true;
+
+    // Past occurrences that an automatic item records right away
+    const active = (item.is_active || !!changes.is_active) && hasOccurrences;
+    const pastBefore =
+      item.is_active && item.auto_create
+        ? dueOccurrences(
+            {
+              start: item.start_date,
+              next: item.next_execution_date,
+              end: item.end_date ?? null,
+              frequency: item.frequency,
+            },
+            today
+          )
+        : 0;
+    const pastAfter =
+      active && autoCreate
+        ? dueOccurrences(
+            {
+              start: rescheduled ? startDate : item.start_date,
+              next: startDate,
+              end: endDate || null,
+              frequency,
+            },
+            today
+          )
+        : 0;
+    if (startDate >= today || pastAfter <= pastBefore) {
+      updateItem.mutate({ id: item.id, changes });
+      return;
+    }
+    confirm({
+      title: t.recurring.backlogTitle,
+      message: t.recurring.resumeMessage(itemLabel(item), formatDate(startDate), pastAfter),
+      confirmLabel: t.common.save,
+      onConfirm: () => updateItem.mutateAsync({ id: item.id, changes }),
     });
   };
 
@@ -231,7 +322,7 @@ export default function RecurringPage() {
         title={t.recurring.title}
         description={t.recurring.description}
         action={
-          <button className={primaryButtonClass} onClick={openForm}>
+          <button className={primaryButtonClass} onClick={() => openForm(null)}>
             <Plus className="h-4 w-4" />
             {t.recurring.newItem}
           </button>
@@ -267,9 +358,7 @@ export default function RecurringPage() {
               {items.map((item) => {
                 const account = accountsById.get(item.account_id);
                 const isDue = item.is_active && item.next_execution_date <= today;
-                // No occurrences left before the end date: it cannot be resumed
-                const isFinished =
-                  !item.is_active && !!item.end_date && item.next_execution_date > item.end_date;
+                const finished = isFinished(item);
                 const label = itemLabel(item);
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
@@ -283,7 +372,7 @@ export default function RecurringPage() {
                     <td className="py-3 pr-5 text-muted">
                       {item.is_active
                         ? formatDate(item.next_execution_date)
-                        : isFinished
+                        : finished
                           ? t.recurring.finished
                           : t.recurring.paused}
                       {isDue && !item.auto_create && (
@@ -318,7 +407,7 @@ export default function RecurringPage() {
                             </button>
                           </>
                         )}
-                        {!isFinished && (
+                        {!finished && (
                           <button
                             title={item.is_active ? t.recurring.pause : t.recurring.resume}
                             onClick={() => handleToggle(item)}
@@ -327,6 +416,13 @@ export default function RecurringPage() {
                             {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                           </button>
                         )}
+                        <button
+                          title={t.recurring.edit}
+                          onClick={() => openForm(item)}
+                          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
                         <button
                           title={t.common.delete}
                           onClick={() => askDelete(item)}
@@ -346,8 +442,8 @@ export default function RecurringPage() {
 
       <Modal
         open={open}
-        title={t.recurring.formTitle}
-        description={t.recurring.formDescription}
+        title={editing ? t.recurring.editTitle : t.recurring.formTitle}
+        description={editing ? t.recurring.editDescription : t.recurring.formDescription}
         onClose={() => setOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -356,7 +452,11 @@ export default function RecurringPage() {
               <button
                 key={value}
                 type="button"
-                onClick={() => setType(value)}
+                onClick={() => {
+                  if (value === type) return;
+                  setType(value);
+                  setCategoryId("");
+                }}
                 className={type === value ? primaryButtonClass : secondaryButtonClass}
               >
                 {label}
@@ -459,7 +559,7 @@ export default function RecurringPage() {
                 )}
               </SelectInput>
             </Field>
-            <Field label={t.recurring.from} htmlFor="recurring-start">
+            <Field label={editing ? t.recurring.nextDate : t.recurring.from} htmlFor="recurring-start">
               <TextInput
                 id="recurring-start"
                 required
@@ -472,7 +572,8 @@ export default function RecurringPage() {
               <TextInput
                 id="recurring-end"
                 type="date"
-                min={startDate}
+                // An existing item can end before its next date: it is then finished
+                min={!editing || rescheduled ? startDate : undefined}
                 value={endDate}
                 onChange={(event) => setEndDate(event.target.value)}
               />
@@ -519,13 +620,13 @@ export default function RecurringPage() {
               </span>
             </span>
           </label>
-          <FormError message={createItem.error ? errorMessage(createItem.error) : null} />
+          <FormError message={saveItem.error ? errorMessage(saveItem.error) : null} />
           <div className="flex justify-end gap-2">
             <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
               {t.common.cancel}
             </button>
-            <button type="submit" className={primaryButtonClass} disabled={createItem.isPending}>
-              {t.recurring.save}
+            <button type="submit" className={primaryButtonClass} disabled={saveItem.isPending}>
+              {editing ? t.common.save : t.recurring.save}
             </button>
           </div>
         </form>

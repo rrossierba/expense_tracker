@@ -359,6 +359,8 @@ surface as frontend type-checking errors.
   every hour (`RECURRING_TRANSACTIONS_ENABLED`), catching up missed
   occurrences; the others wait in *Recurring* for the user to confirm or skip
   them. Monthly items keep their day (31 January, 28 February, 31 March).
+  Edits apply from the next occurrence on; a new next date or frequency
+  restarts the count from that date.
 
 ## Languages
 

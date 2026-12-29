@@ -426,6 +426,7 @@ export const it = {
     skip: "Salta questa scadenza",
     pause: "Metti in pausa",
     resume: "Riattiva",
+    edit: "Modifica ricorrenza",
     backlogTitle: "Registrare anche gli arretrati?",
     backlogMessage: (count: number) =>
       count === 1
@@ -450,6 +451,9 @@ export const it = {
     formTitle: "Nuovo movimento ricorrente",
     formDescription:
       "Il primo movimento cade nella data di inizio, poi si ripete con la frequenza scelta.",
+    editTitle: "Modifica movimento ricorrente",
+    editDescription:
+      "Le modifiche valgono dalla prossima scadenza in poi. I movimenti già registrati non cambiano.",
     from: "Dal",
     until: "Fino al (facoltativo)",
     payeePlaceholder: "Es. Affitto",
@@ -602,6 +606,8 @@ export const it = {
     "The savings goal balance would be too large": "Il totale dell'obiettivo sarebbe troppo grande.",
     "Recurring transaction is finished: no occurrences left before end_date":
       "La ricorrenza è conclusa: non ci sono altre scadenze.",
+    "next_execution_date cannot be after end_date":
+      "La prossima data non può essere successiva alla data di fine.",
     "Recurring transaction is not active": "La ricorrenza è in pausa.",
     "Recurring transaction is not due yet": "La ricorrenza non è ancora in scadenza.",
   },

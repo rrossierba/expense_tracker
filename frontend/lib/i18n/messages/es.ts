@@ -419,6 +419,7 @@ export const es: Messages = {
     skip: "Omitir este vencimiento",
     pause: "Poner en pausa",
     resume: "Reactivar",
+    edit: "Editar recurrente",
     backlogTitle: "¿Registrar también los atrasados?",
     backlogMessage: (count) =>
       count === 1
@@ -443,6 +444,9 @@ export const es: Messages = {
     formTitle: "Nuevo movimiento recurrente",
     formDescription:
       "El primer movimiento cae en la fecha de inicio y luego se repite con la frecuencia elegida.",
+    editTitle: "Editar movimiento recurrente",
+    editDescription:
+      "Los cambios se aplican a partir del próximo vencimiento. Los movimientos ya registrados no cambian.",
     from: "Desde",
     until: "Hasta (opcional)",
     payeePlaceholder: "Ej. Alquiler",
@@ -600,6 +604,8 @@ export const es: Messages = {
       "El total del objetivo sería demasiado grande.",
     "Recurring transaction is finished: no occurrences left before end_date":
       "El movimiento recurrente ha finalizado: no quedan vencimientos.",
+    "next_execution_date cannot be after end_date":
+      "La próxima fecha no puede ser posterior a la fecha de fin.",
     "Recurring transaction is not active": "El movimiento recurrente está en pausa.",
     "Recurring transaction is not due yet": "El movimiento recurrente aún no ha vencido.",
   },
