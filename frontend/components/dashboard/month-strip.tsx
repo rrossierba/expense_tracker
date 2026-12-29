@@ -2,7 +2,9 @@
 
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { DailyFlowResponse, UpcomingOccurrence } from "../../types/analytics";
-import { cn, formatCurrency, formatDay, formatSigned } from "../../lib/utils";
+import type { Messages } from "../../lib/i18n/messages";
+import { cn } from "../../lib/utils";
+import { useI18n, type I18n } from "../providers/i18n-provider";
 
 /** What a day of the strip shows: recorded amounts and expected occurrences. */
 interface StripDay {
@@ -22,8 +24,8 @@ function signedAmount(item: UpcomingOccurrence): number {
 }
 
 /** Name of an occurrence, with a generic one when the user gave none. */
-function occurrenceName(item: UpcomingOccurrence): string {
-  return item.payee || item.description || (item.type === "INCOME" ? "Entrata" : "Uscita");
+function occurrenceName(item: UpcomingOccurrence, t: Messages): string {
+  return item.payee || item.description || t.transactionTypes[item.type];
 }
 
 /** Joins the days of the response with the occurrences expected on each. */
@@ -49,16 +51,23 @@ function toStripDays(flow: DailyFlowResponse): StripDay[] {
 }
 
 /** One sentence with everything that happens on a day. */
-function describeDay(day: StripDay, today: string, currency: string): string {
+function describeDay(
+  day: StripDay,
+  today: string,
+  currency: string,
+  { t, formatCurrency, formatDay, formatSigned }: I18n
+): string {
   const parts: string[] = [];
-  if (day.expense) parts.push(`${formatCurrency(day.expense, currency)} spesi`);
-  if (day.income) parts.push(`${formatCurrency(day.income, currency)} entrati`);
+  if (day.expense) parts.push(t.strip.spent(formatCurrency(day.expense, currency)));
+  if (day.income) parts.push(t.strip.received(formatCurrency(day.income, currency)));
   for (const item of day.upcoming) {
     const when =
-      item.due_date < item.expected_date ? `in attesa dal ${formatDay(item.due_date)}` : "in arrivo";
-    parts.push(`${occurrenceName(item)} ${formatSigned(signedAmount(item), currency)} ${when}`);
+      item.due_date < item.expected_date
+        ? t.strip.waitingSince(formatDay(item.due_date))
+        : t.strip.upcoming;
+    parts.push(`${occurrenceName(item, t)} ${formatSigned(signedAmount(item), currency)} ${when}`);
   }
-  if (!parts.length) parts.push(day.date > today ? "niente in programma" : "nessuna spesa");
+  if (!parts.length) parts.push(day.date > today ? t.strip.nothingPlanned : t.strip.noExpenses);
   return `${formatDay(day.date)}: ${parts.join(", ")}`;
 }
 
@@ -91,7 +100,7 @@ function placeLabel(days: StripDay[]) {
 }
 
 /** Index of the day a key moves to from `current`; undefined for the other keys. */
-function keyTarget(key: string, current: number, count: number): number | undefined {
+export function keyTarget(key: string, current: number, count: number): number | undefined {
   if (key === "ArrowLeft") return Math.max(current - 1, 0);
   if (key === "ArrowRight") return Math.min(current + 1, count - 1);
   if (key === "Home") return 0;
@@ -104,6 +113,8 @@ function keyTarget(key: string, current: number, count: number): number | undefi
  * tapped or reached with the arrow keys is described below the strip.
  */
 export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
+  const i18n = useI18n();
+  const { t, formatCurrency } = i18n;
   const [selectedDate, setSelectedDate] = useState(flow.today);
   const currency = flow.base_currency;
   const days = toStripDays(flow);
@@ -131,11 +142,11 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
   };
 
   return (
-    <section aria-label="Il mese giorno per giorno" className="mt-7">
+    <section aria-label={t.strip.label} className="mt-7">
       <div className="relative">
         <div
           role="group"
-          aria-label="Giorni, si scorrono con le frecce"
+          aria-label={t.strip.days}
           className="grid h-44 touch-pan-y sm:h-52"
           style={columns}
           onPointerMove={handlePointer}
@@ -147,7 +158,7 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
               type="button"
               tabIndex={i === selected ? 0 : -1}
               aria-pressed={i === selected}
-              aria-label={describeDay(day, flow.today, currency)}
+              aria-label={describeDay(day, flow.today, currency, i18n)}
               onFocus={() => setSelectedDate(day.date)}
               onClick={() => setSelectedDate(day.date)}
               className={cn(
@@ -156,7 +167,7 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
               )}
             >
               <span
-                className="flex w-[72%] max-w-5 origin-bottom animate-grow flex-col motion-reduce:animate-none sm:w-[62%]"
+                className="flex w-[72%] max-w-5 origin-bottom animate-grow flex-col transition-[height] duration-500 ease-soft sm:w-[62%]"
                 style={{ height: `${day.height}%`, animationDelay: `${i * 14}ms` }}
               >
                 {day.upcomingExpense > 0 && (
@@ -200,7 +211,7 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
                 : { left: `calc(${((label.index + 1) / days.length) * 100}% + 4px)` }),
             }}
           >
-            <span className="block truncate">{occurrenceName(label.item)}</span>
+            <span className="block truncate">{occurrenceName(label.item, t)}</span>
             <b className="whitespace-nowrap tabular-nums">
               {formatCurrency(label.item.amount, currency)}
             </b>
@@ -222,7 +233,7 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
                 !isKey && "max-xl:invisible"
               )}
             >
-              {isToday ? "oggi" : i + 1}
+              {isToday ? t.strip.today : i + 1}
             </span>
           );
         })}
@@ -230,18 +241,18 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
 
       {/* Screen readers get the same text from the button */}
       <p aria-hidden="true" className="mt-3 min-h-12 font-semibold sm:min-h-6">
-        {days.slice(selected, selected + 1).map((day) => describeDay(day, flow.today, currency))}
+        {days.slice(selected, selected + 1).map((day) => describeDay(day, flow.today, currency, i18n))}
       </p>
 
       <div className="mt-1 flex flex-wrap items-start justify-between gap-x-8">
         <details className="max-w-lg flex-1 text-[15px]">
-          <summary className="w-max cursor-pointer py-2.5 font-medium">Mostra come tabella</summary>
+          <summary className="w-max cursor-pointer py-2.5 font-medium">{t.strip.showTable}</summary>
           <MonthTable days={days} currency={currency} />
         </details>
         {days.some((day) => day.hasUpcomingIncome) && (
           <p className="flex items-center gap-2 py-2.5 text-[13px] text-muted">
             <span className="h-2.5 w-2.5 rounded-full border-2 border-income" />
-            Entrata in arrivo
+            {t.strip.upcomingIncome}
           </p>
         )}
       </div>
@@ -251,24 +262,25 @@ export function MonthStrip({ flow }: { flow: DailyFlowResponse }) {
 
 /** The same data as the strip, one row per amount. */
 function MonthTable({ days, currency }: { days: StripDay[]; currency: string }) {
+  const { t, formatDay, formatSigned } = useI18n();
   const rows = days.flatMap((day) => [
-    ...(day.expense ? [{ day, name: "Spese", amount: -day.expense }] : []),
-    ...(day.income ? [{ day, name: "Entrate", amount: day.income }] : []),
+    ...(day.expense ? [{ day, name: t.strip.expenses, amount: -day.expense }] : []),
+    ...(day.income ? [{ day, name: t.common.income, amount: day.income }] : []),
     ...day.upcoming.map((item) => ({
       day,
-      name: `${occurrenceName(item)} (in arrivo)`,
+      name: `${occurrenceName(item, t)} (${t.strip.upcoming})`,
       amount: signedAmount(item),
     })),
   ]);
-  if (!rows.length) return <p className="pb-2 text-muted">Nessun movimento questo mese.</p>;
+  if (!rows.length) return <p className="pb-2 text-muted">{t.strip.empty}</p>;
 
   return (
     <table className="w-full text-left">
       <thead className="text-muted">
         <tr>
-          <th className="py-1 pr-4 font-normal">Giorno</th>
-          <th className="py-1 pr-4 font-normal">Movimento</th>
-          <th className="py-1 text-right font-normal">Importo</th>
+          <th className="py-1 pr-4 font-normal">{t.strip.day}</th>
+          <th className="py-1 pr-4 font-normal">{t.strip.transaction}</th>
+          <th className="py-1 text-right font-normal">{t.common.amount}</th>
         </tr>
       </thead>
       <tbody>

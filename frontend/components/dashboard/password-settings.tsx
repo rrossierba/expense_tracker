@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
-import { MIN_PASSWORD_LENGTH, passwordErrorMessage } from "../../lib/password";
+import { MIN_PASSWORD_LENGTH } from "../../lib/password";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import type { PasswordChangePayload } from "../../types/auth";
 import {
   Field,
@@ -13,24 +14,23 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { SettingsSection } from "../shared/settings-section";
 import { Modal } from "../shared/modal";
 
 /** Password panel: a button that opens the dialog to change the password. */
 export function PasswordSettings() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const needsCode = user?.two_factor_enabled ?? false;
   const [open, setOpen] = useState(false);
   const [changed, setChanged] = useState(false);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-      <h2 className="text-lg font-bold text-ink">Password</h2>
-      <p className="mt-1 text-sm text-muted">
-        {needsCode
-          ? "Per cambiarla servono la password attuale e un codice della verifica in due passaggi."
-          : "Per cambiarla serve la password attuale. Se attivi la verifica in due passaggi, servirà anche un codice."}
-      </p>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+    <SettingsSection
+      title={t.common.password}
+      hint={needsCode ? t.password.hintWithCode : t.password.hint}
+    >
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           className={primaryButtonClass}
@@ -39,11 +39,11 @@ export function PasswordSettings() {
             setOpen(true);
           }}
         >
-          Cambia password
+          {t.password.change}
         </button>
         {changed && (
           <p className="text-sm font-medium text-action" role="status">
-            Password cambiata. Le altre sessioni sono state chiuse.
+            {t.password.changed}
           </p>
         )}
       </div>
@@ -57,7 +57,7 @@ export function PasswordSettings() {
           }}
         />
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -75,6 +75,7 @@ function PasswordDialog({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { t, errorMessage } = useI18n();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -90,7 +91,7 @@ function PasswordDialog({
     event.preventDefault();
     setFormError(null);
     if (newPassword !== confirmPassword) {
-      setFormError("Le due nuove password non coincidono.");
+      setFormError(t.password.mismatch);
       return;
     }
     change.mutate({
@@ -103,12 +104,12 @@ function PasswordDialog({
   return (
     <Modal
       open
-      title="Cambia password"
-      description={`Almeno ${MIN_PASSWORD_LENGTH} caratteri; le password più comuni non sono accettate. Dopo il cambio, le altre sessioni aperte vengono chiuse.`}
+      title={t.password.change}
+      description={t.password.description(MIN_PASSWORD_LENGTH)}
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <Field label="Password attuale" htmlFor="password-current">
+        <Field label={t.password.current} htmlFor="password-current">
           <TextInput
             id="password-current"
             type="password"
@@ -118,7 +119,7 @@ function PasswordDialog({
             onChange={(event) => setCurrentPassword(event.target.value)}
           />
         </Field>
-        <Field label="Nuova password" htmlFor="password-new">
+        <Field label={t.password.new} htmlFor="password-new">
           <TextInput
             id="password-new"
             type="password"
@@ -130,7 +131,7 @@ function PasswordDialog({
             onChange={(event) => setNewPassword(event.target.value)}
           />
         </Field>
-        <Field label="Ripeti la nuova password" htmlFor="password-confirm">
+        <Field label={t.password.repeat} htmlFor="password-confirm">
           <TextInput
             id="password-confirm"
             type="password"
@@ -141,7 +142,7 @@ function PasswordDialog({
           />
         </Field>
         {needsCode && (
-          <Field label="Codice dall'app o di recupero" htmlFor="password-code">
+          <Field label={t.twoFactor.anyCode} htmlFor="password-code">
             <TextInput
               id="password-code"
               required
@@ -153,14 +154,14 @@ function PasswordDialog({
           </Field>
         )}
         <FormError
-          message={formError ?? (change.error ? passwordErrorMessage(change.error) : null)}
+          message={formError ?? (change.error ? errorMessage(change.error) : null)}
         />
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button type="button" className={secondaryButtonClass} onClick={onClose}>
-            Annulla
+            {t.common.cancel}
           </button>
           <button type="submit" className={primaryButtonClass} disabled={change.isPending}>
-            {change.isPending ? "Salvataggio…" : "Cambia password"}
+            {change.isPending ? t.common.saving : t.password.change}
           </button>
         </div>
       </form>

@@ -13,6 +13,7 @@ from src.modules.transaction_files.schemas import (
     TransactionImport,
 )
 from src.modules.transaction_files.service import transaction_file_service
+from src.modules.transaction_files.texts import FileTexts, file_texts
 from src.modules.transaction_files.workbook import MAX_FILE_BYTES, XLSX_MEDIA_TYPE
 
 router = APIRouter(prefix="/accounts/{account_id}/transactions", tags=["Excel files"])
@@ -34,7 +35,7 @@ def _xlsx_response(content: bytes, filename: str) -> Response:
     )
 
 
-async def _read_body(request: Request) -> bytes:
+async def _read_body(request: Request, texts: FileTexts) -> bytes:
     """The request body, refused as soon as it exceeds the size of a file.
 
     Raises:
@@ -46,7 +47,7 @@ async def _read_body(request: Request) -> bytes:
         if len(content) > MAX_FILE_BYTES:
             raise AppException(
                 status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=f"Il file supera i {MAX_FILE_BYTES // (1024 * 1024)} MB.",
+                detail=texts.file_over_size.format(size=MAX_FILE_BYTES // (1024 * 1024)),
             )
     return bytes(content)
 
@@ -62,7 +63,7 @@ async def export_transactions(
 ) -> Response:
     """All the transactions of the account, transfers received included."""
     content = await transaction_file_service.export(db, current_user, account_id)
-    return _xlsx_response(content, "movimenti.xlsx")
+    return _xlsx_response(content, file_texts(current_user.language).export_file)
 
 
 @router.get(
@@ -76,7 +77,7 @@ async def get_import_template(
 ) -> Response:
     """The columns of the import, with the user's categories and accounts as choices."""
     content = await transaction_file_service.template(db, current_user, account_id)
-    return _xlsx_response(content, "modello-movimenti.xlsx")
+    return _xlsx_response(content, file_texts(current_user.language).template_file)
 
 
 @router.post(
@@ -93,7 +94,7 @@ async def preview_import(
     The body is the file itself and not a form: a form is read whole, whatever
     its size, before the user is authenticated.
     """
-    content = await _read_body(request)
+    content = await _read_body(request, file_texts(current_user.language))
     return await transaction_file_service.preview(db, current_user, account_id, content)
 
 

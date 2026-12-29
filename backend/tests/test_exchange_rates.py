@@ -87,9 +87,37 @@ def test_manual_rates_win_and_work_inverted() -> None:
     assert book.convert(Decimal("80"), "EUR", "USD", on) == Decimal("100.00")
 
 
+def test_manual_rate_applies_from_its_date() -> None:
+    """Before it, the ECB rate of the day; the manual one only if there is none."""
+    book = RateBook(
+        [
+            _ecb("USD", "1.25", date(2026, 1, 2)),
+            _manual("USD", "EUR", "0.50", date(2026, 6, 1)),
+            _manual("XYZ", "EUR", "3.00", date(2026, 6, 1)),
+            _manual("XYZ", "EUR", "4.00", date(2026, 7, 1)),
+        ]
+    )
+    amount = Decimal("100")
+    assert book.convert(amount, "USD", "EUR", date(2026, 5, 31)) == Decimal("80.00")
+    assert book.convert(amount, "USD", "EUR", date(2026, 6, 1)) == Decimal("50.00")
+    # Both later than the day: the manual one
+    assert book.convert(amount, "USD", "EUR", date(2026, 1, 1)) == Decimal("50.00")
+    assert book.convert(amount, "XYZ", "EUR", date(2026, 1, 1)) == Decimal("300.00")
+
+
+def test_total_is_rounded_only_at_the_end() -> None:
+    book = RateBook([_manual("USD", "EUR", "0.9", date(2026, 1, 1))])
+    total = MoneyTotal(book, "EUR")
+    for day in (1, 2):
+        # 0.045 EUR
+        assert total.add(Decimal("0.05"), "USD", date(2026, 1, day)) == Decimal("0.04")
+    assert total.total == Decimal("0.09")
+
+
 def test_unknown_currency_is_reported_not_added() -> None:
-    total = MoneyTotal(RateBook([]), "EUR", date(2026, 12, 19))
-    total.add(Decimal("10.00"), "EUR")
-    assert total.add(Decimal("5.00"), "CHF") is None
+    on = date(2026, 12, 19)
+    total = MoneyTotal(RateBook([]), "EUR")
+    total.add(Decimal("10.00"), "EUR", on)
+    assert total.add(Decimal("5.00"), "CHF", on) is None
     assert total.total == Decimal("10.00")
     assert total.unconverted == {"CHF"}

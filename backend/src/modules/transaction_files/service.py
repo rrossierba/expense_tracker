@@ -26,6 +26,24 @@ from src.modules.transaction_files.schemas import (
     ImportRow,
     ImportRowStatus,
 )
+from src.modules.transaction_files.texts import (
+    AMOUNT,
+    CATEGORY,
+    CURRENCY,
+    DATE,
+    EXPENSE,
+    FILE_TEXTS,
+    INCOME,
+    NOTE,
+    OTHER_ACCOUNT,
+    PAYEE,
+    RATE,
+    TRANSFER_IN,
+    TRANSFER_OUT,
+    TYPE,
+    FileTexts,
+    file_texts,
+)
 from src.modules.transactions.models import Transaction, TransactionType
 from src.modules.transactions.schemas import MAX_DESCRIPTION_LENGTH
 
@@ -34,10 +52,16 @@ MAX_PAYEE_LENGTH = 150
 
 # Type of the transaction, and whether the account of the file is its source
 _TYPES = {
-    workbook.normalize(workbook.EXPENSE_LABEL): (TransactionType.EXPENSE, True),
-    workbook.normalize(workbook.INCOME_LABEL): (TransactionType.INCOME, True),
-    workbook.normalize(workbook.TRANSFER_OUT_LABEL): (TransactionType.TRANSFER, True),
-    workbook.normalize(workbook.TRANSFER_IN_LABEL): (TransactionType.TRANSFER, False),
+    EXPENSE: (TransactionType.EXPENSE, True),
+    INCOME: (TransactionType.INCOME, True),
+    TRANSFER_OUT: (TransactionType.TRANSFER, True),
+    TRANSFER_IN: (TransactionType.TRANSFER, False),
+}
+# The same by name, in all the languages
+_TYPES_BY_NAME = {
+    workbook.normalize(name): _TYPES[row_type]
+    for texts in FILE_TEXTS.values()
+    for row_type, name in texts.types.items()
 }
 
 
@@ -74,7 +98,9 @@ class _RowReader:
         accounts: Sequence[Account],
         categories: Sequence[Category],
         zone: ZoneInfo,
+        texts: FileTexts,
     ) -> None:
+        self._texts = texts
         self._account = account
         self._zone = zone
         self._accounts: defaultdict[str, list[Account]] = defaultdict(list)
@@ -98,8 +124,8 @@ class _RowReader:
         when = self._collect(errors, self._read_date, row)
         kind = self._collect(errors, self._read_type, row)
         amount = self._collect(errors, self._read_amount, row)
-        payee = self._collect(errors, self._read_text, row, workbook.PAYEE, MAX_PAYEE_LENGTH)
-        note = self._collect(errors, self._read_text, row, workbook.NOTE, MAX_DESCRIPTION_LENGTH)
+        payee = self._collect(errors, self._read_text, row, PAYEE, MAX_PAYEE_LENGTH)
+        note = self._collect(errors, self._read_text, row, NOTE, MAX_DESCRIPTION_LENGTH)
 
         source, destination, rate = self._account, None, ONE
         category_id = None
@@ -114,13 +140,17 @@ class _RowReader:
                     rate = self._collect(errors, self._read_rate, row, source, destination) or ONE
             else:
                 category_id = self._read_category(row, tx_type, warnings)
-                for column in (workbook.OTHER_ACCOUNT, workbook.RATE):
+                for column in (OTHER_ACCOUNT, RATE):
                     if workbook.parse_text(row.values.get(column)):
-                        errors.append(f"{column}: solo per i trasferimenti")
+                        errors.append(
+                            self._texts.transfers_only.format(name=self._texts.columns[column])
+                        )
         # Unknown until the source is: the other account of a transfer received
-        currency = workbook.parse_text(row.values.get(workbook.CURRENCY))
+        currency = workbook.parse_text(row.values.get(CURRENCY))
         if not errors and currency and currency.upper() != source.currency:
-            errors.append(f"Valuta diversa da quella del conto “{source.name}” ({source.currency})")
+            errors.append(
+                self._texts.other_currency.format(account=source.name, currency=source.currency)
+            )
 
         if errors or when is None or kind is None or amount is None:
             return ImportRow(
@@ -158,68 +188,87 @@ class _RowReader:
             return None
 
     def _read_date(self, row: workbook.SheetRow) -> datetime:
-        when = workbook.parse_date(row.values.get(workbook.DATE))
+        when = workbook.parse_date(row.values.get(DATE), self._texts)
         if not MIN_DATE <= when.date() <= MAX_DATE:
-            raise workbook.CellError(f"Data fuori dal periodo {MIN_DATE.year}-{MAX_DATE.year}")
+            raise workbook.CellError(
+                self._texts.date_out_of_range.format(first=MIN_DATE.year, last=MAX_DATE.year)
+            )
         return when.replace(tzinfo=self._zone)
 
-    @staticmethod
-    def _read_type(row: workbook.SheetRow) -> tuple[TransactionType, bool]:
-        text = workbook.parse_text(row.values.get(workbook.TYPE))
+    def _read_type(self, row: workbook.SheetRow) -> tuple[TransactionType, bool]:
+        text = workbook.parse_text(row.values.get(TYPE))
         if text is None:
-            raise workbook.CellError("Tipo mancante")
-        kind = _TYPES.get(workbook.normalize(text))
+            raise workbook.CellError(self._missing(TYPE))
+        kind = _TYPES_BY_NAME.get(workbook.normalize(text))
         if kind is None:
-            raise workbook.CellError(f"Tipo non valido: usa {', '.join(workbook.TYPE_LABELS)}")
+            names = ", ".join(self._texts.types.values())
+            raise workbook.CellError(self._texts.invalid_type.format(types=names))
         return kind
 
-    @staticmethod
-    def _read_amount(row: workbook.SheetRow) -> Decimal:
+    def _missing(self, column: str) -> str:
+        return self._texts.missing.format(name=self._texts.columns[column])
+
+    def _read_amount(self, row: workbook.SheetRow) -> Decimal:
         return workbook.parse_number(
-            row.values.get(workbook.AMOUNT), workbook.AMOUNT, decimals=2, max_digits=14
+            row.values.get(AMOUNT),
+            AMOUNT,
+            decimals=2,
+            max_digits=14,
+            texts=self._texts,
         )
 
-    @staticmethod
-    def _read_text(row: workbook.SheetRow, column: str, max_length: int) -> str | None:
+    def _read_text(self, row: workbook.SheetRow, column: str, max_length: int) -> str | None:
         text = workbook.parse_text(row.values.get(column))
         if text is not None and len(text) > max_length:
-            raise workbook.CellError(f"{column} più lungo di {max_length} caratteri")
+            raise workbook.CellError(
+                self._texts.too_long.format(name=self._texts.columns[column], max=max_length)
+            )
         return text
 
     def _read_other_account(self, row: workbook.SheetRow) -> Account:
-        name = workbook.parse_text(row.values.get(workbook.OTHER_ACCOUNT))
+        name = workbook.parse_text(row.values.get(OTHER_ACCOUNT))
         if name is None:
-            raise workbook.CellError(f"{workbook.OTHER_ACCOUNT} mancante")
+            raise workbook.CellError(self._missing(OTHER_ACCOUNT))
+        column = self._texts.columns[OTHER_ACCOUNT]
         found = self._accounts.get(workbook.normalize(name), [])
         others = [item for item in found if item.id != self._account.id]
         if found and not others:
-            raise workbook.CellError(f"{workbook.OTHER_ACCOUNT}: è lo stesso conto del file")
+            raise workbook.CellError(self._texts.same_account.format(name=column))
         active = [item for item in others if not item.is_archived] or others
         if not active:
-            raise workbook.CellError(f"{workbook.OTHER_ACCOUNT}: “{name[:100]}” non esiste")
+            raise workbook.CellError(
+                self._texts.unknown_account.format(name=column, account=name[:100])
+            )
         if len(active) > 1:
             raise workbook.CellError(
-                f"{workbook.OTHER_ACCOUNT}: più conti si chiamano “{name[:100]}”"
+                self._texts.ambiguous_account.format(name=column, account=name[:100])
             )
         return active[0]
 
-    @staticmethod
-    def _read_rate(row: workbook.SheetRow, source: Account, destination: Account) -> Decimal:
-        value = row.values.get(workbook.RATE)
+    def _read_rate(
+        self, row: workbook.SheetRow, source: Account, destination: Account
+    ) -> Decimal:
+        value = row.values.get(RATE)
         if source.currency == destination.currency:
             if workbook.parse_text(value) is None:
                 return ONE
-            rate = workbook.parse_number(value, workbook.RATE, decimals=10, max_digits=20)
+            rate = workbook.parse_number(
+                value, RATE, decimals=10, max_digits=20, texts=self._texts
+            )
             if rate != ONE:
-                raise workbook.CellError(f"{workbook.RATE}: i due conti hanno la stessa valuta")
+                raise workbook.CellError(
+                    self._texts.same_currency.format(name=self._texts.columns[RATE])
+                )
             return rate
-        return workbook.parse_number(value, workbook.RATE, decimals=10, max_digits=20)
+        return workbook.parse_number(
+                value, RATE, decimals=10, max_digits=20, texts=self._texts
+            )
 
     def _read_category(
         self, row: workbook.SheetRow, tx_type: TransactionType, warnings: list[str]
     ) -> uuid.UUID | None:
         """Category of the row; if it is not found, a warning and no category."""
-        name = workbook.parse_text(row.values.get(workbook.CATEGORY))
+        name = workbook.parse_text(row.values.get(CATEGORY))
         if name is None:
             return None
         found = [
@@ -230,8 +279,8 @@ class _RowReader:
         active = [category for category in found if not category.is_archived] or found
         if len(active) == 1:
             return active[0].id
-        reason = "più categorie con questo nome" if active else "non trovata"
-        warnings.append(f"Categoria “{name[:100]}”: {reason}, il movimento sarà senza categoria")
+        message = self._texts.ambiguous_category if active else self._texts.unknown_category
+        warnings.append(message.format(category=name[:100]))
         return None
 
 
@@ -270,6 +319,7 @@ class TransactionFileService:
         accounts_by_id = {item.id: item for item in accounts}
         paths = _category_paths(categories)
         zone = user_zone(user.timezone)
+        texts = file_texts(user.language)
         stmt = (
             select(Transaction)
             .where(
@@ -285,32 +335,28 @@ class TransactionFileService:
         for tx in (await db.execute(stmt)).scalars():
             other_id = None
             if tx.type != TransactionType.TRANSFER:
-                label = (
-                    workbook.INCOME_LABEL
-                    if tx.type == TransactionType.INCOME
-                    else workbook.EXPENSE_LABEL
-                )
+                row_type = INCOME if tx.type == TransactionType.INCOME else EXPENSE
             elif tx.account_id == account.id:
-                label, other_id = workbook.TRANSFER_OUT_LABEL, tx.destination_account_id
+                row_type, other_id = TRANSFER_OUT, tx.destination_account_id
             else:
-                label, other_id = workbook.TRANSFER_IN_LABEL, tx.account_id
+                row_type, other_id = TRANSFER_IN, tx.account_id
             other = accounts_by_id.get(other_id) if other_id else None
             rows.append(
                 {
-                    workbook.DATE: tx.date.astimezone(zone).replace(tzinfo=None, microsecond=0),
-                    workbook.TYPE: label,
-                    workbook.AMOUNT: tx.amount,
+                    DATE: tx.date.astimezone(zone).replace(tzinfo=None, microsecond=0),
+                    TYPE: texts.types[row_type],
+                    AMOUNT: tx.amount,
                     # The amount is in the currency of the source account
-                    workbook.CURRENCY: accounts_by_id[tx.account_id].currency,
-                    workbook.PAYEE: tx.payee,
-                    workbook.NOTE: tx.description,
-                    workbook.CATEGORY: paths.get(tx.category_id) if tx.category_id else None,
-                    workbook.OTHER_ACCOUNT: other.name if other else None,
-                    workbook.RATE: tx.exchange_rate if tx.exchange_rate != ONE else None,
+                    CURRENCY: accounts_by_id[tx.account_id].currency,
+                    PAYEE: tx.payee,
+                    NOTE: tx.description,
+                    CATEGORY: paths.get(tx.category_id) if tx.category_id else None,
+                    OTHER_ACCOUNT: other.name if other else None,
+                    RATE: tx.exchange_rate if tx.exchange_rate != ONE else None,
                 }
             )
         return await asyncio.to_thread(
-            workbook.write_workbook, rows, *cls._choices(account, accounts, categories)
+            workbook.write_workbook, rows, *cls._choices(account, accounts, categories), texts
         )
 
     @classmethod
@@ -323,7 +369,10 @@ class TransactionFileService:
         account = await account_service.get_account_by_id(db, account_id, user.id)
         accounts, categories = await cls._load_names(db, user.id)
         return await asyncio.to_thread(
-            workbook.write_workbook, [], *cls._choices(account, accounts, categories)
+            workbook.write_workbook,
+            [],
+            *cls._choices(account, accounts, categories),
+            file_texts(user.language),
         )
 
     @classmethod
@@ -337,13 +386,14 @@ class TransactionFileService:
             BadRequestException: if the file cannot be read.
         """
         account = await account_service.get_account_by_id(db, account_id, user.id)
+        texts = file_texts(user.language)
         try:
-            sheet = await asyncio.to_thread(workbook.read_workbook, content)
+            sheet = await asyncio.to_thread(workbook.read_workbook, content, texts)
         except workbook.WorkbookError as exc:
             raise BadRequestException(str(exc)) from None
         accounts, categories = await cls._load_names(db, user.id)
         zone = user_zone(user.timezone)
-        reader = _RowReader(account, accounts, categories, zone)
+        reader = _RowReader(account, accounts, categories, zone, texts)
         rows = [reader.read(row) for row in sheet.rows]
         await cls._mark_duplicates(db, user.id, account.id, rows, zone)
         return ImportPreview(rows=rows, ignored_columns=sheet.ignored_columns)

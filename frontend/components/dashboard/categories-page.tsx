@@ -12,6 +12,7 @@ import type {
   Tag,
   TagCreatePayload,
 } from "../../types/category";
+import { useI18n } from "../providers/i18n-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -25,14 +26,10 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
-
 /** Management of the user's categories and tags. */
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
+  const { t, errorMessage } = useI18n();
   const { confirm, confirmDialog } = useConfirm();
   const [categoryModal, setCategoryModal] = useState(false);
   const [tagModal, setTagModal] = useState(false);
@@ -104,17 +101,17 @@ export default function CategoriesPage() {
 
   const askArchiveCategory = (category: Category) =>
     confirm({
-      title: "Archiviare la categoria?",
-      message: `“${category.name}” non sarà più selezionabile e i suoi movimenti compariranno senza categoria nell'elenco. Dall'app non si può ripristinare.`,
-      confirmLabel: "Archivia categoria",
+      title: t.categories.archiveTitle,
+      message: t.categories.archiveMessage(category.name),
+      confirmLabel: t.categories.archiveConfirm,
       danger: true,
       onConfirm: () => archiveCategory.mutateAsync(category.id),
     });
   const askDeleteTag = (tag: Tag) =>
     confirm({
-      title: "Eliminare il tag?",
-      message: `“${tag.name}” verrà eliminato definitivamente e tolto da tutti i movimenti che lo usano.`,
-      confirmLabel: "Elimina tag",
+      title: t.categories.deleteTagTitle,
+      message: t.categories.deleteTagMessage(tag.name),
+      confirmLabel: t.categories.deleteTagConfirm,
       danger: true,
       onConfirm: () => deleteTag.mutateAsync(tag.id),
     });
@@ -122,19 +119,19 @@ export default function CategoriesPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Categorie e tag"
-        description="Dai una struttura ai movimenti per ottenere analisi più leggibili e ricerche immediate."
+        title={t.categories.title}
+        description={t.categories.description}
       />
 
-      <div className="grid gap-8 xl:grid-cols-[1.5fr_1fr]">
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
+      <div className="grid gap-x-14 gap-y-11 xl:grid-cols-[1.7fr_1fr]">
+        <section>
+          <div className="mb-4 flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-bold text-ink">Categorie</h2>
-              <p className="mt-1 text-xs text-muted">Classifica entrate e uscite.</p>
+              <h2 className="text-2xl font-bold tracking-tight">{t.categories.categories}</h2>
+              <p className="mt-1 text-[15px] text-muted">{t.categories.categoriesHint}</p>
             </div>
             <button className={primaryButtonClass} onClick={openCategoryForm}>
-              <Plus className="h-4 w-4" /> Categoria
+              <Plus className="h-4 w-4" /> {t.categories.addCategory}
             </button>
           </div>
           {categoriesQuery.isLoading ? (
@@ -142,47 +139,51 @@ export default function CategoriesPage() {
           ) : categoriesQuery.isError ? (
             <ErrorState message={errorMessage(categoriesQuery.error)} />
           ) : !categoriesQuery.data?.length ? (
-            <EmptyState icon={CircleDollarSign} title="Nessuna categoria" description="Crea categorie personali per organizzare i movimenti." />
+            <EmptyState icon={CircleDollarSign} title={t.categories.emptyTitle} description={t.categories.emptyDescription} />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <ul className="grid gap-x-10 border-t border-line sm:grid-cols-2">
               {categoriesQuery.data.map((category) => (
-                <article key={category.id} className="flex items-center gap-3 rounded-2xl border border-line p-4">
+                <li
+                  key={category.id}
+                  className="flex min-h-15 items-center gap-3 border-b border-line py-2"
+                >
                   <span
-                    className="h-10 w-1.5 shrink-0 rounded-full"
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-xs"
                     style={{ backgroundColor: category.color || "var(--control)" }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-ink">{category.name}</p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {category.type === "INCOME" ? "Entrata" : "Uscita"}
-                      {category.user_id === null ? " · predefinita" : " · personale"}
+                    <p className="font-semibold wrap-anywhere">{category.name}</p>
+                    <p className="text-sm text-muted">
+                      {t.transactionTypes[category.type]} ·{" "}
+                      {category.user_id === null ? t.categories.system : t.categories.personal}
                     </p>
                   </div>
                   {category.user_id !== null && (
                     <button
                       type="button"
-                      aria-label={`Archivia ${category.name}`}
-                      title="Archivia"
+                      aria-label={t.categories.archiveNamed(category.name)}
+                      title={t.categories.archive}
                       onClick={() => askArchiveCategory(category)}
-                      className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                      className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                     >
                       <Archive className="h-4 w-4" />
                     </button>
                   )}
-                </article>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
 
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-          <div className="mb-6 flex items-center justify-between">
+        <section>
+          <div className="mb-4 flex items-center justify-between gap-4">
             <div>
-              <h2 className="font-bold text-ink">Tag personali</h2>
-              <p className="mt-1 text-xs text-muted">Etichette trasversali e flessibili.</p>
+              <h2 className="text-2xl font-bold tracking-tight">{t.categories.tags}</h2>
+              <p className="mt-1 text-[15px] text-muted">{t.categories.tagsHint}</p>
             </div>
             <button className={secondaryButtonClass} onClick={openTagForm}>
-              <Plus className="h-4 w-4" /> Tag
+              <Plus className="h-4 w-4" /> {t.categories.addTag}
             </button>
           </div>
           {tagsQuery.isLoading ? (
@@ -190,21 +191,21 @@ export default function CategoriesPage() {
           ) : tagsQuery.isError ? (
             <ErrorState message={errorMessage(tagsQuery.error)} />
           ) : !tagsQuery.data?.length ? (
-            <EmptyState icon={Tags} title="Nessun tag" description="Aggiungi un tag come Viaggio, Lavoro o Famiglia." />
+            <EmptyState icon={Tags} title={t.categories.noTagsTitle} description={t.categories.noTagsDescription} />
           ) : (
             <div className="flex flex-wrap gap-2">
               {tagsQuery.data.map((tag) => (
                 <span
                   key={tag.id}
-                  className="group inline-flex items-center gap-2 rounded-full border border-line bg-panel py-2 pl-3 pr-1.5 text-sm font-semibold text-ink"
+                  className="inline-flex items-center gap-2 rounded-md bg-panel pl-3 text-[15px] font-medium"
                 >
                   <Hash className="h-3.5 w-3.5" style={{ color: tag.color || "var(--muted)" }} />
                   {tag.name}
                   <button
                     type="button"
-                    aria-label={`Elimina tag ${tag.name}`}
+                    aria-label={t.categories.deleteTagNamed(tag.name)}
                     onClick={() => askDeleteTag(tag)}
-                    className="rounded-full p-1 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -215,42 +216,42 @@ export default function CategoriesPage() {
         </section>
       </div>
 
-      <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title="Nuova categoria">
+      <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title={t.categories.newCategory}>
         <form className="space-y-5" onSubmit={submitCategory}>
-          <Field label="Nome" htmlFor="category-name">
-            <TextInput id="category-name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder="Es. Casa" />
+          <Field label={t.common.name} htmlFor="category-name">
+            <TextInput id="category-name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder={t.categories.namePlaceholder} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tipo" htmlFor="category-type">
+            <Field label={t.common.type} htmlFor="category-type">
               <SelectInput id="category-type" value={categoryType} onChange={(event) => setCategoryType(event.target.value as CategoryType)}>
-                <option value="EXPENSE">Uscita</option>
-                <option value="INCOME">Entrata</option>
+                <option value="EXPENSE">{t.transactionTypes.EXPENSE}</option>
+                <option value="INCOME">{t.transactionTypes.INCOME}</option>
               </SelectInput>
             </Field>
-            <Field label="Colore" htmlFor="category-color">
+            <Field label={t.common.color} htmlFor="category-color">
               <TextInput id="category-color" type="color" value={categoryColor} onChange={(event) => setCategoryColor(event.target.value)} className="h-[42px] p-1.5" />
             </Field>
           </div>
           <FormError message={createCategory.isError ? errorMessage(createCategory.error) : null} />
           <div className="flex justify-end gap-3">
-            <button type="button" className={secondaryButtonClass} onClick={() => setCategoryModal(false)}>Annulla</button>
-            <button type="submit" className={primaryButtonClass} disabled={createCategory.isPending}>Crea categoria</button>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCategoryModal(false)}>{t.common.cancel}</button>
+            <button type="submit" className={primaryButtonClass} disabled={createCategory.isPending}>{t.categories.create}</button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={tagModal} onClose={() => setTagModal(false)} title="Nuovo tag">
+      <Modal open={tagModal} onClose={() => setTagModal(false)} title={t.categories.newTag}>
         <form className="space-y-5" onSubmit={submitTag}>
-          <Field label="Nome" htmlFor="tag-name">
-            <TextInput id="tag-name" required value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder="Es. Viaggio" />
+          <Field label={t.common.name} htmlFor="tag-name">
+            <TextInput id="tag-name" required value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder={t.categories.tagPlaceholder} />
           </Field>
-          <Field label="Colore" htmlFor="tag-color">
+          <Field label={t.common.color} htmlFor="tag-color">
             <TextInput id="tag-color" type="color" value={tagColor} onChange={(event) => setTagColor(event.target.value)} className="h-[42px] p-1.5" />
           </Field>
           <FormError message={createTag.isError ? errorMessage(createTag.error) : null} />
           <div className="flex justify-end gap-3">
-            <button type="button" className={secondaryButtonClass} onClick={() => setTagModal(false)}>Annulla</button>
-            <button type="submit" className={primaryButtonClass} disabled={createTag.isPending}>Crea tag</button>
+            <button type="button" className={secondaryButtonClass} onClick={() => setTagModal(false)}>{t.common.cancel}</button>
+            <button type="submit" className={primaryButtonClass} disabled={createTag.isPending}>{t.categories.createTag}</button>
           </div>
         </form>
       </Modal>

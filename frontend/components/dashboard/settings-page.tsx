@@ -4,13 +4,15 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { CURRENCIES, currencyLabel, timeZones } from "../../lib/currencies";
-import { formatDate } from "../../lib/utils";
+import { CURRENCIES, timeZones } from "../../lib/currencies";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
+import { SettingsSection } from "../shared/settings-section";
 import { PasswordSettings } from "./password-settings";
+import { ThemeSettings } from "./theme-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
 import { useConfirm } from "../shared/use-confirm";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
@@ -22,26 +24,11 @@ import {
   primaryButtonClass,
 } from "../shared/form-controls";
 
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
-
 /** Today's local date as `YYYY-MM-DD`, for date inputs. */
 function todayValue() {
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60_000;
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-}
-
-/** Rate value in Italian format, with all its decimals. */
-function formatRate(rate: number | string) {
-  return Number(rate).toLocaleString("it-IT", { maximumFractionDigits: 10 });
-}
-
-/** A manual rate as text, e.g. `1 USD = 0,92 EUR`. */
-function rateLabel(rate: ExchangeRate) {
-  return `1 ${rate.base_currency} = ${formatRate(rate.rate)} ${rate.quote_currency}`;
 }
 
 /** Queries whose amounts depend on the base currency or the exchange rates. */
@@ -55,11 +42,12 @@ const ANALYTICS_KEYS = [
 ];
 
 /**
- * User settings: preferences (base currency, time zone), exchange rates and
- * two-factor authentication.
+ * User settings: preferences (base currency, time zone),
+ * password, two-factor authentication and exchange rates.
  */
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
+  const { t, errorMessage, formatDate, formatNumber } = useI18n();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
 
@@ -69,6 +57,13 @@ export default function SettingsPage() {
   const [rateQuote, setRateQuote] = useState(user?.base_currency ?? "EUR");
   const [rateValue, setRateValue] = useState("");
   const [rateDate, setRateDate] = useState(todayValue);
+
+  /** Rate value with all its decimals. */
+  const formatRate = (rate: number | string) => formatNumber(rate, 10);
+
+  /** A manual rate as text, e.g. `1 USD = 0.92 EUR`. */
+  const rateLabel = (rate: ExchangeRate) =>
+    `1 ${rate.base_currency} = ${formatRate(rate.rate)} ${rate.quote_currency}`;
 
   const invalidateAnalytics = () =>
     Promise.all(ANALYTICS_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
@@ -120,30 +115,34 @@ export default function SettingsPage() {
       return;
     }
     confirm({
-      title: "Sostituire il tasso?",
-      message: `Dal ${formatDate(rateDate)} esiste già il tasso ${rateLabel(existing)}. Verrà sostituito con ${formatRate(rateValue)}.`,
-      confirmLabel: "Sostituisci tasso",
+      title: t.settings.replaceTitle,
+      message: t.settings.replaceMessage(
+        formatDate(rateDate),
+        rateLabel(existing),
+        formatRate(rateValue)
+      ),
+      confirmLabel: t.settings.replaceConfirm,
       onConfirm: () => saveRate.mutateAsync(payload),
     });
   };
 
   const askDeleteRate = (rate: ExchangeRate) =>
     confirm({
-      title: "Eliminare il tasso?",
-      message: `Il tasso ${rateLabel(rate)} dal ${formatDate(rate.rate_date)} verrà eliminato definitivamente. Totali, budget e grafici potrebbero cambiare.`,
-      confirmLabel: "Elimina tasso",
+      title: t.settings.deleteTitle,
+      message: t.settings.deleteMessage(rateLabel(rate), formatDate(rate.rate_date)),
+      confirmLabel: t.settings.deleteConfirm,
       danger: true,
       onConfirm: () => deleteRate.mutateAsync(rate.id),
     });
 
   const sourceLabel = (rate: ConversionRate) =>
-    rate.source === "MANUAL" ? "Manuale" : rate.source === "ECB" ? "BCE" : "—";
+    rate.source === "MANUAL" ? t.settings.manual : rate.source === "ECB" ? t.settings.ecb : "—";
 
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Impostazioni"
-        description="Valuta di riferimento, fuso orario, sicurezza dell'accesso e tassi di cambio usati per i totali."
+        title={t.settings.title}
+        description={t.settings.description}
       />
 
       {user && (
@@ -161,64 +160,52 @@ export default function SettingsPage() {
         />
       )}
 
+      <ThemeSettings />
+
       <PasswordSettings />
 
       <TwoFactorSettings />
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">Tassi in uso oggi</h2>
-        <p className="mt-1 text-sm text-muted">
-          Per ogni valuta dei tuoi conti: i tassi manuali hanno la precedenza su quelli di
-          riferimento della Banca Centrale Europea, aggiornati ogni giorno lavorativo.
-        </p>
-        <div className="mt-4">
-          {currentRates.isLoading ? (
-            <LoadingState label="Caricamento tassi" />
-          ) : currentRates.error ? (
-            <ErrorState message={errorMessage(currentRates.error)} />
-          ) : (currentRates.data ?? []).length === 0 ? (
-            <p className="text-sm text-muted">Tutti i tuoi conti sono già nella valuta di riferimento.</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="py-2">Valuta</th>
-                  <th className="py-2">Tasso</th>
-                  <th className="py-2">Data</th>
-                  <th className="py-2">Fonte</th>
+      <SettingsSection title={t.settings.currentRates} hint={t.settings.currentRatesHint}>
+        {currentRates.isLoading ? (
+          <LoadingState label={t.settings.loadingRates} />
+        ) : currentRates.error ? (
+          <ErrorState message={errorMessage(currentRates.error)} />
+        ) : (currentRates.data ?? []).length === 0 ? (
+          <p className="text-sm text-muted">{t.settings.noRatesNeeded}</p>
+        ) : (
+          <table className="w-full text-[15px]">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="pb-2 font-normal">{t.common.currency}</th>
+                <th className="pb-2 font-normal">{t.settings.rate}</th>
+                <th className="pb-2 font-normal">{t.settings.date}</th>
+                <th className="pb-2 font-normal">{t.settings.source}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(currentRates.data ?? []).map((rate) => (
+                <tr key={rate.currency}>
+                  <td className="py-2.5 font-semibold text-ink">{rate.currency}</td>
+                  <td className="py-2.5 text-ink">
+                    {rate.rate == null ? (
+                      <span className="font-medium text-warning">{t.settings.noRate}</span>
+                    ) : (
+                      `1 ${rate.currency} = ${formatNumber(rate.rate, 6)} ${rate.base_currency}`
+                    )}
+                  </td>
+                  <td className="py-2.5 text-muted">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
+                  <td className="py-2.5 text-muted">{sourceLabel(rate)}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {(currentRates.data ?? []).map((rate) => (
-                  <tr key={rate.currency}>
-                    <td className="py-2.5 font-semibold text-ink">{rate.currency}</td>
-                    <td className="py-2.5 text-ink">
-                      {rate.rate == null ? (
-                        <span className="font-medium text-warning">Nessun tasso: aggiungine uno</span>
-                      ) : (
-                        `1 ${rate.currency} = ${Number(rate.rate).toLocaleString("it-IT", {
-                          maximumFractionDigits: 6,
-                        })} ${rate.base_currency}`
-                      )}
-                    </td>
-                    <td className="py-2.5 text-muted">{rate.rate_date ? formatDate(rate.rate_date) : "—"}</td>
-                    <td className="py-2.5 text-muted">{sourceLabel(rate)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </section>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </SettingsSection>
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">Tassi manuali</h2>
-        <p className="mt-1 text-sm text-muted">
-          Utili per valute senza tasso BCE o per usare il cambio effettivo della tua banca. Un
-          tasso vale dalla sua data in poi, finché non ne aggiungi uno più recente.
-        </p>
-        <form onSubmit={handleRate} className="mt-5 grid gap-4 sm:grid-cols-4">
-          <Field label="Da (1 unità)" htmlFor="rate-base">
+      <SettingsSection title={t.settings.manualRates} hint={t.settings.manualRatesHint}>
+        <form onSubmit={handleRate} className="grid gap-4 sm:grid-cols-4">
+          <Field label={t.settings.rateFrom} htmlFor="rate-base">
             <TextInput
               id="rate-base"
               required
@@ -227,7 +214,7 @@ export default function SettingsPage() {
               onChange={(event) => setRateBase(event.target.value.toUpperCase())}
             />
           </Field>
-          <Field label="A" htmlFor="rate-quote">
+          <Field label={t.settings.rateTo} htmlFor="rate-quote">
             <TextInput
               id="rate-quote"
               required
@@ -236,7 +223,7 @@ export default function SettingsPage() {
               onChange={(event) => setRateQuote(event.target.value.toUpperCase())}
             />
           </Field>
-          <Field label="Tasso" htmlFor="rate-value">
+          <Field label={t.settings.rate} htmlFor="rate-value">
             <TextInput
               id="rate-value"
               required
@@ -248,7 +235,7 @@ export default function SettingsPage() {
               onChange={(event) => setRateValue(event.target.value)}
             />
           </Field>
-          <Field label="Valido dal" htmlFor="rate-date">
+          <Field label={t.settings.validFrom} htmlFor="rate-date">
             <TextInput
               id="rate-date"
               required
@@ -259,7 +246,7 @@ export default function SettingsPage() {
           </Field>
           <div className="sm:col-span-4">
             <button type="submit" className={primaryButtonClass} disabled={saveRate.isPending}>
-              Aggiungi tasso
+              {t.settings.addRate}
             </button>
           </div>
           <div className="sm:col-span-4">
@@ -269,24 +256,24 @@ export default function SettingsPage() {
 
         <div className="mt-6">
           {manualRates.isLoading ? (
-            <LoadingState label="Caricamento tassi manuali" />
+            <LoadingState label={t.settings.loadingManualRates} />
           ) : manualRates.error ? (
             <ErrorState message={errorMessage(manualRates.error)} />
           ) : (manualRates.data ?? []).length === 0 ? (
-            <EmptyState icon={ArrowLeftRight} title="Nessun tasso manuale" description="Vengono usati i tassi della BCE." />
+            <EmptyState icon={ArrowLeftRight} title={t.settings.noManualTitle} description={t.settings.noManualDescription} />
           ) : (
             <ul className="divide-y divide-line">
               {(manualRates.data ?? []).map((rate) => (
-                <li key={rate.id} className="flex items-center justify-between py-2.5 text-sm">
+                <li key={rate.id} className="flex items-center justify-between py-1 text-[15px]">
                   <span className="text-ink">
                     {rateLabel(rate)}
-                    <span className="ml-2 text-muted">dal {formatDate(rate.rate_date)}</span>
+                    <span className="ml-2 text-muted">{t.settings.since(formatDate(rate.rate_date))}</span>
                   </span>
                   <button
                     type="button"
-                    title="Elimina tasso"
+                    title={t.settings.deleteConfirm}
                     onClick={() => askDeleteRate(rate)}
-                    className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                    className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -295,7 +282,7 @@ export default function SettingsPage() {
             </ul>
           )}
         </div>
-      </section>
+      </SettingsSection>
 
       {confirmDialog}
     </div>
@@ -317,6 +304,7 @@ function PreferencesForm({
   onSubmit: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const { t, errorMessage, currencyLabel } = useI18n();
   const zones = useMemo(() => timeZones(), []);
   const [baseCurrency, setBaseCurrency] = useState(user.base_currency);
   const [timezone, setTimezone] = useState(user.timezone);
@@ -333,14 +321,9 @@ function PreferencesForm({
   };
 
   return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
-        <h2 className="text-lg font-bold text-ink">Preferenze</h2>
-        <p className="mt-1 text-sm text-muted">
-          I totali, i budget e i grafici sono espressi nella valuta di riferimento. Mesi e anni
-          iniziano alla mezzanotte del tuo fuso orario.
-        </p>
-        <form onSubmit={handleProfile} className="mt-5 grid gap-4 sm:grid-cols-2">
-          <Field label="Valuta di riferimento" htmlFor="settings-currency">
+      <SettingsSection title={t.settings.preferences} hint={t.settings.preferencesHint}>
+        <form onSubmit={handleProfile} className="grid gap-4 sm:grid-cols-2">
+          <Field label={t.common.baseCurrency} htmlFor="settings-currency">
             <SelectInput
               id="settings-currency"
               value={baseCurrency}
@@ -353,7 +336,7 @@ function PreferencesForm({
               ))}
             </SelectInput>
           </Field>
-          <Field label="Fuso orario" htmlFor="settings-timezone">
+          <Field label={t.settings.timeZone} htmlFor="settings-timezone">
             <SelectInput
               id="settings-timezone"
               value={timezone}
@@ -368,14 +351,14 @@ function PreferencesForm({
           </Field>
           <div className="flex items-center gap-3 sm:col-span-2">
             <button type="submit" className={primaryButtonClass} disabled={updateProfile.isPending}>
-              Salva preferenze
+              {t.settings.savePreferences}
             </button>
-            {saved && <span className="text-sm font-medium text-action">Salvate</span>}
+            {saved && <span className="text-sm font-medium text-action">{t.settings.saved}</span>}
           </div>
           <div className="sm:col-span-2">
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />
           </div>
         </form>
-      </section>
+      </SettingsSection>
   );
 }

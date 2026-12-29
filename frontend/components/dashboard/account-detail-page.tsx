@@ -4,10 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowLeftRight, Download, Plus, Upload } from "lucide-react";
-import { accountTypeMeta } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { downloadFile, fileNamePart } from "../../lib/files";
-import { DEFAULT_COLOR, readablePair } from "../../lib/colors";
+import { DEFAULT_COLOR } from "../../lib/colors";
 import {
   MOVEMENT_KEYS,
   balanceChange,
@@ -15,27 +14,25 @@ import {
   groupByDay,
   isIncomingTransfer,
 } from "../../lib/transactions";
-import { cn, formatCurrency, formatDate, formatDay, formatSigned, todayIn } from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type { Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
+import { AccountNote } from "./account-note";
 import { ImportDialog } from "./import-dialog";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
 
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
-
 /** Error with a button to load the data again. */
 function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t, errorMessage } = useI18n();
   return (
     <div className="mt-6">
       <ErrorState message={errorMessage(error)} />
@@ -44,7 +41,7 @@ function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void })
         onClick={onRetry}
         className="mt-2 min-h-11 font-semibold text-action underline"
       >
-        Riprova
+        {t.common.retry}
       </button>
     </div>
   );
@@ -52,10 +49,14 @@ function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void })
 
 /** One account: its balance and all its transactions, to record and edit them. */
 export default function AccountDetailPage({ accountId }: { accountId: string }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
   // Archived accounts too: they keep their page, and appear in old transfers
   const accountsQuery = useQuery<Account[]>({
     queryKey: ["accounts", { includeArchived: true }],
     queryFn: () => api.get<Account[]>("/accounts", { params: { include_archived: true } }),
+    // From the list, so that the account is there as soon as the page opens
+    placeholderData: () => queryClient.getQueryData<Account[]>(["accounts"]),
   });
   const account = accountsQuery.data?.find((item) => item.id === accountId);
 
@@ -63,20 +64,21 @@ export default function AccountDetailPage({ accountId }: { accountId: string }) 
     <div>
       <Link
         href="/accounts"
+        prefetch
         className="mb-2 inline-flex min-h-11 items-center gap-2 font-semibold text-action hover:text-action-hover"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Tutti i conti
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {t.account.all}
       </Link>
       {account ? (
         <AccountDetail account={account} accounts={accountsQuery.data ?? []} />
-      ) : accountsQuery.isPending ? (
+      ) : accountsQuery.isPending || accountsQuery.isPlaceholderData ? (
         <LoadingState />
       ) : accountsQuery.isError ? (
         <RetryError error={accountsQuery.error} onRetry={() => accountsQuery.refetch()} />
       ) : (
         <PageHeader
-          title="Conto non trovato"
-          description="Il conto non esiste o non è tra i tuoi."
+          title={t.account.notFoundTitle}
+          description={t.account.notFoundDescription}
         />
       )}
     </div>
@@ -86,6 +88,7 @@ export default function AccountDetailPage({ accountId }: { accountId: string }) 
 /** Content of the page, once the account is loaded; `accounts` includes the archived ones. */
 function AccountDetail({ account, accounts }: { account: Account; accounts: Account[] }) {
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, formatDate, formatDay, formatSigned } = useI18n();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   // Transaction in the form: null for a new one, undefined while it is closed
@@ -125,7 +128,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
     mutationFn: () =>
       downloadFile(
         `/accounts/${account.id}/transactions/export`,
-        `movimenti-${fileNamePart(account.name)}-${today}.xlsx`
+        `${t.account.exportFile}-${fileNamePart(account.name, t.account.exportFileAccount)}-${today}.xlsx`
       ),
   });
 
@@ -151,61 +154,52 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
   );
 
   const askDelete = (transaction: Transaction) => {
-    const { title } = describeTransaction(transaction, accountsById, categoriesById);
+    const { title } = describeTransaction(transaction, accountsById, categoriesById, t);
     const currency = accountsById.get(transaction.account_id)?.currency ?? account.currency;
     confirm({
-      title: "Eliminare il movimento?",
-      message: `“${title}” del ${formatDate(transaction.date)}, ${formatCurrency(transaction.amount, currency)}, verrà eliminato definitivamente e i saldi saranno ricalcolati.`,
-      confirmLabel: "Elimina movimento",
+      title: t.transactions.deleteTitle,
+      message: t.transactions.deleteMessage(
+        title,
+        formatDate(transaction.date),
+        formatCurrency(transaction.amount, currency)
+      ),
+      confirmLabel: t.transactions.deleteConfirm,
       danger: true,
       onConfirm: () => deleteTransaction.mutateAsync(transaction.id),
     });
   };
 
-  const meta = accountTypeMeta[account.type];
-  const Icon = meta.icon;
+  const typeLabel = t.accountTypes[account.type];
 
   return (
     <>
       <PageHeader
         title={account.name}
-        description={account.is_archived ? `${meta.label}, archiviato` : meta.label}
+        description={account.is_archived ? t.account.archived(typeLabel) : typeLabel}
         action={
           !account.is_archived && (
             <button type="button" className={primaryButtonClass} onClick={() => setEditing(null)}>
-              <Plus className="h-4 w-4" /> Nuovo movimento
+              <Plus className="h-4 w-4" /> {t.common.newTransaction}
             </button>
           )
         }
       />
 
-      <section
-        aria-label="Saldo"
-        className="mt-7 flex items-center justify-between gap-5 rounded-3xl bg-panel p-6 sm:p-8"
-      >
-        <div>
-          <p className="text-muted">Saldo attuale</p>
-          <p className="mt-1 text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
-            {formatSigned(account.current_balance, account.currency, "negative")}
-          </p>
-          <p className="mt-2 text-sm text-muted">
-            Saldo iniziale{" "}
-            <span className="font-semibold tabular-nums">
-              {formatSigned(account.initial_balance, account.currency, "negative")}
-            </span>
-          </p>
-        </div>
-        <div
-          aria-hidden="true"
-          className="hidden h-16 w-16 shrink-0 items-center justify-center rounded-2xl sm:flex"
-          style={readablePair(account.color)}
+      <section aria-label={t.account.balance} className="mt-7">
+        <AccountNote
+          accountId={account.id}
+          color={account.color}
+          title={t.account.currentBalance}
+          amount={formatSigned(account.current_balance, account.currency, "negative")}
+          size="large"
         >
-          <Icon className="h-8 w-8" />
-        </div>
+          {t.accounts.initialBalance}{" "}
+          {formatSigned(account.initial_balance, account.currency, "negative")}
+        </AccountNote>
       </section>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold tracking-tight">Movimenti</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{t.transactions.title}</h2>
         <div className="flex flex-wrap gap-3">
           {!account.is_archived && (
             <button
@@ -213,7 +207,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
               className={secondaryButtonClass}
               onClick={() => setImporting(true)}
             >
-              <Upload className="h-4 w-4" aria-hidden="true" /> Importa da Excel
+              <Upload className="h-4 w-4" aria-hidden="true" /> {t.account.import}
             </button>
           )}
           <button
@@ -223,7 +217,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
             onClick={() => exportTransactions.mutate()}
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {exportTransactions.isPending ? "Esportazione…" : "Esporta in Excel"}
+            {exportTransactions.isPending ? t.account.exporting : t.account.export}
           </button>
         </div>
       </div>
@@ -239,8 +233,8 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
       ) : !days.length ? (
         <EmptyState
           icon={ArrowLeftRight}
-          title="Nessun movimento su questo conto"
-          description="Qui compariranno le entrate, le spese e i trasferimenti del conto."
+          title={t.account.emptyTitle}
+          description={t.account.emptyDescription}
         />
       ) : (
         <>
@@ -277,7 +271,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
                 disabled={transactionsQuery.isFetchingNextPage}
                 onClick={() => transactionsQuery.fetchNextPage()}
               >
-                {transactionsQuery.isFetchingNextPage ? "Caricamento…" : "Mostra altri movimenti"}
+                {transactionsQuery.isFetchingNextPage ? t.common.loading : t.transactions.showMore}
               </button>
             </div>
           )}
@@ -322,8 +316,11 @@ function AccountTransactionRow({
   categories: Map<string, Category>;
   onOpen: () => void;
 }) {
-  const texts = describeTransaction(transaction, accounts, categories);
-  const title = isIncomingTransfer(transaction, account.id) ? `Da ${texts.account}` : texts.title;
+  const { t, formatSigned } = useI18n();
+  const texts = describeTransaction(transaction, accounts, categories, t);
+  const title = isIncomingTransfer(transaction, account.id)
+    ? t.transactions.transferFrom(texts.account)
+    : texts.title;
   const isTransfer = transaction.type === "TRANSFER";
   const color = categories.get(transaction.category_id ?? "")?.color ?? DEFAULT_COLOR;
 

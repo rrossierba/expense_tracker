@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo, available_timezones
 
 from dateutil.relativedelta import relativedelta
 from pydantic import AfterValidator, Field
+from sqlalchemy import Date, Label, cast, func
+from sqlalchemy.orm import InstrumentedAttribute
 
 _ONE_MICROSECOND = timedelta(microseconds=1)
 
@@ -57,6 +59,11 @@ def user_zone(name: str | None) -> ZoneInfo:
     if name and is_valid_timezone(name):
         return ZoneInfo(name)
     return ZoneInfo("UTC")
+
+
+def local_day(column: InstrumentedAttribute[datetime], tz: ZoneInfo) -> Label[date]:
+    """SQL expression, to select and group by, of the day of `column` in `tz`."""
+    return cast(func.timezone(tz.key, column), Date).label("local_day")
 
 
 def _local_now(tz: ZoneInfo, now: datetime | None) -> datetime:

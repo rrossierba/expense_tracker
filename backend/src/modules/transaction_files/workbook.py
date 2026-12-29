@@ -1,7 +1,8 @@
 """Reading and writing of the Excel files, without access to the database.
 
-Columns, values and messages are in Italian, like the user interface: the
-user reads them in the file and in the preview of the import.
+Names of the columns, values and messages are in the language of the user (see
+`texts.py`). A file is read whatever its language, so that one exported before
+changing language can still be imported.
 """
 
 import io
@@ -20,22 +21,26 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.worksheet import Worksheet
 
+from src.modules.transaction_files.texts import (
+    AMOUNT,
+    CATEGORY,
+    CURRENCY,
+    DATE,
+    FILE_TEXTS,
+    NOTE,
+    OTHER_ACCOUNT,
+    PAYEE,
+    RATE,
+    TYPE,
+    FileTexts,
+)
+
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 # An .xlsx is a zip: a small file can expand to gigabytes
 MAX_UNCOMPRESSED_BYTES = 30 * 1024 * 1024
 MAX_ROWS = 5000
-
-DATE = "Data"
-TYPE = "Tipo"
-AMOUNT = "Importo"
-CURRENCY = "Valuta"
-PAYEE = "Esercente"
-NOTE = "Nota"
-CATEGORY = "Categoria"
-OTHER_ACCOUNT = "Altro conto"
-RATE = "Cambio"
 
 COLUMN_WIDTHS = {
     DATE: 18,
@@ -53,12 +58,6 @@ REQUIRED_COLUMNS = (DATE, TYPE, AMOUNT)
 # Columns read by position: enough to find ours even among others
 MAX_COLUMNS = 50
 
-EXPENSE_LABEL = "Uscita"
-INCOME_LABEL = "Entrata"
-TRANSFER_OUT_LABEL = "Trasferimento inviato"
-TRANSFER_IN_LABEL = "Trasferimento ricevuto"
-TYPE_LABELS = (EXPENSE_LABEL, INCOME_LABEL, TRANSFER_OUT_LABEL, TRANSFER_IN_LABEL)
-
 NUMBER_FORMATS = {DATE: "dd/mm/yyyy hh:mm", AMOUNT: "#,##0.00", RATE: "0.##########"}
 
 
@@ -72,7 +71,7 @@ class CellError(ValueError):
 
 @dataclass(frozen=True)
 class SheetRow:
-    """A row with at least one value, by column name."""
+    """A row with at least one value, by column (`DATE`, `TYPE`…)."""
 
     number: int
     values: dict[str, Any]
@@ -105,9 +104,9 @@ def _write(cell: Cell, value: Any) -> None:
 
 
 def _add_choices(
-    sheet: Worksheet, choices_sheet: Worksheet, column: str, choices: Sequence[str]
+    sheet: Worksheet, choices_sheet: Worksheet, column: str, name: str, choices: Sequence[str]
 ) -> None:
-    """Offer `choices` in a drop-down list on the cells of `column`.
+    """Offer `choices` in a drop-down list on the cells of `column`, called `name`.
 
     The values are in a sheet of their own: a list written in the rule is
     limited to 255 characters. Other values are allowed, and checked on import.
@@ -115,7 +114,7 @@ def _add_choices(
     if not choices:
         return
     index = choices_sheet.max_column + 1 if choices_sheet["A1"].value else 1
-    for row, value in enumerate((column, *choices), start=1):
+    for row, value in enumerate((name, *choices), start=1):
         _write(choices_sheet.cell(row=row, column=index), value)
     letter = get_column_letter(index)
     validation = DataValidation(
@@ -130,35 +129,41 @@ def _add_choices(
 
 
 def write_workbook(
-    rows: Iterable[dict[str, Any]], categories: Sequence[str], accounts: Sequence[str]
+    rows: Iterable[dict[str, Any]],
+    categories: Sequence[str],
+    accounts: Sequence[str],
+    texts: FileTexts,
 ) -> bytes:
-    """An .xlsx file with `rows`, given by column name.
+    """An .xlsx file with `rows`, given by column (`DATE`, `TYPE`…).
 
     `categories` and `accounts` are offered as choices in their columns.
     """
     book = Workbook()
     sheet = book.worksheets[0]
-    sheet.title = "Movimenti"
-    for index, (name, width) in enumerate(COLUMN_WIDTHS.items(), start=1):
-        header = sheet.cell(row=1, column=index, value=name)
+    sheet.title = texts.sheet
+    for index, (column, width) in enumerate(COLUMN_WIDTHS.items(), start=1):
+        header = sheet.cell(row=1, column=index, value=texts.columns[column])
         header.font = Font(bold=True)
         sheet.column_dimensions[get_column_letter(index)].width = width
     sheet.freeze_panes = "A2"
 
     for number, row in enumerate(rows, start=2):
-        for index, name in enumerate(COLUMNS, start=1):
-            value = row.get(name)
+        for index, column in enumerate(COLUMNS, start=1):
+            value = row.get(column)
             if value is None:
                 continue
             cell = sheet.cell(row=number, column=index)
             _write(cell, value)
-            if name in NUMBER_FORMATS:
-                cell.number_format = NUMBER_FORMATS[name]
+            if column in NUMBER_FORMATS:
+                cell.number_format = NUMBER_FORMATS[column]
 
-    choices_sheet = book.create_sheet("Valori")
-    _add_choices(sheet, choices_sheet, TYPE, TYPE_LABELS)
-    _add_choices(sheet, choices_sheet, CATEGORY, categories)
-    _add_choices(sheet, choices_sheet, OTHER_ACCOUNT, accounts)
+    choices_sheet = book.create_sheet(texts.choices_sheet)
+    for column, choices in (
+        (TYPE, tuple(texts.types.values())),
+        (CATEGORY, categories),
+        (OTHER_ACCOUNT, accounts),
+    ):
+        _add_choices(sheet, choices_sheet, column, texts.columns[column], choices)
 
     output = io.BytesIO()
     book.save(output)
@@ -168,7 +173,7 @@ def write_workbook(
 # ------------------------------------------------------------------------------
 # Reading
 # ------------------------------------------------------------------------------
-def _check_size(content: bytes) -> None:
+def _check_size(content: bytes, texts: FileTexts) -> None:
     """Refuse a file that expands too much, before reading it.
 
     The declared sizes can be trusted: `zipfile` never extracts more than them.
@@ -178,41 +183,45 @@ def _check_size(content: bytes) -> None:
     """
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         if sum(item.file_size for item in archive.infolist()) > MAX_UNCOMPRESSED_BYTES:
-            raise WorkbookError("Il file è troppo grande.")
+            raise WorkbookError(texts.file_too_large)
 
 
 def _is_blank(value: Any) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 
 
-def _read_header(cells: Sequence[Any]) -> tuple[dict[int, str], list[str]]:
-    """Position of each known column, and the other headers.
+def _read_header(cells: Sequence[Any], texts: FileTexts) -> tuple[dict[int, str], list[str]]:
+    """Position of each known column, named in any language, and the other headers.
 
     Raises:
         WorkbookError: if a column is repeated or a required one is missing.
     """
-    known = {normalize(name): name for name in COLUMNS}
+    known = {
+        normalize(name): column
+        for language_texts in FILE_TEXTS.values()
+        for column, name in language_texts.columns.items()
+    }
     positions: dict[int, str] = {}
     ignored: list[str] = []
     for index, cell in enumerate(cells):
         if _is_blank(cell):
             continue
-        name = known.get(normalize(str(cell)))
-        if name is None:
+        column = known.get(normalize(str(cell)))
+        if column is None:
             ignored.append(str(cell).strip()[:100])
-        elif name in positions.values():
-            raise WorkbookError(f"La colonna “{name}” compare più di una volta.")
+        elif column in positions.values():
+            raise WorkbookError(texts.repeated_column.format(name=texts.columns[column]))
         else:
-            positions[index] = name
-    missing = [name for name in REQUIRED_COLUMNS if name not in positions.values()]
+            positions[index] = column
+    missing = [
+        texts.columns[column] for column in REQUIRED_COLUMNS if column not in positions.values()
+    ]
     if missing:
-        raise WorkbookError(
-            f"Colonne mancanti: {', '.join(missing)}. Usa il modello o un file esportato dall'app."
-        )
+        raise WorkbookError(texts.missing_columns.format(names=", ".join(missing)))
     return positions, ignored
 
 
-def _read_rows(content: bytes) -> SheetContent:
+def _read_rows(content: bytes, texts: FileTexts) -> SheetContent:
     """Read the first sheet; see `read_workbook`."""
     book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     header: tuple[dict[int, str], list[str]] | None = None
@@ -225,24 +234,24 @@ def _read_rows(content: bytes) -> SheetContent:
             if all(_is_blank(cell) for cell in cells):
                 continue
             if header is None:
-                header = _read_header(cells)
+                header = _read_header(cells, texts)
                 continue
-            values = {name: cells[index] for index, name in header[0].items() if index < len(cells)}
+            values = {
+                column: cells[index] for index, column in header[0].items() if index < len(cells)
+            }
             if all(_is_blank(value) for value in values.values()):
                 continue
             if len(rows) == MAX_ROWS:
-                raise WorkbookError(
-                    f"Il file ha più di {MAX_ROWS} movimenti: dividilo in più file."
-                )
+                raise WorkbookError(texts.too_many_rows.format(max=MAX_ROWS))
             rows.append(SheetRow(number=number, values=values))
     finally:
         book.close()
     if header is None or not rows:
-        raise WorkbookError("Il file non contiene movimenti.")
+        raise WorkbookError(texts.no_rows)
     return SheetContent(rows=rows, ignored_columns=header[1])
 
 
-def read_workbook(content: bytes) -> SheetContent:
+def read_workbook(content: bytes, texts: FileTexts) -> SheetContent:
     """The rows of the first sheet, whose first line with values is the header.
 
     Formulas are read as the value that Excel saved.
@@ -252,13 +261,13 @@ def read_workbook(content: bytes) -> SheetContent:
             a required column or has no rows.
     """
     try:
-        _check_size(content)
-        return _read_rows(content)
+        _check_size(content, texts)
+        return _read_rows(content, texts)
     except WorkbookError:
         raise
     except Exception as exc:
         # openpyxl has no exception of its own: a malformed file raises any type
-        raise WorkbookError("Il file non è un Excel valido (.xlsx).") from exc
+        raise WorkbookError(texts.not_excel) from exc
 
 
 # ------------------------------------------------------------------------------
@@ -271,7 +280,7 @@ def parse_text(value: Any) -> str | None:
     return ILLEGAL_CHARACTERS_RE.sub("", str(value)).strip() or None
 
 
-def parse_date(value: Any) -> datetime:
+def parse_date(value: Any, texts: FileTexts) -> datetime:
     """Local date and time of a cell, without time zone.
 
     A date without a time (in Excel, midnight) becomes noon, like the recurring
@@ -281,7 +290,7 @@ def parse_date(value: Any) -> datetime:
         CellError: if it is missing or not a date.
     """
     if _is_blank(value):
-        raise CellError("Data mancante")
+        raise CellError(texts.missing.format(name=texts.columns[DATE]))
     parsed: datetime | None = None
     if isinstance(value, datetime):
         parsed = value.replace(tzinfo=None)
@@ -295,7 +304,7 @@ def parse_date(value: Any) -> datetime:
             except ValueError:
                 continue
     if parsed is None:
-        raise CellError("Data non valida: usa il formato gg/mm/aaaa")
+        raise CellError(texts.invalid_date)
     if parsed.time() == time():
         return datetime.combine(parsed.date(), time(12))
     return parsed
@@ -305,13 +314,14 @@ def parse_date(value: Any) -> datetime:
 _NUMBER = re.compile(r"[+-]?\d+(\.\d+)?")
 
 
-def _parse_number_text(text: str, column: str) -> Decimal:
+def _parse_number_text(text: str, column: str, texts: FileTexts) -> Decimal:
     """Number written as text, in the Italian or English notation.
 
     Raises:
         CellError: if it is not a number, or can be read in two ways ("1.234").
     """
-    invalid = CellError(f"{column} non valido")
+    name = texts.columns[column]
+    invalid = CellError(texts.invalid.format(name=name))
     compact = re.sub(r"[\s€]", "", text)
     comma, dot = compact.rfind(","), compact.rfind(".")
     if comma >= 0 and dot >= 0:
@@ -321,7 +331,7 @@ def _parse_number_text(text: str, column: str) -> Decimal:
             raise invalid
         compact = f"{integer.replace(thousands, '')}.{fraction}"
     elif column == AMOUNT and re.fullmatch(r"[+-]?\d{1,3}([.,]\d{3})+", compact):
-        raise CellError(f"{column} ambiguo: “{text.strip()[:30]}”. Usa una cella numerica")
+        raise CellError(texts.ambiguous.format(name=name, value=text.strip()[:30]))
     else:
         compact = compact.replace(",", ".")
     if not _NUMBER.fullmatch(compact):
@@ -329,34 +339,37 @@ def _parse_number_text(text: str, column: str) -> Decimal:
     return Decimal(compact)
 
 
-def parse_number(value: Any, column: str, decimals: int, max_digits: int) -> Decimal:
+def parse_number(
+    value: Any, column: str, decimals: int, max_digits: int, texts: FileTexts
+) -> Decimal:
     """Positive number of a cell, with `decimals` decimals.
 
     Raises:
         CellError: if it is missing, not a number, not positive or too large, or
             if an amount has more decimals.
     """
+    name = texts.columns[column]
     if _is_blank(value):
-        raise CellError(f"{column} mancante")
+        raise CellError(texts.missing.format(name=name))
     if isinstance(value, str):
-        number = _parse_number_text(value, column)
+        number = _parse_number_text(value, column, texts)
     elif isinstance(value, int | float | Decimal) and not isinstance(value, bool):
         number = Decimal(str(value))
     else:
-        raise CellError(f"{column} non valido")
+        raise CellError(texts.invalid.format(name=name))
     if not number.is_finite():
-        raise CellError(f"{column} non valido")
+        raise CellError(texts.invalid.format(name=name))
     if number <= 0:
-        raise CellError(f"{column} deve essere maggiore di zero: il segno dipende dal tipo")
+        raise CellError(texts.not_positive.format(name=name))
     if number >= Decimal(10) ** (max_digits - decimals):
-        raise CellError(f"{column} troppo grande")
+        raise CellError(texts.too_big.format(name=name))
     try:
         rounded = number.quantize(Decimal(1).scaleb(-decimals))
     except InvalidOperation:
-        raise CellError(f"{column} non valido") from None
+        raise CellError(texts.invalid.format(name=name)) from None
     # Results of formulas such as 0.1 + 0.2 are not exact. A rate is rounded
     # anyway: one computed in Excel (1/3) has any number of decimals
     inexact = column == AMOUNT and abs(number - rounded) > Decimal("0.000001")
     if inexact or rounded == 0:
-        raise CellError(f"{column} con più di {decimals} decimali")
+        raise CellError(texts.too_many_decimals.format(name=name, max=decimals))
     return rounded

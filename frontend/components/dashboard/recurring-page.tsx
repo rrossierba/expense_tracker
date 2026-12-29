@@ -6,7 +6,7 @@ import { Check, Pause, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-re
 import { api } from "../../lib/api-client";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
-import { formatCurrency, formatDate, todayIn } from "../../lib/utils";
+import { todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type {
@@ -16,6 +16,7 @@ import type {
   TransactionType,
 } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -29,33 +30,8 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 
-const frequencyLabels: Record<RecurrenceFrequency, string> = {
-  DAILY: "Ogni giorno",
-  WEEKLY: "Ogni settimana",
-  MONTHLY: "Ogni mese",
-  YEARLY: "Ogni anno",
-};
-
-const typeLabels: Record<TransactionType, string> = {
-  EXPENSE: "Spesa",
-  INCOME: "Entrata",
-  TRANSFER: "Trasferimento",
-};
-
 // Queries that change when a recurring item changes or creates a transaction
 const CHANGED_KEYS = [["recurring"], ...MOVEMENT_KEYS];
-
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
-
-/** Tells how many past-due movements an automatic item is about to create. */
-function createdMessage(count: number) {
-  return count === 1
-    ? "entro un'ora verrà registrato 1 movimento."
-    : `entro un'ora inizierà la registrazione di ${count} movimenti.`;
-}
 
 /**
  * Recurring transactions: create them, confirm or skip the due occurrences,
@@ -63,7 +39,12 @@ function createdMessage(count: number) {
  */
 export default function RecurringPage() {
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, formatDate } = useI18n();
   const queryClient = useQueryClient();
+  const typeLabels: Record<TransactionType, string> = {
+    ...t.transactionTypes,
+    EXPENSE: t.recurring.expense,
+  };
   const { confirm, confirmDialog } = useConfirm();
   const today = todayIn(user?.timezone);
 
@@ -186,9 +167,9 @@ export default function RecurringPage() {
       today
     );
     confirm({
-      title: "Registrare anche gli arretrati?",
-      message: `La data di inizio è passata: ${createdMessage(count)}`,
-      confirmLabel: "Salva ricorrenza",
+      title: t.recurring.backlogTitle,
+      message: t.recurring.backlogMessage(count),
+      confirmLabel: t.recurring.save,
       onConfirm: () => createItem.mutateAsync(payload),
     });
   };
@@ -214,25 +195,29 @@ export default function RecurringPage() {
       today
     );
     confirm({
-      title: "Riattivare la ricorrenza?",
-      message: `“${itemLabel(item)}” ha scadenze arretrate dal ${formatDate(item.next_execution_date)}: ${createdMessage(count)}`,
-      confirmLabel: "Riattiva",
+      title: t.recurring.resumeTitle,
+      message: t.recurring.resumeMessage(
+        itemLabel(item),
+        formatDate(item.next_execution_date),
+        count
+      ),
+      confirmLabel: t.recurring.resume,
       onConfirm: () => toggleItem.mutateAsync(item),
     });
   };
   const askSkip = (item: RecurringTransaction) =>
     confirm({
-      title: "Saltare la scadenza?",
-      message: `“${itemLabel(item)}” del ${formatDate(item.next_execution_date)} non verrà registrato e si passerà alla scadenza successiva. Dall'app non si può tornare indietro.`,
-      confirmLabel: "Salta scadenza",
+      title: t.recurring.skipTitle,
+      message: t.recurring.skipMessage(itemLabel(item), formatDate(item.next_execution_date)),
+      confirmLabel: t.recurring.skipConfirm,
       danger: true,
       onConfirm: () => skipItem.mutateAsync(item.id),
     });
   const askDelete = (item: RecurringTransaction) =>
     confirm({
-      title: "Eliminare la ricorrenza?",
-      message: `“${itemLabel(item)}” verrà eliminata definitivamente e non creerà altri movimenti. Quelli già registrati restano.`,
-      confirmLabel: "Elimina ricorrenza",
+      title: t.recurring.deleteTitle,
+      message: t.recurring.deleteMessage(itemLabel(item)),
+      confirmLabel: t.recurring.deleteConfirm,
       danger: true,
       onConfirm: () => deleteItem.mutateAsync(item.id),
     });
@@ -243,12 +228,12 @@ export default function RecurringPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Movimenti ricorrenti"
-        description="Stipendio, affitto, abbonamenti: alla scadenza il movimento viene creato in automatico oppure aspetta la tua conferma."
+        title={t.recurring.title}
+        description={t.recurring.description}
         action={
           <button className={primaryButtonClass} onClick={openForm}>
             <Plus className="h-4 w-4" />
-            Nuova ricorrenza
+            {t.recurring.newItem}
           </button>
         }
       />
@@ -262,20 +247,20 @@ export default function RecurringPage() {
       ) : items.length === 0 ? (
         <EmptyState
           icon={Repeat}
-          title="Nessun movimento ricorrente"
-          description="Aggiungi le entrate e le spese che si ripetono, come stipendio, affitto o abbonamenti."
+          title={t.recurring.emptyTitle}
+          description={t.recurring.emptyDescription}
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-xs">
-          <table className="w-full text-sm">
-            <thead className="bg-panel text-left text-xs uppercase tracking-wide text-muted">
+        <div className="overflow-x-auto">
+          <table className="w-full text-[15px]">
+            <thead className="border-b border-line text-left text-muted">
               <tr>
-                <th className="px-5 py-3">Movimento</th>
-                <th className="px-5 py-3">Frequenza</th>
-                <th className="px-5 py-3">Prossima data</th>
-                <th className="px-5 py-3">Modalità</th>
-                <th className="px-5 py-3 text-right">Importo</th>
-                <th className="px-3 py-3" />
+                <th className="py-2 pr-5 font-normal">{t.recurring.transaction}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.frequency}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.nextDate}</th>
+                <th className="py-2 pr-5 font-normal">{t.recurring.mode}</th>
+                <th className="py-2 pr-5 font-normal text-right">{t.common.amount}</th>
+                <th className="py-2" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -288,46 +273,46 @@ export default function RecurringPage() {
                 const label = itemLabel(item);
                 return (
                   <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
-                    <td className="px-5 py-4">
+                    <td className="py-3 pr-5">
                       <p className="font-semibold text-ink">{label}</p>
-                      <p className="text-xs text-muted">
-                        {typeLabels[item.type]} · {account?.name ?? "Conto non disponibile"}
+                      <p className="text-sm text-muted">
+                        {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
                       </p>
                     </td>
-                    <td className="px-5 py-4 text-muted">{frequencyLabels[item.frequency]}</td>
-                    <td className="px-5 py-4 text-muted">
+                    <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
+                    <td className="py-3 pr-5 text-muted">
                       {item.is_active
                         ? formatDate(item.next_execution_date)
                         : isFinished
-                          ? "Conclusa"
-                          : "In pausa"}
+                          ? t.recurring.finished
+                          : t.recurring.paused}
                       {isDue && !item.auto_create && (
-                        <span className="ml-2 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
-                          Da confermare
+                        <span className="ml-2 whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
+                          {t.recurring.toConfirm}
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-muted">
-                      {item.auto_create ? "Automatica" : "Con conferma"}
+                    <td className="py-3 pr-5 text-muted">
+                      {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
                     </td>
-                    <td className="px-5 py-4 text-right font-bold text-ink">
+                    <td className="py-3 pr-5 whitespace-nowrap text-right font-semibold tabular-nums">
                       {formatCurrency(item.amount, account?.currency ?? user?.base_currency ?? "EUR")}
                     </td>
-                    <td className="px-3 py-4">
+                    <td className="py-3">
                       <div className="flex justify-end gap-1">
                         {isDue && !item.auto_create && (
                           <>
                             <button
-                              title="Conferma e registra il movimento"
+                              title={t.recurring.confirm}
                               onClick={() => confirmItem.mutate(item.id)}
-                              className="rounded-lg p-2 text-action transition hover:bg-action/10"
+                              className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
                             >
                               <Check className="h-4 w-4" />
                             </button>
                             <button
-                              title="Salta questa scadenza"
+                              title={t.recurring.skip}
                               onClick={() => askSkip(item)}
-                              className="rounded-lg p-2 text-muted transition hover:bg-panel"
+                              className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
                             >
                               <SkipForward className="h-4 w-4" />
                             </button>
@@ -335,17 +320,17 @@ export default function RecurringPage() {
                         )}
                         {!isFinished && (
                           <button
-                            title={item.is_active ? "Metti in pausa" : "Riattiva"}
+                            title={item.is_active ? t.recurring.pause : t.recurring.resume}
                             onClick={() => handleToggle(item)}
-                            className="rounded-lg p-2 text-muted transition hover:bg-panel"
+                            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
                           >
                             {item.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                           </button>
                         )}
                         <button
-                          title="Elimina"
+                          title={t.common.delete}
                           onClick={() => askDelete(item)}
-                          className="rounded-lg p-2 text-muted transition hover:bg-danger/10 hover:text-danger"
+                          className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -361,8 +346,8 @@ export default function RecurringPage() {
 
       <Modal
         open={open}
-        title="Nuovo movimento ricorrente"
-        description="Il primo movimento cade nella data di inizio, poi si ripete con la frequenza scelta."
+        title={t.recurring.formTitle}
+        description={t.recurring.formDescription}
         onClose={() => setOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -379,14 +364,14 @@ export default function RecurringPage() {
             ))}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Conto" htmlFor="recurring-account">
+            <Field label={t.common.account} htmlFor="recurring-account">
               <SelectInput
                 id="recurring-account"
                 required
                 value={accountId}
                 onChange={(event) => setAccountId(event.target.value)}
               >
-                <option value="">Seleziona il conto</option>
+                <option value="">{t.transactionForm.selectAccount}</option>
                 {(accountsQuery.data ?? []).map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} ({account.currency})
@@ -394,7 +379,7 @@ export default function RecurringPage() {
                 ))}
               </SelectInput>
             </Field>
-            <Field label="Importo" htmlFor="recurring-amount">
+            <Field label={t.common.amount} htmlFor="recurring-amount">
               <TextInput
                 id="recurring-amount"
                 required
@@ -408,14 +393,14 @@ export default function RecurringPage() {
             </Field>
           </div>
           {type === "TRANSFER" ? (
-            <Field label="Conto di destinazione" htmlFor="recurring-destination">
+            <Field label={t.transactionForm.destination} htmlFor="recurring-destination">
               <SelectInput
                 id="recurring-destination"
                 required
                 value={destinationAccountId}
                 onChange={(event) => setDestinationAccountId(event.target.value)}
               >
-                <option value="">Seleziona il conto</option>
+                <option value="">{t.transactionForm.selectAccount}</option>
                 {(accountsQuery.data ?? [])
                   .filter((account) => account.id !== accountId)
                   .map((account) => (
@@ -426,13 +411,13 @@ export default function RecurringPage() {
               </SelectInput>
             </Field>
           ) : (
-            <Field label="Categoria" htmlFor="recurring-category">
+            <Field label={t.common.category} htmlFor="recurring-category">
               <SelectInput
                 id="recurring-category"
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
-                <option value="">Senza categoria</option>
+                <option value="">{t.common.uncategorized}</option>
                 {availableCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -443,7 +428,7 @@ export default function RecurringPage() {
           )}
           {needsExchangeRate && (
             <Field
-              label={`Tasso di cambio (1 ${sourceCurrency} = ? ${destinationCurrency})`}
+              label={t.transactionForm.exchangeRate(sourceCurrency, destinationCurrency)}
               htmlFor="recurring-exchange-rate"
             >
               <TextInput
@@ -459,13 +444,13 @@ export default function RecurringPage() {
             </Field>
           )}
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Frequenza" htmlFor="recurring-frequency">
+            <Field label={t.recurring.frequency} htmlFor="recurring-frequency">
               <SelectInput
                 id="recurring-frequency"
                 value={frequency}
                 onChange={(event) => setFrequency(event.target.value as RecurrenceFrequency)}
               >
-                {(Object.entries(frequencyLabels) as [RecurrenceFrequency, string][]).map(
+                {(Object.entries(t.recurring.frequencies) as [RecurrenceFrequency, string][]).map(
                   ([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -474,7 +459,7 @@ export default function RecurringPage() {
                 )}
               </SelectInput>
             </Field>
-            <Field label="Dal" htmlFor="recurring-start">
+            <Field label={t.recurring.from} htmlFor="recurring-start">
               <TextInput
                 id="recurring-start"
                 required
@@ -483,7 +468,7 @@ export default function RecurringPage() {
                 onChange={(event) => setStartDate(event.target.value)}
               />
             </Field>
-            <Field label="Fino al (facoltativo)" htmlFor="recurring-end">
+            <Field label={t.recurring.until} htmlFor="recurring-end">
               <TextInput
                 id="recurring-end"
                 type="date"
@@ -494,26 +479,33 @@ export default function RecurringPage() {
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={type === "INCOME" ? "Provenienza" : "Esercente"} htmlFor="recurring-payee">
+            <Field
+              label={type === "INCOME" ? t.transactionForm.payer : t.transactionForm.payee}
+              htmlFor="recurring-payee"
+            >
               <TextInput
                 id="recurring-payee"
                 maxLength={150}
                 value={payee}
                 onChange={(event) => setPayee(event.target.value)}
-                placeholder={type === "INCOME" ? "Es. Datore di lavoro" : "Es. Affitto"}
+                placeholder={
+                  type === "INCOME"
+                    ? t.transactionForm.payerPlaceholder
+                    : t.recurring.payeePlaceholder
+                }
               />
             </Field>
-            <Field label="Descrizione" htmlFor="recurring-description">
+            <Field label={t.recurring.note} htmlFor="recurring-description">
               <TextInput
                 id="recurring-description"
                 maxLength={1000}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Dettaglio facoltativo"
+                placeholder={t.transactionForm.optionalDetail}
               />
             </Field>
           </div>
-          <label className="flex items-start gap-3 rounded-xl bg-panel p-3 text-sm text-ink">
+          <label className="flex items-start gap-3 rounded-md bg-panel p-3 text-sm text-ink">
             <input
               type="checkbox"
               className="mt-0.5 h-4 w-4 accent-action"
@@ -521,19 +513,19 @@ export default function RecurringPage() {
               onChange={(event) => setAutoCreate(event.target.checked)}
             />
             <span>
-              <span className="font-semibold">Registra in automatico alla scadenza</span>
+              <span className="font-semibold">{t.recurring.autoCreate}</span>
               <span className="block text-xs text-muted">
-                Se non è selezionato, il movimento resta da confermare o saltare in questa pagina.
+                {t.recurring.autoCreateHint}
               </span>
             </span>
           </label>
           <FormError message={createItem.error ? errorMessage(createItem.error) : null} />
           <div className="flex justify-end gap-2">
             <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
-              Annulla
+              {t.common.cancel}
             </button>
             <button type="submit" className={primaryButtonClass} disabled={createItem.isPending}>
-              Salva ricorrenza
+              {t.recurring.save}
             </button>
           </div>
         </form>

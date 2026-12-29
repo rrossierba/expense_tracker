@@ -154,8 +154,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update the current user's preferences (base currency, time zone)
-         * @description Change the base currency and/or time zone of the current user.
+         * Update the current user's preferences (base currency, time zone, language)
+         * @description Change the base currency, time zone and/or language of the current user.
          */
         patch: operations["update_current_user_profile_api_v1_auth_me_patch"];
         trace?: never;
@@ -2335,6 +2335,12 @@ export interface components {
              */
             timezone: string;
             /**
+             * Language
+             * @default it
+             * @enum {string}
+             */
+            language: "it" | "en" | "es";
+            /**
              * Password
              * @description Plain user password with minimum 8 characters
              */
@@ -2374,6 +2380,12 @@ export interface components {
              */
             timezone: string;
             /**
+             * Language
+             * @default it
+             * @enum {string}
+             */
+            language: "it" | "en" | "es";
+            /**
              * Id
              * Format: uuid
              */
@@ -2402,6 +2414,8 @@ export interface components {
             base_currency?: string | null;
             /** Timezone */
             timezone?: string | null;
+            /** Language */
+            language?: ("it" | "en" | "es") | null;
         };
         /** ValidationError */
         ValidationError: {

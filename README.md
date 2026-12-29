@@ -342,10 +342,11 @@ surface as frontend type-checking errors.
 - **Currencies.** Every account has its own currency; totals, budgets and
   charts are converted into the user's base currency. Rates come from the ECB
   euro reference rates, downloaded at startup and every 6 hours
-  (`EXCHANGE_RATES_ECB_ENABLED`), and from manual rates entered in *Settings*,
-  which take precedence. Income and expenses of a period use the rate of the
-  period's last day, balances today's rate. A currency without any rate is
-  left out of the totals and listed in `unconverted_currencies`.
+  (`EXCHANGE_RATES_ECB_ENABLED`; the first time the whole history since 1999,
+  about 60 MB in the database), and from manual rates entered in *Settings*,
+  which take precedence from their date on. Income and expenses use the rate of
+  their day, balances today's rate. A currency without any rate is left out of
+  the totals and listed in `unconverted_currencies`.
 - **Transfers across currencies** carry an `exchange_rate`: the destination
   account receives `amount × exchange_rate`. Between accounts in the same
   currency, and for income and expenses, the rate must be 1.
@@ -358,20 +359,50 @@ surface as frontend type-checking errors.
   occurrences; the others wait in *Recurring* for the user to confirm or skip
   them. Monthly items keep their day (31 January, 28 February, 31 March).
 
+## Languages
+
+The interface is in Italian, English and Spanish.
+
+- **Which one.** Each user has a `language`, changed with the flag in the
+  sidebar and stored with the account. The `et_locale` cookie keeps it for the
+  pages before the login, where a selector changes it; without the cookie the
+  browser's `Accept-Language` decides, and English is used if it asks for none
+  of the three.
+- **Texts** are in `frontend/lib/i18n/messages/`, one file per language, and
+  components read them with `useI18n()`, which also formats amounts and dates.
+  `it.ts` defines the type of the others, so a missing text is a type-checking
+  error.
+- **Errors.** The API answers in English and the frontend translates the known
+  messages by their exact text (`apiErrors`): change both together. The errors
+  in an Excel file are the exception: the backend writes them in the user's
+  language.
+- **To add a language,** extend `Language` in `backend/src/core/languages.py`
+  and `FILE_TEXTS` in `transaction_files/texts.py`, regenerate the API types,
+  then add the language to `lib/i18n/config.ts` and its file of texts.
+
+## Theme
+
+The interface follows the light or dark theme of the device; *Settings* can fix
+one of the two for the browser in use, saved in the `et_theme` cookie so that the
+server renders the right colors from the start. Each color role in
+`frontend/app/globals.css` has both values. Animations are switched off when the
+system asks for reduced motion.
+
 ## Excel import and export
 
 The page of an account exports its transactions to an `.xlsx` file and imports
 them from one with the same columns (`backend/src/modules/transaction_files/`).
-Only `Data`, `Tipo` and `Importo` are required; the page also offers an empty
-template with drop-down lists.
+Only `Date`, `Type` and `Amount` are required; the page also offers an empty
+template with drop-down lists. The names of columns and types are in the
+user's language, and a file in any of the three can be imported.
 
 - **Nothing is recorded before the confirmation.** The preview shows the rows
   with errors, which are left out, and the probable duplicates (same day, type,
   accounts, amount and payee as a recorded transaction), which the user can
   include one by one. The import records all the chosen rows or none.
 - **Amounts** are always positive and in the currency of the source account;
-  `Tipo` decides the sign. `Trasferimento ricevuto` is a transfer whose source
-  is `Altro conto`. `Cambio` is needed only between different currencies.
+  `Type` decides the sign. `Transfer received` is a transfer whose source
+  is `Other account`. `Exchange rate` is needed only between different currencies.
 - **Categories** are matched by name, subcategories also as `Parent > Name`. An
   unknown one is not created: the transaction is imported without a category.
 - **Dates** are in the user's time zone; without a time they become noon.

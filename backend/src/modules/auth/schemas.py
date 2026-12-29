@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from src.core.languages import DEFAULT_LANGUAGE, Language
 from src.core.periods import is_valid_timezone
 
 
@@ -40,6 +41,7 @@ class UserBase(BaseModel):
     email: EmailStr
     base_currency: str = Field(default="EUR", min_length=3, max_length=3)
     timezone: str = Field(default="UTC", max_length=64)
+    language: Language = DEFAULT_LANGUAGE
 
     _currency = field_validator("base_currency")(_check_currency)
     _timezone = field_validator("timezone")(_check_timezone)
@@ -61,6 +63,7 @@ class UserUpdate(BaseModel):
 
     base_currency: str | None = Field(default=None, min_length=3, max_length=3)
     timezone: str | None = Field(default=None, max_length=64)
+    language: Language | None = None
 
     _currency = field_validator("base_currency")(_check_currency)
     _timezone = field_validator("timezone")(_check_timezone)
@@ -82,7 +85,7 @@ class UserLogin(BaseModel):
     """Credentials of the first login step."""
 
     email: EmailStr
-    password: str
+    password: str = Field(..., max_length=128)
 
 
 class TokenPayload(BaseModel):

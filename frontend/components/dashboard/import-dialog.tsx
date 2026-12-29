@@ -11,10 +11,10 @@ import {
   describeTransaction,
   isIncomingTransfer,
 } from "../../lib/transactions";
-import { formatDate, formatSigned } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type { ImportPreview, ImportResult, ImportRow } from "../../types/transaction";
+import { useI18n } from "../providers/i18n-provider";
 import {
   Field,
   FormError,
@@ -26,11 +26,6 @@ import { Modal } from "../shared/modal";
 
 /** Rows of a section shown at first, and added by each "show more". */
 const ROWS_STEP = 50;
-
-/** "1 movimento", "2 movimenti". */
-function countMovements(count: number) {
-  return `${count} ${count === 1 ? "movimento" : "movimenti"}`;
-}
 
 interface ImportDialogProps {
   account: Account;
@@ -45,16 +40,17 @@ interface ImportDialogProps {
  */
 export function ImportDialog({ account, accounts, categories, onClose }: ImportDialogProps) {
   const queryClient = useQueryClient();
+  const { t, errorMessage } = useI18n();
   const base = `/accounts/${account.id}/transactions`;
   // Rows marked as duplicates that the user wants to import anyway
   const [included, setIncluded] = useState<ReadonlySet<number>>(new Set());
 
   const template = useMutation({
-    mutationFn: () => downloadFile(`${base}/import-template`, "modello-movimenti.xlsx"),
+    mutationFn: () => downloadFile(`${base}/import-template`, `${t.import.templateFile}.xlsx`),
   });
   const preview = useMutation({
     mutationFn: async (file: File) => {
-      if (file.size > MAX_FILE_BYTES) throw new Error("Il file supera i 2 MB.");
+      if (file.size > MAX_FILE_BYTES) throw new Error(t.import.fileTooBig);
       return api.upload<ImportPreview>(`${base}/import/preview`, file, XLSX_MEDIA_TYPE);
     },
   });
@@ -87,15 +83,13 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
   if (save.isSuccess) {
     return (
       // With a key it is another dialog: this one has no edits to discard
-      <Modal key="done" open onClose={onClose} title="Importazione completata">
+      <Modal key="done" open onClose={onClose} title={t.import.doneTitle}>
         <p role="status" className="text-[15px]">
-          {save.data.created === 1
-            ? "1 movimento aggiunto al conto."
-            : `${save.data.created} movimenti aggiunti al conto.`}
+          {t.import.done(save.data.created)}
         </p>
         <div className="mt-5 flex justify-end">
           <button type="button" className={primaryButtonClass} onClick={onClose}>
-            Chiudi
+            {t.common.close}
           </button>
         </div>
       </Modal>
@@ -109,14 +103,14 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
       onClose={() => {
         if (!save.isPending) onClose();
       }}
-      title="Importa da Excel"
-      description={`I movimenti verranno aggiunti al conto “${account.name}”.`}
+      title={t.import.title}
+      description={t.import.description(account.name)}
     >
       <div className="space-y-5">
         <Field
-          label="File Excel (.xlsx)"
+          label={t.import.file}
           htmlFor="import-file"
-          hint="Usa un file esportato dall’app oppure il modello. Prima di salvare vedrai un’anteprima."
+          hint={t.import.fileHint}
         >
           <TextInput
             id="import-file"
@@ -138,38 +132,38 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
           disabled={template.isPending}
           onClick={() => template.mutate()}
         >
-          <Download className="h-4 w-4" aria-hidden="true" /> Scarica il modello vuoto
+          <Download className="h-4 w-4" aria-hidden="true" /> {t.import.template}
         </button>
-        <FormError message={template.error?.message ?? null} />
+        <FormError message={template.error ? errorMessage(template.error) : null} />
 
         {preview.isPending && (
           <p role="status" className="text-[15px] text-muted">
-            Lettura del file…
+            {t.import.reading}
           </p>
         )}
-        <FormError message={preview.error?.message ?? null} />
+        <FormError message={preview.error ? errorMessage(preview.error) : null} />
 
         {preview.data && (
           <>
             {preview.data.ignored_columns.length > 0 && (
               <p className="rounded-md bg-warning/10 px-3 py-2.5 text-sm font-medium text-warning">
-                Colonne ignorate: {preview.data.ignored_columns.join(", ")}
+                {t.import.ignoredColumns(preview.data.ignored_columns.join(", "))}
               </p>
             )}
             <Section
-              title="Da correggere"
-              hint="Queste righe non verranno importate."
+              title={t.import.errors}
+              hint={t.import.errorsHint}
               rows={errors}
               render={(row) => (
                 <p className="py-2 text-[15px]">
-                  <span className="font-semibold">Riga {row.row}</span>
+                  <span className="font-semibold">{t.import.row(row.row)}</span>
                   <span className="block text-sm text-danger">{row.errors.join(". ")}</span>
                 </p>
               )}
             />
             <Section
-              title="Probabili duplicati"
-              hint="Esclusi, perché nel conto c’è già un movimento uguale. Seleziona quelli da importare comunque."
+              title={t.import.duplicates}
+              hint={t.import.duplicatesHint}
               rows={duplicates}
               render={(row) => (
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -184,11 +178,11 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
                 </label>
               )}
             />
-            <Section title="Nuovi movimenti" rows={fresh} render={describe} />
+            <Section title={t.import.fresh} rows={fresh} render={describe} />
           </>
         )}
 
-        <FormError message={save.error?.message ?? null} />
+        <FormError message={save.error ? errorMessage(save.error) : null} />
         <div className="flex flex-wrap justify-end gap-3 pt-2">
           <button
             type="button"
@@ -196,7 +190,7 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
             disabled={save.isPending}
             onClick={onClose}
           >
-            Annulla
+            {t.common.cancel}
           </button>
           <button
             type="button"
@@ -204,11 +198,7 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
             disabled={!chosen.length || save.isPending}
             onClick={() => save.mutate(chosen)}
           >
-            {save.isPending
-              ? "Importazione…"
-              : chosen.length
-                ? `Importa ${countMovements(chosen.length)}`
-                : "Importa"}
+            {save.isPending ? t.import.submitting : t.import.submit(chosen.length)}
           </button>
         </div>
       </div>
@@ -228,6 +218,7 @@ function Section({
   rows: ImportRow[];
   render: (row: ImportRow) => ReactNode;
 }) {
+  const { t } = useI18n();
   const [limit, setLimit] = useState(ROWS_STEP);
   if (!rows.length) return null;
   return (
@@ -247,7 +238,7 @@ function Section({
           className="mt-1 min-h-11 font-semibold text-action underline"
           onClick={() => setLimit(limit + ROWS_STEP)}
         >
-          Mostra altre righe
+          {t.import.moreRows}
         </button>
       )}
     </section>
@@ -266,10 +257,13 @@ function RowSummary({
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
 }) {
+  const { t, formatDate, formatSigned } = useI18n();
   const { transaction } = row;
   if (!transaction) return null;
-  const texts = describeTransaction(transaction, accounts, categories);
-  const title = isIncomingTransfer(transaction, account.id) ? `Da ${texts.account}` : texts.title;
+  const texts = describeTransaction(transaction, accounts, categories, t);
+  const title = isIncomingTransfer(transaction, account.id)
+    ? t.transactions.transferFrom(texts.account)
+    : texts.title;
   return (
     <span className="flex min-w-0 flex-1 items-center justify-between gap-4 py-2 text-[15px]">
       <span className="min-w-0 wrap-anywhere">

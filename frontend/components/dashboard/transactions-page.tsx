@@ -13,20 +13,13 @@ import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
-import {
-  cn,
-  formatCurrency,
-  formatDate,
-  formatDay,
-  formatSigned,
-  monthName,
-  todayIn,
-} from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { MonthlyTrendResponse } from "../../types/analytics";
 import type { Category } from "../../types/category";
 import type { Transaction, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
+import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -37,11 +30,6 @@ import { TransactionDialog } from "./transaction-dialog";
 const PAGE_SIZE = 50;
 
 const NO_FILTERS = { type: "" as "" | TransactionType, accountId: "", categoryId: "" };
-
-/** Message to show for a failed request. */
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Operazione non riuscita";
-}
 
 /** `value`, once it has not changed for `delay` milliseconds. */
 function useDebounced(value: string, delay = 300) {
@@ -61,6 +49,8 @@ function useDebounced(value: string, delay = 300) {
  */
 export default function TransactionsPage({ startNew = false }: { startNew?: boolean }) {
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, formatDate, formatDay, formatSigned, monthName } =
+    useI18n();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
@@ -169,11 +159,15 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   };
 
   const askDelete = (transaction: Transaction) => {
-    const { title } = describeTransaction(transaction, accountsById, categoriesById);
+    const { title } = describeTransaction(transaction, accountsById, categoriesById, t);
     confirm({
-      title: "Eliminare il movimento?",
-      message: `“${title}” del ${formatDate(transaction.date)}, ${formatCurrency(transaction.amount, currencyOf(transaction))}, verrà eliminato definitivamente e i saldi saranno ricalcolati.`,
-      confirmLabel: "Elimina movimento",
+      title: t.transactions.deleteTitle,
+      message: t.transactions.deleteMessage(
+        title,
+        formatDate(transaction.date),
+        formatCurrency(transaction.amount, currencyOf(transaction))
+      ),
+      confirmLabel: t.transactions.deleteConfirm,
       danger: true,
       onConfirm: () => deleteTransaction.mutateAsync(transaction.id),
     });
@@ -186,10 +180,10 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   return (
     <div>
       <PageHeader
-        title="Movimenti"
+        title={t.transactions.title}
         action={
           <button type="button" className={primaryButtonClass} onClick={() => setEditing(null)}>
-            <Plus className="h-4 w-4" /> Nuovo movimento
+            <Plus className="h-4 w-4" /> {t.common.newTransaction}
           </button>
         }
       />
@@ -200,18 +194,18 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
 
       <div className="mt-6 flex flex-wrap items-baseline gap-x-9 gap-y-2">
         <h2 className="w-full text-2xl font-bold tracking-tight sm:mr-auto sm:w-auto">
-          {search ? "Risultati in tutti i mesi" : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
+          {search ? t.transactions.allMonths : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
         </h2>
         {!search && !isFiltered && monthTotals && (
           <>
             <p className="text-muted">
-              Entrate{" "}
+              {t.common.income}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-income">
                 {formatSigned(monthTotals.total_income, trendsQuery.data?.base_currency ?? "EUR")}
               </span>
             </p>
             <p className="text-muted">
-              Speso{" "}
+              {t.common.spent}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-ink">
                 {formatSigned(-monthTotals.total_expense, trendsQuery.data?.base_currency ?? "EUR")}
               </span>
@@ -221,15 +215,15 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       </div>
       {!search && !isFiltered && monthTotals && missingRates.length > 0 && (
         <p className="mt-1 text-sm text-muted">
-          I totali non comprendono gli importi in {missingRates.join(", ")}: manca il tasso di cambio.
+          {t.transactions.missingRates(missingRates.join(", "))}
         </p>
       )}
 
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 md:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,11rem)]">
         <TextInput
           type="search"
-          aria-label="Cerca in tutti i mesi"
-          placeholder="Cerca in tutti i mesi"
+          aria-label={t.transactions.search}
+          placeholder={t.transactions.search}
           maxLength={100}
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
@@ -242,32 +236,32 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
           onClick={() => setShowFilters((current) => !current)}
           className={cn(secondaryButtonClass, "md:hidden")}
         >
-          {activeFilters ? `Filtri (${activeFilters})` : "Filtri"}
+          {t.transactions.filters(activeFilters)}
         </button>
         <div
           id="transaction-filters"
           className={cn("col-span-full gap-2.5 md:contents", showFilters ? "grid" : "hidden")}
         >
           <SelectInput
-            aria-label="Tipo"
+            aria-label={t.common.type}
             value={filters.type}
             onChange={(event) =>
               setFilters({ ...filters, type: event.target.value as "" | TransactionType })
             }
             className="mt-0!"
           >
-            <option value="">Tutti i tipi</option>
-            <option value="EXPENSE">Uscite</option>
-            <option value="INCOME">Entrate</option>
-            <option value="TRANSFER">Trasferimenti</option>
+            <option value="">{t.transactions.allTypes}</option>
+            <option value="EXPENSE">{t.transactions.expenses}</option>
+            <option value="INCOME">{t.common.income}</option>
+            <option value="TRANSFER">{t.transactions.transfers}</option>
           </SelectInput>
           <SelectInput
-            aria-label="Conto"
+            aria-label={t.common.account}
             value={filters.accountId}
             onChange={(event) => setFilters({ ...filters, accountId: event.target.value })}
             className="mt-0!"
           >
-            <option value="">Tutti i conti</option>
+            <option value="">{t.transactions.allAccounts}</option>
             {accountsQuery.data?.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
@@ -275,12 +269,12 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             ))}
           </SelectInput>
           <SelectInput
-            aria-label="Categoria"
+            aria-label={t.common.category}
             value={filters.categoryId}
             onChange={(event) => setFilters({ ...filters, categoryId: event.target.value })}
             className="mt-0!"
           >
-            <option value="">Tutte le categorie</option>
+            <option value="">{t.transactions.allCategories}</option>
             {categoriesQuery.data?.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
@@ -293,17 +287,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       <div aria-live="polite">
         {(search || isFiltered) && transactionsQuery.isSuccess && (
           <p className="mt-2 text-muted">
-            {hasNextPage
-              ? `Mostrati i primi ${count} movimenti.`
-              : count === 1
-                ? "1 movimento trovato."
-                : `${count} movimenti trovati.`}{" "}
+            {hasNextPage ? t.transactions.firstShown(count) : t.transactions.found(count)}{" "}
             <button
               type="button"
               onClick={clearFilters}
               className="min-h-11 px-1 font-semibold text-action underline"
             >
-              Azzera
+              {t.transactions.clear}
             </button>
           </p>
         )}
@@ -319,23 +309,26 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             onClick={() => transactionsQuery.refetch()}
             className="mt-2 min-h-11 font-semibold text-action underline"
           >
-            Riprova
+            {t.common.retry}
           </button>
         </div>
       ) : !count ? (
         <EmptyState
           icon={ArrowLeftRight}
-          title={search || isFiltered ? "Nessun movimento trovato" : "Nessun movimento in questo mese"}
+          title={search || isFiltered ? t.transactions.notFoundTitle : t.transactions.emptyTitle}
           description={
             search || isFiltered
-              ? "Prova con un altro testo o azzera i filtri."
-              : "Registra un'entrata, una spesa o un trasferimento, oppure scegli un altro mese."
+              ? t.transactions.notFoundDescription
+              : t.transactions.emptyDescription
           }
         />
       ) : (
         <div
           aria-busy={transactionsQuery.isPlaceholderData}
-          className={cn(transactionsQuery.isPlaceholderData && "opacity-60")}
+          className={cn(
+            "transition-opacity duration-150",
+            transactionsQuery.isPlaceholderData && "opacity-60"
+          )}
         >
           {days.map(([day, group], index) => {
             // The last day may go on in the next page
@@ -376,7 +369,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
                 disabled={transactionsQuery.isFetchingNextPage}
                 onClick={() => transactionsQuery.fetchNextPage()}
               >
-                {transactionsQuery.isFetchingNextPage ? "Caricamento…" : "Mostra altri movimenti"}
+                {transactionsQuery.isFetchingNextPage ? t.common.loading : t.transactions.showMore}
               </button>
             </div>
           )}
@@ -420,7 +413,13 @@ function TransactionRow({
   currency: string;
   onOpen: () => void;
 }) {
-  const { title, note, category, account } = describeTransaction(transaction, accounts, categories);
+  const { t, formatCurrency, formatSigned } = useI18n();
+  const { title, note, category, account } = describeTransaction(
+    transaction,
+    accounts,
+    categories,
+    t
+  );
   const amount = Number(transaction.amount);
   const isTransfer = transaction.type === "TRANSFER";
   const color = categories.get(transaction.category_id ?? "")?.color ?? DEFAULT_COLOR;

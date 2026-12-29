@@ -1,12 +1,42 @@
-import type { LucideIcon } from "lucide-react";
-import { AlertCircle, Loader2 } from "lucide-react";
+"use client";
 
-/** Spinner with a label, shown while data loads. */
-export function LoadingState({ label = "Caricamento dati…" }: { label?: string }) {
+import type { LucideIcon } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { useI18n } from "../providers/i18n-provider";
+
+/** What {@link LoadingState} stands for: rows of a list, accounts or a chart. */
+type LoadingShape = "rows" | "notes" | "chart";
+
+/** How many blocks to show for a {@link LoadingShape}, with their classes and those of the list. */
+function loadingBlocks(shape: LoadingShape) {
+  switch (shape) {
+    case "notes":
+      return { count: 3, list: "grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3", item: "h-26 sm:h-36" };
+    case "chart":
+      return { count: 1, list: "", item: "h-64" };
+    default:
+      return { count: 5, list: "space-y-3", item: "h-11" };
+  }
+}
+
+/** Placeholder with the shape of the content, shown while data loads; the label is for screen readers. */
+export function LoadingState({
+  label,
+  shape = "rows",
+}: {
+  label?: string;
+  shape?: LoadingShape;
+}) {
+  const { t } = useI18n();
+  const { count, list, item } = loadingBlocks(shape);
   return (
-    <div className="flex min-h-48 items-center justify-center gap-3 text-sm font-medium text-muted">
-      <Loader2 className="h-5 w-5 animate-spin text-action" />
-      {label}
+    <div role="status" className="mt-4 animate-pulse">
+      <span className="sr-only">{label ?? t.common.loadingData}</span>
+      <div className={list}>
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className={`${item} rounded-lg bg-panel`} />
+        ))}
+      </div>
     </div>
   );
 }

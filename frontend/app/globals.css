@@ -5,42 +5,31 @@
  * (bg-surface, text-muted, bg-action...), not the Tailwind palettes.
  */
 :root {
-  color-scheme: light;
-  --surface: #ffffff; /* page */
-  --panel: #e9edf4; /* navigation, tracks, hover */
-  --ink: #18223f; /* text */
-  --muted: #55607d; /* secondary text */
-  --line: #d3dae6; /* separators */
-  --control: #7e8aa5; /* borders of inputs and secondary buttons */
-  --action: #23479a; /* buttons, links, expenses in charts */
-  --action-hover: #1b3a80;
-  --on-action: #ffffff;
-  --upcoming: #e3eaf8; /* expected, not yet recorded */
-  --income: #2f7355;
-  --transfer: #8a4f8f;
-  --warning: #8a5a00;
-  --danger: #b3261e; /* errors, deletions, exceeded budgets: nothing else */
-  --on-danger: #ffffff;
+  color-scheme: light dark; /* that of the device, unless the user chooses one */
+  --surface: light-dark(#ffffff, #121a30); /* page */
+  --panel: light-dark(#e9edf4, #0b1122); /* navigation, tracks, hover */
+  --ink: light-dark(#18223f, #e8ecf6); /* text */
+  --muted: light-dark(#55607d, #a6b0c9); /* secondary text */
+  --line: light-dark(#d3dae6, #2a3654); /* separators */
+  --control: light-dark(#7e8aa5, #6f7c9c); /* borders of inputs and secondary buttons */
+  --action: light-dark(#23479a, #8fb0f5); /* buttons, links, expenses in charts */
+  --action-hover: light-dark(#1b3a80, #b0c8fa);
+  --on-action: light-dark(#ffffff, #0b1122);
+  --upcoming: light-dark(#e3eaf8, #22305a); /* expected, not yet recorded */
+  --income: light-dark(#2f7355, #7cc7a3);
+  --transfer: light-dark(#8a4f8f, #d3a3d8);
+  --warning: light-dark(#8a5a00, #e5b657);
+  --danger: light-dark(#b3261e, #ff9a8f); /* errors, deletions, exceeded budgets: nothing else */
+  --on-danger: light-dark(#ffffff, #0b1122);
 }
 
-/* Not enabled yet: nothing sets data-theme until every page uses the roles above */
+/* Set by the root layout from the cookie of the theme (see lib/theme.ts) */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --surface: #121a30;
-  --panel: #0b1122;
-  --ink: #e8ecf6;
-  --muted: #a6b0c9;
-  --line: #2a3654;
-  --control: #6f7c9c;
-  --action: #8fb0f5;
-  --action-hover: #b0c8fa;
-  --on-action: #0b1122;
-  --upcoming: #22305a;
-  --income: #7cc7a3;
-  --transfer: #d3a3d8;
-  --warning: #e5b657;
-  --danger: #ff9a8f;
-  --on-danger: #0b1122;
 }
 
 /* Blue sheet at the top of the dashboard, the same in both themes */
@@ -77,7 +66,15 @@
   --color-on-danger: var(--on-danger);
   --font-sans: var(--font-archivo), "Avenir Next", "Segoe UI", Arial, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, monospace;
-  --animate-grow: grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fill: fill 0.5s var(--ease-soft) backwards;
+  --animate-grow: grow 0.7s var(--ease-soft) backwards;
+
+  @keyframes fill {
+    from {
+      transform: scaleX(0);
+    }
+  }
 
   @keyframes grow {
     from {
@@ -182,5 +179,118 @@ select:disabled {
     order: 1;
     margin-left: auto;
     color: var(--action);
+  }
+}
+
+/* Dialogs: a sheet from the bottom on small screens, a slight zoom elsewhere */
+dialog {
+  animation: sheet-in 0.25s var(--ease-soft);
+}
+
+dialog::backdrop {
+  animation: fade-in 0.25s ease-out;
+}
+
+/* A dialog already closed, fading out over the page (see modal.tsx) */
+.dialog-ghost {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  pointer-events: none;
+  background: #0b11228c;
+  animation: fade-in 0.15s ease-in reverse forwards;
+}
+
+.dialog-ghost > dialog {
+  position: static;
+  animation: sheet-out 0.15s ease-in forwards;
+}
+
+@media (width >= 40rem) {
+  dialog {
+    animation-name: dialog-in;
+  }
+
+  .dialog-ghost > dialog {
+    animation-name: dialog-out;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    transform: scale(0.98);
+  }
+}
+
+/* Page changes (see page-transition.tsx): clicks go through to the new page */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(site-nav) {
+  z-index: 1;
+  animation: none;
+}
+
+::view-transition-old(site-nav) {
+  display: none;
+}
+
+::view-transition-new(site-nav) {
+  animation: none;
+}
+
+::view-transition-old(.page) {
+  animation: fade-in 0.09s ease-in reverse both;
+}
+
+::view-transition-new(.page) {
+  animation: fade-in 0.18s ease-out 0.04s both;
+}
+
+/* An account between its banknote and its page */
+::view-transition-group(.note) {
+  animation-duration: 0.35s;
+  animation-timing-function: var(--ease-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

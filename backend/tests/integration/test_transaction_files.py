@@ -316,3 +316,27 @@ async def test_unreadable_files_are_refused(
         headers=auth_headers,
     )
     assert response.status_code == status
+
+
+async def test_files_are_in_the_language_of_the_user(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    account = await create_account(client, auth_headers)
+    await create_transaction(client, auth_headers, account["id"], "7.00")
+    italian = await _export(client, auth_headers, account["id"])
+
+    response = await client.patch("/auth/me", json={"language": "en"}, headers=auth_headers)
+    assert response.status_code == 200, response.text
+    english = await _export(client, auth_headers, account["id"])
+    sheet = load_workbook(io.BytesIO(english)).worksheets[0]
+    assert sheet.title == "Transactions"
+    assert [cell.value for cell in sheet[1]][:3] == ["Date", "Type", "Amount"]
+    assert read_rows(english)[0][1] == "Expense"
+
+    # A file in another language is read all the same, with errors in the user's
+    for content in (italian, english):
+        rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
+        assert [row["status"] for row in rows] == ["DUPLICATE"]
+    wrong = make_file((None, "Uscita", 1))
+    rows = (await _preview(client, auth_headers, account["id"], wrong))["rows"]
+    assert rows[0]["errors"] == ["Date is missing"]
