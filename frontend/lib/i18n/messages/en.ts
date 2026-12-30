@@ -59,6 +59,7 @@ export const en: Messages = {
     user: "User",
     currency: (code) => `Currency: ${code}`,
     logout: "Log out",
+    logoutError: "Could not log out: your session is still open. Try again.",
   },
 
   auth: {

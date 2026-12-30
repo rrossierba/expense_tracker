@@ -64,6 +64,7 @@ export const it = {
     user: "Utente",
     currency: (code: string) => `Valuta: ${code}`,
     logout: "Esci",
+    logoutError: "Non è stato possibile uscire: la sessione è ancora aperta. Riprova.",
   },
 
   auth: {

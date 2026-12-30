@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api, clearCsrfToken } from "../../lib/api-client";
 import {
@@ -22,6 +23,7 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<LoginResult>;
   verifyTwoFactor: (code: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
+  /** Rejects, leaving the user signed in, if the server does not close the session. */
   logout: () => Promise<void>;
   refreshUserProfile: () => Promise<void>;
 }
@@ -33,7 +35,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  *
  * On mount it asks the backend for the profile (the session lives in
  * HttpOnly cookies that JavaScript cannot read) and it clears the user when
- * the API client reports an expired session. The interface follows the
+ * the API client reports an expired session. The data loaded for a user is
+ * dropped with them, so the next one never sees it. The interface follows the
  * language of the account.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -41,14 +44,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
   const { setLocale } = useI18n();
+  const queryClient = useQueryClient();
+  const userId = useRef<string | null>(null);
 
   const signIn = useCallback(
     (userData: User) => {
+      // The session cookies can also change user from another tab
+      if (userId.current !== userData.id) queryClient.clear();
+      userId.current = userData.id;
       setUser(userData);
       setLocale(userData.language);
     },
-    [setLocale]
+    [queryClient, setLocale]
   );
+
+  const signOut = useCallback(() => {
+    userId.current = null;
+    setUser(null);
+    queryClient.clear();
+  }, [queryClient]);
 
   const fetchUserProfile = useCallback(async (): Promise<User | null> => {
     try {
@@ -56,10 +70,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn(userData);
       return userData;
     } catch {
-      setUser(null);
+      signOut();
       return null;
     }
-  }, [signIn]);
+  }, [signIn, signOut]);
 
   useEffect(() => {
     // The session lives in HttpOnly cookies that JavaScript cannot read: ask
@@ -75,13 +89,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // ProtectedRoute sends the user to /login once `user` is null; public
     // pages such as /register stay where they are.
-    const handleExpiredSession = () => {
-      setUser(null);
-    };
-
-    window.addEventListener("auth:expired", handleExpiredSession);
-    return () => window.removeEventListener("auth:expired", handleExpiredSession);
-  }, []);
+    window.addEventListener("auth:expired", signOut);
+    return () => window.removeEventListener("auth:expired", signOut);
+  }, [signOut]);
 
   const login = async (credentials: LoginCredentials): Promise<LoginResult> => {
     setIsLoading(true);
@@ -126,14 +136,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    try {
-      // Revokes the session server-side and clears the cookies
-      await api.post("/auth/logout", undefined, { skipAuth: true });
-    } catch {
-      // Log out locally even if the server cannot be reached
-    }
+    // Revokes the session server-side and clears the cookies, which JavaScript
+    // cannot do: if it fails the session is still open, and the user must know
+    await api.post("/auth/logout", undefined, { skipAuth: true });
     clearCsrfToken();
-    setUser(null);
+    signOut();
     router.push("/login");
   };
 

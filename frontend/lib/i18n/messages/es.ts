@@ -59,6 +59,7 @@ export const es: Messages = {
     user: "Usuario",
     currency: (code) => `Moneda: ${code}`,
     logout: "Cerrar sesión",
+    logoutError: "No se ha podido cerrar la sesión: sigue abierta. Inténtalo de nuevo.",
   },
 
   auth: {
