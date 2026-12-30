@@ -466,6 +466,10 @@ export const es: Messages = {
       "Los totales, los presupuestos y los gráficos se expresan en la moneda de referencia. Los meses y los años empiezan a la medianoche de tu zona horaria.",
     timeZone: "Zona horaria",
     savePreferences: "Guardar preferencias",
+    currencyTitle: (code: string) => `¿Cambiar a ${code}?`,
+    currencyMessage: (from: string, to: string) =>
+      `Los importes de presupuestos y objetivos se convertirán de ${from} a ${to} al cambio de hoy. Si vuelves atrás, podrían variar ligeramente.`,
+    currencyConfirm: "Cambiar moneda",
     saved: "Guardadas",
     theme: "Apariencia",
     themeHint:
@@ -611,5 +615,9 @@ export const es: Messages = {
     "Recurring transaction is not due yet": "El movimiento recurrente aún no ha vencido.",
     "This occurrence has already been handled or moved":
       "Este vencimiento ya se ha gestionado o cambiado de fecha.",
+    "No exchange rate to convert budgets and savings goals into the new currency":
+      "Falta el tipo de cambio para convertir presupuestos y objetivos. Añade uno entre las dos monedas e inténtalo de nuevo.",
+    "A budget or savings goal would be too large in the new currency":
+      "Un presupuesto u objetivo sería demasiado grande en la nueva moneda.",
   },
 };

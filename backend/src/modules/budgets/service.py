@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -25,6 +25,7 @@ from src.modules.budgets.schemas import (
 from src.modules.categories.models import Category
 from src.modules.categories.service import category_service
 from src.modules.exchange_rates.service import (
+    CENT,
     MoneyTotal,
     load_rate_book,
     user_currencies,
@@ -32,6 +33,52 @@ from src.modules.exchange_rates.service import (
 from src.modules.transactions.models import Transaction, TransactionType
 
 MAX_AMOUNT = Decimal("999999999999.99")  # largest value of a Numeric(14, 2) column
+
+
+async def convert_planned_amounts(
+    db: AsyncSession, user_id: uuid.UUID, source: str, target: str
+) -> None:
+    """Convert the user's budgets and savings goals from `source` into `target`.
+
+    Their amounts are in the base currency, so they change with it, at today's
+    rate. The caller commits, together with the new base currency.
+
+    Raises:
+        BadRequestException: if there is something to convert and the rate is
+            unknown, or if an amount would be too large to store.
+    """
+    budgets = (
+        await db.execute(select(Budget).where(Budget.user_id == user_id).with_for_update())
+    ).scalars().all()
+    goals = (
+        await db.execute(
+            select(SavingsGoal).where(SavingsGoal.user_id == user_id).with_for_update()
+        )
+    ).scalars().all()
+    if not budgets and not goals:
+        return
+
+    book = await load_rate_book(db, user_id, {source, target})
+    today = datetime.now(UTC).date()
+
+    def convert(amount: Decimal) -> Decimal:
+        converted = book.convert(amount, source, target, today)
+        if converted is None:
+            raise BadRequestException(
+                "No exchange rate to convert budgets and savings goals into the new currency"
+            )
+        if converted > MAX_AMOUNT:
+            raise BadRequestException(
+                "A budget or savings goal would be too large in the new currency"
+            )
+        return converted
+
+    # Limits and targets must stay above zero, also in a much stronger currency
+    for budget in budgets:
+        budget.amount_limit = max(convert(budget.amount_limit), CENT)
+    for goal in goals:
+        goal.target_amount = max(convert(goal.target_amount), CENT)
+        goal.current_amount = convert(goal.current_amount)
 
 
 def _period_bounds(period: BudgetPeriod, user: User) -> tuple[datetime, datetime]:

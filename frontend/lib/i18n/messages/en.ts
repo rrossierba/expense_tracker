@@ -459,6 +459,10 @@ export const en: Messages = {
       "Totals, budgets and charts are in the base currency. Months and years start at midnight in your time zone.",
     timeZone: "Time zone",
     savePreferences: "Save preferences",
+    currencyTitle: (code: string) => `Switch to ${code}?`,
+    currencyMessage: (from: string, to: string) =>
+      `The amounts of budgets and goals will be converted from ${from} to ${to} at today's rate. If you switch back they may change slightly.`,
+    currencyConfirm: "Change currency",
     saved: "Saved",
     theme: "Appearance",
     themeHint:
@@ -598,5 +602,9 @@ export const en: Messages = {
     "Recurring transaction is not due yet": "The recurring transaction is not due yet.",
     "This occurrence has already been handled or moved":
       "This occurrence has already been handled or moved.",
+    "No exchange rate to convert budgets and savings goals into the new currency":
+      "There is no exchange rate to convert budgets and goals. Add a rate between the two currencies, then try again.",
+    "A budget or savings goal would be too large in the new currency":
+      "A budget or goal would be too large in the new currency.",
   },
 };

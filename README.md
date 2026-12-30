@@ -347,7 +347,9 @@ surface as frontend type-checking errors.
   about 60 MB in the database), and from manual rates entered in *Settings*,
   which take precedence from their date on. Income and expenses use the rate of
   their day, balances today's rate. A currency without any rate is left out of
-  the totals and listed in `unconverted_currencies`.
+  the totals and listed in `unconverted_currencies`. Budgets and savings goals
+  are amounts in the base currency: changing it converts them at today's rate,
+  and is refused if there are some and the rate is unknown.
 - **Transfers across currencies** carry an `exchange_rate`: the destination
   account receives `amount × exchange_rate`. Between accounts in the same
   currency, and for income and expenses, the rate must be 1.

@@ -473,6 +473,10 @@ export const it = {
       "I totali, i budget e i grafici sono espressi nella valuta di riferimento. Mesi e anni iniziano alla mezzanotte del tuo fuso orario.",
     timeZone: "Fuso orario",
     savePreferences: "Salva preferenze",
+    currencyTitle: (code: string) => `Passare a ${code}?`,
+    currencyMessage: (from: string, to: string) =>
+      `Gli importi di budget e obiettivi saranno convertiti da ${from} a ${to} al cambio di oggi. Tornando indietro potrebbero cambiare leggermente.`,
+    currencyConfirm: "Cambia valuta",
     saved: "Salvate",
     theme: "Aspetto",
     themeHint:
@@ -613,6 +617,10 @@ export const it = {
     "Recurring transaction is not due yet": "La ricorrenza non è ancora in scadenza.",
     "This occurrence has already been handled or moved":
       "Questa scadenza è già stata gestita o spostata.",
+    "No exchange rate to convert budgets and savings goals into the new currency":
+      "Manca il cambio per convertire budget e obiettivi. Aggiungi un tasso tra le due valute, poi riprova.",
+    "A budget or savings goal would be too large in the new currency":
+      "Un budget o un obiettivo sarebbe troppo grande nella nuova valuta.",
   },
 };
 

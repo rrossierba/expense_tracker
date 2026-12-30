@@ -38,6 +38,7 @@ const ANALYTICS_KEYS = [
   ["dashboard-categories"],
   ["analytics-trends"],
   ["budgets"],
+  ["savings-goals"],
   ["exchange-rates-current"],
 ];
 
@@ -290,7 +291,8 @@ export default function SettingsPage() {
 }
 
 /**
- * Form for base currency and time zone. `onSubmit` runs before saving and
+ * Form for base currency and time zone. A new base currency also converts
+ * budgets and goals, so it asks first. `onSubmit` runs before saving and
  * `onSaved` after the profile is updated.
  */
 function PreferencesForm({
@@ -308,6 +310,7 @@ function PreferencesForm({
   const zones = useMemo(() => timeZones(), []);
   const [baseCurrency, setBaseCurrency] = useState(user.base_currency);
   const [timezone, setTimezone] = useState(user.timezone);
+  const { confirm, confirmDialog } = useConfirm();
 
   const updateProfile = useMutation({
     mutationFn: (payload: UserUpdatePayload) => api.patch<User>("/auth/me", payload),
@@ -317,7 +320,18 @@ function PreferencesForm({
   const handleProfile = (event: FormEvent) => {
     event.preventDefault();
     onSubmit();
-    updateProfile.mutate({ base_currency: baseCurrency, timezone });
+    updateProfile.reset();
+    const payload = { base_currency: baseCurrency, timezone };
+    if (baseCurrency === user.base_currency) {
+      updateProfile.mutate(payload);
+      return;
+    }
+    confirm({
+      title: t.settings.currencyTitle(baseCurrency),
+      message: t.settings.currencyMessage(user.base_currency, baseCurrency),
+      confirmLabel: t.settings.currencyConfirm,
+      onConfirm: () => updateProfile.mutateAsync(payload),
+    });
   };
 
   return (
@@ -359,6 +373,7 @@ function PreferencesForm({
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />
           </div>
         </form>
+        {confirmDialog}
       </SettingsSection>
   );
 }

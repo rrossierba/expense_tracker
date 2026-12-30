@@ -33,6 +33,7 @@ from src.core.security_log import email_hash, log_security_event
 from src.modules.auth.models import RefreshToken, User
 from src.modules.auth.schemas import PasswordChange, UserCreate, UserUpdate
 from src.modules.auth.two_factor import lock_user_sessions, two_factor_service
+from src.modules.budgets.service import convert_planned_amounts
 
 logger = logging.getLogger(__name__)
 
@@ -125,8 +126,22 @@ class AuthService:
 
     @staticmethod
     async def update_profile(db: AsyncSession, user: User, user_in: UserUpdate) -> User:
-        """Apply the preferences set in `user_in` to `user` and save them."""
-        for field, value in user_in.model_dump(exclude_unset=True, exclude_none=True).items():
+        """Apply the preferences set in `user_in` to `user` and save them.
+
+        A new base currency also converts the budgets and savings goals.
+
+        Raises:
+            BadRequestException: if they cannot be converted; nothing is changed.
+        """
+        changes = user_in.model_dump(exclude_unset=True, exclude_none=True)
+        if "base_currency" in changes:
+            # Locked and read again: a repeated request must not convert twice
+            await db.refresh(user, with_for_update=True)
+            if changes["base_currency"] != user.base_currency:
+                await convert_planned_amounts(
+                    db, user.id, user.base_currency, changes["base_currency"]
+                )
+        for field, value in changes.items():
             setattr(user, field, value)
         await db.commit()
         await db.refresh(user)
