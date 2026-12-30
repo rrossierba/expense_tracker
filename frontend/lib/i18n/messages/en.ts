@@ -596,5 +596,7 @@ export const en: Messages = {
       "The next date cannot be after the end date.",
     "Recurring transaction is not active": "The recurring transaction is paused.",
     "Recurring transaction is not due yet": "The recurring transaction is not due yet.",
+    "This occurrence has already been handled or moved":
+      "This occurrence has already been handled or moved.",
   },
 };

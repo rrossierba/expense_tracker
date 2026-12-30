@@ -3,13 +3,14 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
-import { api } from "../../lib/api-client";
+import { ApiClientError, api } from "../../lib/api-client";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type {
+  OccurrencePayload,
   RecurrenceFrequency,
   RecurringTransaction,
   RecurringTransactionCreatePayload,
@@ -111,14 +112,27 @@ export default function RecurringPage() {
     onSuccess: closeForm,
   });
   const saveItem = editing ? updateItem : createItem;
+  // The date tells the backend which occurrence the user was looking at
+  const occurrence = (item: RecurringTransaction): OccurrencePayload => ({
+    due_date: item.next_execution_date,
+  });
+  // Handled or moved elsewhere in the meantime: show the current one
+  const refreshIfChanged = async (error: Error) => {
+    if (error instanceof ApiClientError && error.status === 409) await refresh();
+  };
   const confirmItem = useMutation({
-    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/confirm`),
+    mutationFn: (item: RecurringTransaction) =>
+      api.post(`/recurring-transactions/${item.id}/confirm`, occurrence(item)),
     onSuccess: refresh,
+    onError: refreshIfChanged,
   });
   const skipItem = useMutation({
-    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/skip`),
+    mutationFn: (item: RecurringTransaction) =>
+      api.post(`/recurring-transactions/${item.id}/skip`, occurrence(item)),
     onSuccess: refresh,
+    onError: refreshIfChanged,
   });
+  const isHandling = confirmItem.isPending || skipItem.isPending;
   const toggleItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.patch(`/recurring-transactions/${item.id}`, { is_active: !item.is_active }),
@@ -302,7 +316,7 @@ export default function RecurringPage() {
       message: t.recurring.skipMessage(itemLabel(item), formatDate(item.next_execution_date)),
       confirmLabel: t.recurring.skipConfirm,
       danger: true,
-      onConfirm: () => skipItem.mutateAsync(item.id),
+      onConfirm: () => skipItem.mutateAsync(item),
     });
   const askDelete = (item: RecurringTransaction) =>
     confirm({
@@ -336,15 +350,17 @@ export default function RecurringPage() {
         <>
           <button
             title={t.recurring.confirm}
-            onClick={() => confirmItem.mutate(item.id)}
-            className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
+            disabled={isHandling}
+            onClick={() => confirmItem.mutate(item)}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors enabled:hover:bg-action/10 disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
           </button>
           <button
             title={t.recurring.skip}
+            disabled={isHandling}
             onClick={() => askSkip(item)}
-            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-panel disabled:opacity-50"
           >
             <SkipForward className="h-4 w-4" />
           </button>

@@ -609,5 +609,7 @@ export const es: Messages = {
       "La próxima fecha no puede ser posterior a la fecha de fin.",
     "Recurring transaction is not active": "El movimiento recurrente está en pausa.",
     "Recurring transaction is not due yet": "El movimiento recurrente aún no ha vencido.",
+    "This occurrence has already been handled or moved":
+      "Este vencimiento ya se ha gestionado o cambiado de fecha.",
   },
 };

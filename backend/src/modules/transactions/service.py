@@ -13,7 +13,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.core.exceptions import BadRequestException, NotFoundException
+from src.core.exceptions import (
+    BadRequestException,
+    ConflictException,
+    NotFoundException,
+)
 from src.core.periods import user_zone
 from src.modules.accounts.service import account_service
 from src.modules.auth.models import User
@@ -450,8 +454,12 @@ class RecurringTransactionService:
         db: AsyncSession,
         recurring_id: uuid.UUID,
         user_id: uuid.UUID,
+        *,
+        for_update: bool = False,
     ) -> RecurringTransaction:
         """Return the recurring transaction `recurring_id` of `user_id`.
+
+        With `for_update` its row stays locked until the end of the transaction.
 
         Raises:
             NotFoundException: if it does not exist or belongs to another user.
@@ -460,6 +468,8 @@ class RecurringTransactionService:
             RecurringTransaction.id == recurring_id,
             RecurringTransaction.user_id == user_id,
         )
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await db.execute(stmt)
         item = result.scalar_one_or_none()
         if not item:
@@ -544,16 +554,24 @@ class RecurringTransactionService:
 
     @classmethod
     async def _due_item(
-        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User
+        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User, due_date: date
     ) -> RecurringTransaction:
-        """Return a recurring transaction of `user` whose next occurrence is due.
+        """Lock and return a recurring transaction of `user` whose occurrence of
+        `due_date` is the next one and is due.
+
+        Of two requests for the same occurrence the second waits for the first,
+        then finds another date. The lock alone would not be enough: with more
+        occurrences overdue, the second request would act on the following one.
 
         Raises:
             NotFoundException: if the item is not one of the user's.
+            ConflictException: if `due_date` is no longer the next occurrence.
             BadRequestException: if it is inactive or not due yet in the user's
                 time zone.
         """
-        item = await cls.get_by_id(db, recurring_id, user.id)
+        item = await cls.get_by_id(db, recurring_id, user.id, for_update=True)
+        if item.next_execution_date != due_date:
+            raise ConflictException("This occurrence has already been handled or moved")
         if not item.is_active:
             raise BadRequestException("Recurring transaction is not active")
         if item.next_execution_date > _local_today(user.timezone):
@@ -562,10 +580,10 @@ class RecurringTransactionService:
 
     @classmethod
     async def confirm_occurrence(
-        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User
+        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User, due_date: date
     ) -> Transaction:
-        """Create the transaction of the due occurrence and move to the next."""
-        item = await cls._due_item(db, recurring_id, user)
+        """Create the transaction of the occurrence of `due_date` and move to the next."""
+        item = await cls._due_item(db, recurring_id, user, due_date)
         tx = _transaction_for(item, item.next_execution_date, user.timezone)
         db.add(tx)
         _advance(item)
@@ -575,10 +593,10 @@ class RecurringTransactionService:
 
     @classmethod
     async def skip_occurrence(
-        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User
+        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User, due_date: date
     ) -> RecurringTransaction:
-        """Move to the next occurrence without creating a transaction."""
-        item = await cls._due_item(db, recurring_id, user)
+        """Move past the occurrence of `due_date` without creating a transaction."""
+        item = await cls._due_item(db, recurring_id, user, due_date)
         _advance(item)
         await db.commit()
         await db.refresh(item)

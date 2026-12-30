@@ -12,6 +12,7 @@ from src.core.periods import InputDateTime
 from src.core.schemas import QueryText
 from src.modules.transactions.models import RecurringTransaction, Transaction, TransactionType
 from src.modules.transactions.schemas import (
+    OccurrenceAction,
     RecurringTransactionCreate,
     RecurringTransactionResponse,
     RecurringTransactionUpdate,
@@ -264,14 +265,18 @@ async def delete_recurring_transaction(
 )
 async def confirm_recurring_occurrence(
     recurring_id: uuid.UUID,
+    action: OccurrenceAction,
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
     """Create the transaction of the due occurrence and return it.
 
-    The occurrence must be active and due in the user's time zone.
+    The occurrence must be active and due in the user's time zone, and still
+    the next one: 409 if it was already confirmed, skipped or moved.
     """
-    return await recurring_service.confirm_occurrence(db, recurring_id, current_user)
+    return await recurring_service.confirm_occurrence(
+        db, recurring_id, current_user, action.due_date
+    )
 
 
 @router.post(
@@ -281,10 +286,13 @@ async def confirm_recurring_occurrence(
 )
 async def skip_recurring_occurrence(
     recurring_id: uuid.UUID,
+    action: OccurrenceAction,
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
     """Move a due recurring transaction to its next occurrence without
-    creating a transaction.
+    creating a transaction; 409 if the occurrence was already handled or moved.
     """
-    return await recurring_service.skip_occurrence(db, recurring_id, current_user)
+    return await recurring_service.skip_occurrence(
+        db, recurring_id, current_user, action.due_date
+    )

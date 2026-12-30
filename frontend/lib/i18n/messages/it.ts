@@ -611,6 +611,8 @@ export const it = {
       "La prossima data non può essere successiva alla data di fine.",
     "Recurring transaction is not active": "La ricorrenza è in pausa.",
     "Recurring transaction is not due yet": "La ricorrenza non è ancora in scadenza.",
+    "This occurrence has already been handled or moved":
+      "Questa scadenza è già stata gestita o spostata.",
   },
 };
 

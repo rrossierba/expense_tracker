@@ -177,6 +177,17 @@ class RecurringTransactionUpdate(PartialUpdate):
     is_active: bool | None = None
 
 
+class OccurrenceAction(BaseModel):
+    """The occurrence that the user confirms or skips."""
+
+    due_date: InputDate = Field(
+        description=(
+            "next_execution_date as shown to the user: if it has changed since, "
+            "the request is refused instead of acting on another occurrence"
+        )
+    )
+
+
 class RecurringTransactionResponse(RecurringTransactionBase):
     """A recurring transaction with its next due date."""
 

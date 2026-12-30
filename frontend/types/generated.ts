@@ -585,7 +585,8 @@ export interface paths {
          * Create the transaction of the due occurrence and move to the next one
          * @description Create the transaction of the due occurrence and return it.
          *
-         *     The occurrence must be active and due in the user's time zone.
+         *     The occurrence must be active and due in the user's time zone, and still
+         *     the next one: 409 if it was already confirmed, skipped or moved.
          */
         post: operations["confirm_recurring_occurrence_api_v1_recurring_transactions__recurring_id__confirm_post"];
         delete?: never;
@@ -606,7 +607,7 @@ export interface paths {
         /**
          * Skip the due occurrence without creating a transaction
          * @description Move a due recurring transaction to its next occurrence without
-         *     creating a transaction.
+         *     creating a transaction; 409 if the occurrence was already handled or moved.
          */
         post: operations["skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post"];
         delete?: never;
@@ -1736,6 +1737,18 @@ export interface components {
              * @default []
              */
             data: components["schemas"]["MonthlyTrend"][];
+        };
+        /**
+         * OccurrenceAction
+         * @description The occurrence that the user confirms or skips.
+         */
+        OccurrenceAction: {
+            /**
+             * Due Date
+             * Format: date
+             * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
+             */
+            due_date: string;
         };
         /**
          * PasswordAndCode
@@ -3783,7 +3796,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OccurrenceAction"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -3814,7 +3831,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OccurrenceAction"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

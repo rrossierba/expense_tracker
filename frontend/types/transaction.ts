@@ -40,6 +40,8 @@ export type RecurringTransactionCreatePayload = Omit<
   Partial<
     Pick<components["schemas"]["RecurringTransactionCreate"], "auto_create">
   >;
+/** Body of `POST /recurring-transactions/{id}/confirm` and `/skip`. */
+export type OccurrencePayload = components["schemas"]["OccurrenceAction"];
 export type RecurringTransactionUpdatePayload =
   components["schemas"]["RecurringTransactionUpdate"];
 
