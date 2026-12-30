@@ -3,11 +3,11 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
+import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { ApiClientError, api } from "../../lib/api-client";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
-import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type {
   OccurrencePayload,
@@ -76,10 +76,7 @@ export default function RecurringPage() {
     queryKey: ["recurring"],
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
-  const accountsQuery = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
+  const accountsQuery = useQuery(allAccountsQuery);
   const categoriesQuery = useQuery<Category[]>({
     queryKey: ["categories"],
     queryFn: () => api.get<Category[]>("/categories"),
@@ -150,6 +147,7 @@ export default function RecurringPage() {
     !!sourceCurrency &&
     !!destinationCurrency &&
     sourceCurrency !== destinationCurrency;
+  const availableAccounts = selectableAccounts(accountsQuery.data ?? [], editing);
   const availableCategories = (categoriesQuery.data ?? []).filter(
     (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
   );
@@ -157,7 +155,7 @@ export default function RecurringPage() {
   const openForm = (item: RecurringTransaction | null) => {
     setEditing(item);
     setType(item?.type ?? "EXPENSE");
-    setAccountId(item?.account_id ?? accountsQuery.data?.[0]?.id ?? "");
+    setAccountId(item?.account_id ?? selectableAccounts(accountsQuery.data ?? [])[0]?.id ?? "");
     setDestinationAccountId(item?.destination_account_id ?? "");
     setCategoryId(item?.category_id ?? "");
     setAmount(item ? String(item.amount) : "");
@@ -335,10 +333,7 @@ export default function RecurringPage() {
     return isFinished(item) ? t.recurring.finished : t.recurring.paused;
   };
   const amountText = (item: RecurringTransaction) =>
-    formatCurrency(
-      item.amount,
-      accountsById.get(item.account_id)?.currency ?? user?.base_currency ?? "EUR"
-    );
+    formatCurrency(item.amount, accountsById.get(item.account_id)?.currency);
   const toConfirmBadge = (
     <span className="whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
       {t.recurring.toConfirm}
@@ -410,7 +405,7 @@ export default function RecurringPage() {
 
       <FormError message={actionError ? errorMessage(actionError) : null} />
 
-      {recurringQuery.isLoading ? (
+      {recurringQuery.isLoading || accountsQuery.isPending ? (
         <LoadingState />
       ) : recurringQuery.error ? (
         <ErrorState message={errorMessage(recurringQuery.error)} />
@@ -528,7 +523,7 @@ export default function RecurringPage() {
                 onChange={(event) => setAccountId(event.target.value)}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
-                {(accountsQuery.data ?? []).map((account) => (
+                {availableAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} ({account.currency})
                   </option>
@@ -557,7 +552,7 @@ export default function RecurringPage() {
                 onChange={(event) => setDestinationAccountId(event.target.value)}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
-                {(accountsQuery.data ?? [])
+                {availableAccounts
                   .filter((account) => account.id !== accountId)
                   .map((account) => (
                     <option key={account.id} value={account.id}>

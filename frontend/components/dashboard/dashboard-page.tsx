@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
+import { allAccountsQuery } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { describeTransaction } from "../../lib/transactions";
 import { cn, fitAmount, todayIn } from "../../lib/utils";
@@ -156,7 +157,7 @@ export default function DashboardPage() {
         </section>
 
         <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <RecentTransactions today={today} baseCurrency={baseCurrency} timeZone={user?.timezone} />
+          <RecentTransactions today={today} timeZone={user?.timezone} />
           <TopCategories baseCurrency={baseCurrency} />
         </div>
       </div>
@@ -272,11 +273,9 @@ function SectionHeader({ title, href, link }: { title: string; href: string; lin
 /** The latest transactions, grouped by day in the user's time zone. */
 function RecentTransactions({
   today,
-  baseCurrency,
   timeZone,
 }: {
   today: string;
-  baseCurrency: string;
   timeZone: string | undefined;
 }) {
   const { t, formatCurrency, formatDay, formatSigned } = useI18n();
@@ -284,10 +283,7 @@ function RecentTransactions({
     queryKey: ["recent-transactions"],
     queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
   });
-  const { data: accounts } = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
+  const { data: accounts, isPending: accountsPending } = useQuery(allAccountsQuery);
   const { data: categories } = useQuery<Category[]>({
     queryKey: ["categories"],
     queryFn: () => api.get<Category[]>("/categories"),
@@ -310,7 +306,7 @@ function RecentTransactions({
       />
       {transactionsQuery.isError ? (
         <ErrorState message={t.dashboard.recentError} />
-      ) : !transactionsQuery.data ? (
+      ) : !transactionsQuery.data || accountsPending ? (
         <LoadingState />
       ) : !groups.size ? (
         <EmptyState
@@ -330,7 +326,7 @@ function RecentTransactions({
                   categoriesById,
                   t
                 );
-                const currency = accountsById.get(transaction.account_id)?.currency ?? baseCurrency;
+                const currency = accountsById.get(transaction.account_id)?.currency;
                 const amount = Number(transaction.amount);
                 return (
                   <li key={transaction.id} className="flex justify-between gap-4 py-1.5">

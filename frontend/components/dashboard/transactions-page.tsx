@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowLeftRight, Plus } from "lucide-react";
+import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
@@ -98,10 +99,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
     queryKey: ["analytics-trends"],
     queryFn: () => api.get<MonthlyTrendResponse>("/analytics/trends", { params: { months: 12 } }),
   });
-  const accountsQuery = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
+  const accountsQuery = useQuery(allAccountsQuery);
   const categoriesQuery = useQuery<Category[]>({
     queryKey: ["categories"],
     queryFn: () => api.get<Category[]>("/categories"),
@@ -132,13 +130,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const days = useMemo(() => groupByDay(transactions, timeZone), [transactions, timeZone]);
 
   const currencyOf = (transaction: Transaction) =>
-    accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";
+    accountsById.get(transaction.account_id)?.currency;
 
-  /** What was spent in a day, or null if nothing or in different currencies. */
+  /** What was spent in a day, or null if nothing or in different or unknown currencies. */
   const spentIn = (group: Transaction[]): string | null => {
     const expenses = group.filter((transaction) => transaction.type === "EXPENSE");
     const currencies = new Set(expenses.map(currencyOf));
-    if (currencies.size !== 1) return null;
+    if (currencies.size !== 1 || currencies.has(undefined)) return null;
     const total = expenses.reduce((sum, transaction) => sum + Number(transaction.amount), 0);
     return formatSigned(-total, [...currencies][0]);
   };
@@ -262,7 +260,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             className="mt-0!"
           >
             <option value="">{t.transactions.allAccounts}</option>
-            {accountsQuery.data?.map((account) => (
+            {selectableAccounts(accountsQuery.data ?? []).map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
               </option>
@@ -299,7 +297,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
         )}
       </div>
 
-      {transactionsQuery.isPending ? (
+      {transactionsQuery.isPending || accountsQuery.isPending ? (
         <LoadingState />
       ) : transactionsQuery.isError && !count ? (
         <div className="mt-6">
@@ -380,7 +378,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       {editing !== undefined && accountsQuery.data && (
         <TransactionDialog
           transaction={editing}
-          accounts={accountsQuery.data}
+          accounts={selectableAccounts(accountsQuery.data, editing)}
           categories={categoriesQuery.data ?? []}
           onClose={() => setEditing(undefined)}
           onSaved={(saved) => {
@@ -410,7 +408,7 @@ function TransactionRow({
   transaction: Transaction;
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
-  currency: string;
+  currency: string | undefined;
   onOpen: () => void;
 }) {
   const { t, formatCurrency, formatSigned } = useI18n();

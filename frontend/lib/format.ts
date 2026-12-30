@@ -4,11 +4,13 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /** Functions that write amounts and dates in the language of `t`. */
 export function createFormatters(t: Messages) {
-  /** Format an amount as currency with two decimals; invalid amounts count as zero. */
-  const formatCurrency = (amount: number | string, currency: string = "EUR"): string =>
+  /**
+   * Format an amount as currency with two decimals; invalid amounts count as
+   * zero. Without a known currency it is a plain number, never a guess.
+   */
+  const formatCurrency = (amount: number | string, currency: string | undefined): string =>
     new Intl.NumberFormat(t.intl, {
-      style: "currency",
-      currency,
+      ...(currency && { style: "currency", currency }),
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
       // Italian and Spanish leave four-digit amounts without the thousands separator
@@ -21,7 +23,7 @@ export function createFormatters(t: Messages) {
    */
   const formatSigned = (
     amount: number | string,
-    currency: string,
+    currency: string | undefined,
     signs: "both" | "negative" = "both"
   ): string => {
     const value = Number(amount);

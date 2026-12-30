@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowLeftRight, Download, Plus, Upload } from "lucide-react";
+import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { downloadFile, fileNamePart } from "../../lib/files";
 import { DEFAULT_COLOR } from "../../lib/colors";
@@ -52,9 +53,8 @@ export default function AccountDetailPage({ accountId }: { accountId: string }) 
   const { t } = useI18n();
   const queryClient = useQueryClient();
   // Archived accounts too: they keep their page, and appear in old transfers
-  const accountsQuery = useQuery<Account[]>({
-    queryKey: ["accounts", { includeArchived: true }],
-    queryFn: () => api.get<Account[]>("/accounts", { params: { include_archived: true } }),
+  const accountsQuery = useQuery({
+    ...allAccountsQuery,
     // From the list, so that the account is there as soon as the page opens
     placeholderData: () => queryClient.getQueryData<Account[]>(["accounts"]),
   });
@@ -143,14 +143,6 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
   const days = useMemo(
     () => groupByDay(transactionsQuery.data?.pages.flat() ?? [], timeZone),
     [transactionsQuery.data, timeZone]
-  );
-
-  // Archived accounts can be chosen only where the transaction already uses them
-  const selectableAccounts = accounts.filter(
-    (item) =>
-      !item.is_archived ||
-      item.id === editing?.account_id ||
-      item.id === editing?.destination_account_id
   );
 
   const askDelete = (transaction: Transaction) => {
@@ -281,7 +273,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
       {editing !== undefined && (
         <TransactionDialog
           transaction={editing}
-          accounts={selectableAccounts}
+          accounts={selectableAccounts(accounts, editing)}
           defaultAccountId={account.id}
           categories={categoriesQuery.data ?? []}
           onClose={() => setEditing(undefined)}
