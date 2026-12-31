@@ -2,7 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { api } from "../../lib/api-client";
+import { selectableCategories } from "../../lib/categories";
 import { useKnownRate } from "../../lib/exchange-rates";
 import { instantOf, localInput } from "../../lib/time-zone";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
@@ -17,7 +19,6 @@ import type {
 } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
-import { ErrorState } from "../shared/async-state";
 import {
   Field,
   FormError,
@@ -34,6 +35,7 @@ interface TransactionDialogProps {
   accounts: Account[];
   /** Account a new transaction starts from; by default the first one. */
   defaultAccountId?: string;
+  /** All the categories: of the archived ones, only that of `transaction` is offered. */
   categories: Category[];
   onClose: () => void;
   /** Called with the saved transaction, once the lists are up to date. */
@@ -97,8 +99,10 @@ export function TransactionDialog({
     },
   });
 
-  const availableCategories = categories.filter(
-    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  const availableCategories = selectableCategories(
+    categories,
+    type === "INCOME" ? "INCOME" : "EXPENSE",
+    transaction?.category_id
   );
 
   // A transfer between accounts in different currencies needs the rate:
@@ -153,7 +157,14 @@ export function TransactionDialog({
   return (
     <Modal open onClose={onClose} title={transaction ? t.transactionForm.editTitle : t.common.newTransaction}>
       {!accounts.length ? (
-        <ErrorState message={t.transactionForm.noAccounts} />
+        <div className="space-y-5">
+          <p className="text-[15px]">{t.transactionForm.noAccounts}</p>
+          <div className="flex justify-end">
+            <Link href="/accounts" className={cn(primaryButtonClass, "hover:bg-action-hover")}>
+              {t.dashboard.firstAccount}
+            </Link>
+          </div>
+        </div>
       ) : (
         <form className="space-y-5" onSubmit={handleSubmit}>
           <div className="grid grid-cols-3 gap-2">
@@ -240,7 +251,9 @@ export function TransactionDialog({
                 <option value="">{t.common.uncategorized}</option>
                 {availableCategories.map((category) => (
                   <option key={category.id} value={category.id}>
-                    {category.name}
+                    {category.is_archived
+                      ? t.categories.archivedName(category.name)
+                      : category.name}
                   </option>
                 ))}
               </SelectInput>

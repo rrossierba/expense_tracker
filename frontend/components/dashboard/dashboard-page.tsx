@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
 import { allAccountsQuery } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { describeTransaction } from "../../lib/transactions";
 import { cn, fitAmount, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
@@ -15,7 +16,6 @@ import type {
   DailyFlowResponse,
   DashboardSummary,
 } from "../../types/analytics";
-import type { Category } from "../../types/category";
 import type { RecurringTransaction, Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
@@ -284,10 +284,7 @@ function RecentTransactions({
     queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
   });
   const { data: accounts, isPending: accountsPending } = useQuery(allAccountsQuery);
-  const { data: categories } = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const { data: categories } = useQuery(allCategoriesQuery);
   const accountsById = new Map((accounts ?? []).map((account) => [account.id, account]));
   const categoriesById = new Map((categories ?? []).map((category) => [category.id, category]));
 

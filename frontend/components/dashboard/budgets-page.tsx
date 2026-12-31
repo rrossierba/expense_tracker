@@ -4,10 +4,10 @@ import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDollarSign, Plus, Target } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { cn, todayIn } from "../../lib/utils";
 import type { Budget, BudgetPeriod, SavingsGoal } from "../../types/budget";
-import type { Category } from "../../types/category";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
@@ -61,10 +61,7 @@ export default function BudgetsPage() {
     queryKey: ["savings-goals"],
     queryFn: () => api.get<SavingsGoal[]>("/savings-goals"),
   });
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
   const categoriesById = new Map(
     (categoriesQuery.data ?? []).map((category) => [category.id, category])
   );

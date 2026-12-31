@@ -11,6 +11,7 @@ import {
 import { ArrowLeftRight, Plus } from "lucide-react";
 import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
@@ -100,10 +101,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
     queryFn: () => api.get<MonthlyTrendResponse>("/analytics/trends", { params: { months: 12 } }),
   });
   const accountsQuery = useQuery(allAccountsQuery);
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
 
   const deleteTransaction = useMutation({
     mutationFn: (id: string) => api.delete(`/transactions/${id}`),
@@ -279,11 +277,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             className="mt-0!"
           >
             <option value="">{t.transactions.allCategories}</option>
-            {categoriesQuery.data?.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
+            {categoriesQuery.data
+              ?.filter((category) => !category.is_archived)
+              .map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
           </SelectInput>
         </div>
       </div>

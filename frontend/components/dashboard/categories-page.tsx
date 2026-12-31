@@ -2,13 +2,24 @@
 
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, CircleDollarSign, Hash, Plus, Tags, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  CircleDollarSign,
+  Hash,
+  Pencil,
+  Plus,
+  Tags,
+  Trash2,
+} from "lucide-react";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery, baseCategories } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import type {
   Category,
   CategoryCreatePayload,
   CategoryType,
+  CategoryUpdatePayload,
   Tag,
   TagCreatePayload,
 } from "../../types/category";
@@ -26,12 +37,14 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 
-/** Management of the user's categories and tags. */
+/** The user's categories, to add, edit, archive and restore, and their tags. */
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
   const { t, errorMessage } = useI18n();
   const { confirm, confirmDialog } = useConfirm();
   const [categoryModal, setCategoryModal] = useState(false);
+  // Category in the form, or null for a new one
+  const [editing, setEditing] = useState<Category | null>(null);
   const [tagModal, setTagModal] = useState(false);
   const [categoryName, setCategoryName] = useState("");
   const [categoryType, setCategoryType] = useState<CategoryType>("EXPENSE");
@@ -39,27 +52,50 @@ export default function CategoriesPage() {
   const [tagName, setTagName] = useState("");
   const [tagColor, setTagColor] = useState("#6366f1");
 
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
+  const categories = categoriesQuery.data?.filter((category) => !category.is_archived) ?? [];
+  const archived = categoriesQuery.data?.filter((category) => category.is_archived) ?? [];
   const tagsQuery = useQuery<Tag[]>({
     queryKey: ["tags"],
     queryFn: () => api.get<Tag[]>("/tags"),
   });
 
+  const refreshCategories = () => queryClient.invalidateQueries({ queryKey: ["categories"] });
+  const closeCategoryForm = async () => {
+    await refreshCategories();
+    setCategoryModal(false);
+  };
   const createCategory = useMutation({
     mutationFn: (payload: CategoryCreatePayload) =>
       api.post<Category>("/categories", payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["categories"] });
-      setCategoryModal(false);
-      setCategoryName("");
+    onSuccess: closeCategoryForm,
+  });
+  const updateCategory = useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: CategoryUpdatePayload }) =>
+      api.patch<Category>(`/categories/${id}`, changes),
+    onSuccess: closeCategoryForm,
+  });
+  const saveCategory = editing ? updateCategory : createCategory;
+  const createBase = useMutation({
+    // A second click waits for the first, then finds nothing left to create
+    scope: { id: "base-categories" },
+    mutationFn: async () => {
+      // Only the missing ones: an earlier attempt may have stopped halfway
+      const existing = await queryClient.fetchQuery({ ...allCategoriesQuery, staleTime: 0 });
+      const names = new Set(existing.map((category) => category.name));
+      for (const category of baseCategories(t)) {
+        if (!names.has(category.name)) await api.post<Category>("/categories", category);
+      }
     },
+    onSettled: refreshCategories,
+  });
+  const restoreCategory = useMutation({
+    mutationFn: (id: string) => api.patch<Category>(`/categories/${id}`, { is_archived: false }),
+    onSuccess: refreshCategories,
   });
   const archiveCategory = useMutation({
     mutationFn: (id: string) => api.delete<Category>(`/categories/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["categories"] }),
+    onSuccess: refreshCategories,
   });
   const createTag = useMutation({
     mutationFn: (payload: TagCreatePayload) => api.post<Tag>("/tags", payload),
@@ -74,10 +110,13 @@ export default function CategoriesPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tags"] }),
   });
 
-  const openCategoryForm = () => {
-    setCategoryName("");
-    setCategoryType("EXPENSE");
-    setCategoryColor(DEFAULT_COLOR);
+  const openCategoryForm = (category: Category | null) => {
+    setEditing(category);
+    setCategoryName(category?.name ?? "");
+    setCategoryType(category?.type ?? "EXPENSE");
+    setCategoryColor(category?.color ?? DEFAULT_COLOR);
+    createCategory.reset();
+    updateCategory.reset();
     setCategoryModal(true);
   };
   const openTagForm = () => {
@@ -88,6 +127,11 @@ export default function CategoriesPage() {
 
   const submitCategory = (event: FormEvent) => {
     event.preventDefault();
+    if (editing) {
+      const changes = { name: categoryName.trim(), color: categoryColor };
+      updateCategory.mutate({ id: editing.id, changes });
+      return;
+    }
     createCategory.mutate({
       name: categoryName.trim(),
       type: categoryType,
@@ -104,7 +148,6 @@ export default function CategoriesPage() {
       title: t.categories.archiveTitle,
       message: t.categories.archiveMessage(category.name),
       confirmLabel: t.categories.archiveConfirm,
-      danger: true,
       onConfirm: () => archiveCategory.mutateAsync(category.id),
     });
   const askDeleteTag = (tag: Tag) =>
@@ -115,6 +158,17 @@ export default function CategoriesPage() {
       danger: true,
       onConfirm: () => deleteTag.mutateAsync(tag.id),
     });
+
+  const baseButton = (
+    <button
+      type="button"
+      className={secondaryButtonClass}
+      disabled={createBase.isPending}
+      onClick={() => createBase.mutate()}
+    >
+      {createBase.isPending ? t.common.saving : t.categories.createBase}
+    </button>
+  );
 
   return (
     <div className="space-y-8">
@@ -130,19 +184,31 @@ export default function CategoriesPage() {
               <h2 className="text-2xl font-bold tracking-tight">{t.categories.categories}</h2>
               <p className="mt-1 text-[15px] text-muted">{t.categories.categoriesHint}</p>
             </div>
-            <button className={primaryButtonClass} onClick={openCategoryForm}>
+            <button className={primaryButtonClass} onClick={() => openCategoryForm(null)}>
               <Plus className="h-4 w-4" /> {t.categories.addCategory}
             </button>
           </div>
+          {createBase.isError && (
+            <div className="mb-4 space-y-3">
+              <FormError message={errorMessage(createBase.error)} />
+              {categories.length > 0 && baseButton}
+            </div>
+          )}
           {categoriesQuery.isLoading ? (
             <LoadingState />
           ) : categoriesQuery.isError ? (
             <ErrorState message={errorMessage(categoriesQuery.error)} />
-          ) : !categoriesQuery.data?.length ? (
-            <EmptyState icon={CircleDollarSign} title={t.categories.emptyTitle} description={t.categories.emptyDescription} />
+          ) : !categories.length ? (
+            <EmptyState
+              icon={CircleDollarSign}
+              title={t.categories.emptyTitle}
+              description={t.categories.emptyDescription}
+            >
+              {!archived.length && baseButton}
+            </EmptyState>
           ) : (
             <ul className="grid gap-x-10 border-t border-line sm:grid-cols-2">
-              {categoriesQuery.data.map((category) => (
+              {categories.map((category) => (
                 <li
                   key={category.id}
                   className="flex min-h-15 items-center gap-3 border-b border-line py-2"
@@ -160,19 +226,62 @@ export default function CategoriesPage() {
                     </p>
                   </div>
                   {category.user_id !== null && (
-                    <button
-                      type="button"
-                      aria-label={t.categories.archiveNamed(category.name)}
-                      title={t.categories.archive}
-                      onClick={() => askArchiveCategory(category)}
-                      className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-                    >
-                      <Archive className="h-4 w-4" />
-                    </button>
+                    <span className="flex">
+                      <button
+                        type="button"
+                        aria-label={t.categories.editNamed(category.name)}
+                        title={t.categories.edit}
+                        onClick={() => openCategoryForm(category)}
+                        className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-ink"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.categories.archiveNamed(category.name)}
+                        title={t.categories.archive}
+                        onClick={() => askArchiveCategory(category)}
+                        className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-ink"
+                      >
+                        <Archive className="h-4 w-4" />
+                      </button>
+                    </span>
                   )}
                 </li>
               ))}
             </ul>
+          )}
+          {archived.length > 0 && (
+            <div className="mt-8">
+              <h3 className="text-xl font-bold">{t.categories.archivedTitle}</h3>
+              <p className="mt-1 text-[15px] text-muted">{t.categories.archivedHint}</p>
+              <div className="mt-3">
+                <FormError
+                  message={restoreCategory.isError ? errorMessage(restoreCategory.error) : null}
+                />
+              </div>
+              <ul className="mt-3 divide-y divide-line border-y border-line">
+                {archived.map((category) => (
+                  <li key={category.id} className="flex items-center justify-between gap-4 py-2">
+                    <span className="min-w-0 wrap-anywhere">
+                      <span className="font-semibold">{category.name}</span>
+                      <span className="block text-sm text-muted">
+                        {t.transactionTypes[category.type]}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t.common.restoreNamed(category.name)}
+                      disabled={restoreCategory.isPending}
+                      onClick={() => restoreCategory.mutate(category.id)}
+                      className={secondaryButtonClass}
+                    >
+                      <ArchiveRestore className="h-4 w-4" /> {t.common.restore}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
 
@@ -216,14 +325,18 @@ export default function CategoriesPage() {
         </section>
       </div>
 
-      <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title={t.categories.newCategory}>
+      <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title={editing ? t.categories.editTitle : t.categories.newCategory}>
         <form className="space-y-5" onSubmit={submitCategory}>
           <Field label={t.common.name} htmlFor="category-name">
             <TextInput id="category-name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder={t.categories.namePlaceholder} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t.common.type} htmlFor="category-type">
-              <SelectInput id="category-type" value={categoryType} onChange={(event) => setCategoryType(event.target.value as CategoryType)}>
+            <Field
+              label={t.common.type}
+              htmlFor="category-type"
+              hint={editing ? t.categories.typeHint : undefined}
+            >
+              <SelectInput id="category-type" disabled={!!editing} value={categoryType} onChange={(event) => setCategoryType(event.target.value as CategoryType)}>
                 <option value="EXPENSE">{t.transactionTypes.EXPENSE}</option>
                 <option value="INCOME">{t.transactionTypes.INCOME}</option>
               </SelectInput>
@@ -232,10 +345,10 @@ export default function CategoriesPage() {
               <TextInput id="category-color" type="color" value={categoryColor} onChange={(event) => setCategoryColor(event.target.value)} className="h-[42px] p-1.5" />
             </Field>
           </div>
-          <FormError message={createCategory.isError ? errorMessage(createCategory.error) : null} />
+          <FormError message={saveCategory.isError ? errorMessage(saveCategory.error) : null} />
           <div className="flex justify-end gap-3">
             <button type="button" className={secondaryButtonClass} onClick={() => setCategoryModal(false)}>{t.common.cancel}</button>
-            <button type="submit" className={primaryButtonClass} disabled={createCategory.isPending}>{t.categories.create}</button>
+            <button type="submit" className={primaryButtonClass} disabled={saveCategory.isPending}>{editing ? t.common.save : t.categories.create}</button>
           </div>
         </form>
       </Modal>

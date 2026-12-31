@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { AlertCircle } from "lucide-react";
 import { useI18n } from "../providers/i18n-provider";
@@ -68,15 +69,17 @@ export function RetryError({ error, onRetry }: { error: unknown; onRetry: () => 
   );
 }
 
-/** Placeholder with icon, title and description for an empty list. */
+/** Placeholder with icon, title and description for an empty list, and what to do about it. */
 export function EmptyState({
   icon: Icon,
   title,
   description,
+  children,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex items-start gap-3 py-6">
@@ -84,6 +87,7 @@ export function EmptyState({
       <div>
         <p className="font-semibold">{title}</p>
         <p className="mt-1 max-w-[50ch] text-[15px] text-muted">{description}</p>
+        {children && <div className="mt-4">{children}</div>}
       </div>
     </div>
   );

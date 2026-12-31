@@ -6,6 +6,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowLeft, ArrowLeftRight, Download, Plus, Upload } from "lucide-react";
 import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { downloadFile, fileNamePart } from "../../lib/files";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import {
@@ -92,10 +93,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
     getNextPageParam: (lastPage, pages) =>
       lastPage.length === PAGE_SIZE ? pages.length * PAGE_SIZE : undefined,
   });
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
 
   const deleteTransaction = useMutation({
     mutationFn: (id: string) => api.delete(`/transactions/${id}`),

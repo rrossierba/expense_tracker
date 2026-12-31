@@ -5,11 +5,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
 import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { ApiClientError, api } from "../../lib/api-client";
+import { allCategoriesQuery, selectableCategories } from "../../lib/categories";
 import { useKnownRate } from "../../lib/exchange-rates";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
-import type { Category } from "../../types/category";
 import type {
   OccurrencePayload,
   RecurrenceFrequency,
@@ -79,10 +79,7 @@ export default function RecurringPage() {
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
   const accountsQuery = useQuery(allAccountsQuery);
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
 
   const accountsById = useMemo(
     () => new Map((accountsQuery.data ?? []).map((account) => [account.id, account])),
@@ -156,8 +153,10 @@ export default function RecurringPage() {
   );
   const exchangeRate = typedRate ?? (knownRate ? String(Number(knownRate.rate)) : "");
   const availableAccounts = selectableAccounts(accountsQuery.data ?? [], editing);
-  const availableCategories = (categoriesQuery.data ?? []).filter(
-    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  const availableCategories = selectableCategories(
+    categoriesQuery.data ?? [],
+    type === "INCOME" ? "INCOME" : "EXPENSE",
+    editing?.category_id
   );
 
   const openForm = (item: RecurringTransaction | null) => {
@@ -590,7 +589,9 @@ export default function RecurringPage() {
                 <option value="">{t.common.uncategorized}</option>
                 {availableCategories.map((category) => (
                   <option key={category.id} value={category.id}>
-                    {category.name}
+                    {category.is_archived
+                      ? t.categories.archivedName(category.name)
+                      : category.name}
                   </option>
                 ))}
               </SelectInput>

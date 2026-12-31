@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
+import { selectableCategories } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { cn } from "../../lib/utils";
 import type {
@@ -151,13 +152,11 @@ export function BudgetDialog({
             onChange={(event) => setCategoryId(event.target.value)}
           >
             <option value="">{t.common.allExpenses}</option>
-            {categories
-              .filter((category) => category.type === "EXPENSE")
-              .map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
+            {selectableCategories(categories, "EXPENSE", budget?.category_id).map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.is_archived ? t.categories.archivedName(category.name) : category.name}
+              </option>
+            ))}
           </SelectInput>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">

@@ -3,14 +3,12 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CURRENCIES } from "../../lib/currencies";
 import { MIN_PASSWORD_LENGTH } from "../../lib/password";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { Field, SelectInput, TextInput } from "../shared/form-controls";
 import { AuthShell, PasswordInput, SubmitButton } from "./auth-shell";
-
-/** Base currencies offered here; the settings have them all. */
-const BASE_CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
 
 /**
  * Registration form with password confirmation and base currency; on success
@@ -108,7 +106,7 @@ export default function RegisterPage() {
             value={baseCurrency}
             onChange={(e) => setBaseCurrency(e.target.value)}
           >
-            {BASE_CURRENCIES.map((code) => (
+            {CURRENCIES.map((code) => (
               <option key={code} value={code}>
                 {currencyLabel(code)}
               </option>
