@@ -960,6 +960,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exchange-rates/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rate between two currencies on a given day
+         * @description The rate to suggest for a transfer: 1 `base_currency` = `rate` `quote_currency`.
+         *
+         *     The user's manual rates come before the ECB ones, as in the totals.
+         */
+        get: operations["get_pair_rate_api_v1_exchange_rates_pair_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exchange-rates/manual": {
         parameters: {
             query?: never;
@@ -1749,6 +1771,24 @@ export interface components {
              * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
              */
             due_date: string;
+        };
+        /**
+         * PairRateResponse
+         * @description Rate between two currencies on a day: 1 `base_currency` = `rate` `quote_currency`.
+         */
+        PairRateResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /**
+             * Rate
+             * @description Null if no rate is known for the pair
+             */
+            rate: string | null;
+            /** Rate Date */
+            rate_date: string | null;
+            source: components["schemas"]["RateSource"] | null;
         };
         /**
          * PasswordAndCode
@@ -4485,6 +4525,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversionRateResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pair_rate_api_v1_exchange_rates_pair_get: {
+        parameters: {
+            query: {
+                base_currency: string;
+                quote_currency: string;
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairRateResponse"];
                 };
             };
             /** @description Validation Error */

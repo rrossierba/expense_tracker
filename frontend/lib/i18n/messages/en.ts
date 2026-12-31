@@ -189,6 +189,7 @@ export const en: Messages = {
     destination: "Destination account",
     selectAccount: "Select an account",
     exchangeRate: (from, to) => `Exchange rate (1 ${from} = ? ${to})`,
+    suggestedRate: (source, date) => `Suggested rate: ${source}, ${date}`,
     received: (amount) => `The destination account will receive ${amount}`,
     dateTime: "Date and time",
     payer: "From",

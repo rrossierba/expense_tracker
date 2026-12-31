@@ -3,8 +3,9 @@
 import uuid
 from datetime import date
 from decimal import Decimal
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.modules.exchange_rates.models import RateSource
 
@@ -19,6 +20,9 @@ def _currency(value: str) -> str:
     if not (len(code) == 3 and code.isascii() and code.isalpha()):
         raise ValueError("Currency must be an ISO 4217 code such as EUR or USD")
     return code
+
+
+CurrencyCode = Annotated[str, AfterValidator(_currency)]
 
 
 class ManualRateCreate(BaseModel):
@@ -65,5 +69,15 @@ class ConversionRateResponse(BaseModel):
     rate: Decimal | None = Field(
         description="1 `currency` = `rate` base currency; null if no rate is known"
     )
+    rate_date: date | None
+    source: RateSource | None
+
+
+class PairRateResponse(BaseModel):
+    """Rate between two currencies on a day: 1 `base_currency` = `rate` `quote_currency`."""
+
+    base_currency: str
+    quote_currency: str
+    rate: Decimal | None = Field(description="Null if no rate is known for the pair")
     rate_date: date | None
     source: RateSource | None

@@ -191,6 +191,7 @@ export const es: Messages = {
     destination: "Cuenta de destino",
     selectAccount: "Selecciona la cuenta",
     exchangeRate: (from, to) => `Tipo de cambio (1 ${from} = ? ${to})`,
+    suggestedRate: (source, date) => `Tipo propuesto: ${source}, ${date}`,
     received: (amount) => `La cuenta de destino recibirá ${amount}`,
     dateTime: "Fecha y hora",
     payer: "Procedencia",

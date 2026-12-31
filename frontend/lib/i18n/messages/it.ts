@@ -197,6 +197,7 @@ export const it = {
     destination: "Conto di destinazione",
     selectAccount: "Seleziona il conto",
     exchangeRate: (from: string, to: string) => `Tasso di cambio (1 ${from} = ? ${to})`,
+    suggestedRate: (source: string, date: string) => `Tasso proposto: ${source}, ${date}`,
     received: (amount: string) => `Il conto di destinazione riceverà ${amount}`,
     dateTime: "Data e ora",
     payer: "Provenienza",

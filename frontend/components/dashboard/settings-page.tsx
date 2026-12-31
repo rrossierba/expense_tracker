@@ -34,6 +34,7 @@ const ANALYTICS_KEYS = [
   ["budgets"],
   ["savings-goals"],
   ["exchange-rates-current"],
+  ["exchange-rates-pair"],
 ];
 
 /**

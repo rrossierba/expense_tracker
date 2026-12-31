@@ -351,8 +351,10 @@ surface as frontend type-checking errors.
   are amounts in the base currency: changing it converts them at today's rate,
   and is refused if there are some and the rate is unknown.
 - **Transfers across currencies** carry an `exchange_rate`: the destination
-  account receives `amount × exchange_rate`. Between accounts in the same
-  currency, and for income and expenses, the rate must be 1.
+  account receives `amount × exchange_rate`. The form suggests the rate of the
+  day of the transfer (`GET /exchange-rates/pair`), or none if it is unknown.
+  Between accounts in the same currency, and for income and expenses, the rate
+  must be 1.
 - **Periods** (current month, budget month or year, monthly trend) start at
   midnight in the user's time zone, set in *Settings*.
 - **Subcategories** count towards their parent category in budgets, in the

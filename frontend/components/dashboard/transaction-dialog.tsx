@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
+import { useKnownRate } from "../../lib/exchange-rates";
 import { instantOf, localInput } from "../../lib/time-zone";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { cn } from "../../lib/utils";
@@ -54,8 +55,10 @@ export function TransactionDialog({
   onDelete,
 }: TransactionDialogProps) {
   const queryClient = useQueryClient();
-  const { t, errorMessage, formatCurrency } = useI18n();
   const { user } = useAuth();
+  const { t, errorMessage, formatCurrency, formatDate } = useI18n();
+  const currencyOf = (id: string | null | undefined) =>
+    accounts.find((account) => account.id === id)?.currency;
   const [type, setType] = useState<TransactionType>(transaction?.type ?? "EXPENSE");
   const [accountId, setAccountId] = useState(
     transaction?.account_id ?? defaultAccountId ?? accounts[0]?.id ?? ""
@@ -73,8 +76,13 @@ export function TransactionDialog({
   const [date, setDate] = useState(initialDate);
   const [payee, setPayee] = useState(transaction?.payee ?? "");
   const [description, setDescription] = useState(transaction?.description ?? "");
-  // Number() drops the trailing zeros
-  const [exchangeRate, setExchangeRate] = useState(String(Number(transaction?.exchange_rate ?? 1)));
+  // Null until there is a rate typed or saved: the known one is then suggested
+  const [typedRate, setTypedRate] = useState<string | null>(() =>
+    transaction?.type === "TRANSFER" &&
+    currencyOf(transaction.account_id) !== currencyOf(transaction.destination_account_id)
+      ? String(Number(transaction.exchange_rate)) // Number() drops the trailing zeros
+      : null
+  );
 
   const save = useMutation({
     mutationFn: (payload: TransactionUpdatePayload) =>
@@ -95,16 +103,32 @@ export function TransactionDialog({
 
   // A transfer between accounts in different currencies needs the rate:
   // the destination receives amount × exchange rate.
-  const sourceCurrency = accounts.find((account) => account.id === accountId)?.currency;
-  const destinationCurrency = accounts.find(
-    (account) => account.id === destinationAccountId
-  )?.currency;
+  const sourceCurrency = currencyOf(accountId);
+  const destinationCurrency = currencyOf(destinationAccountId);
   const needsExchangeRate =
     type === "TRANSFER" &&
     !!sourceCurrency &&
     !!destinationCurrency &&
     sourceCurrency !== destinationCurrency;
+  const knownRate = useKnownRate(
+    needsExchangeRate && typedRate === null ? sourceCurrency : undefined,
+    destinationCurrency,
+    date.slice(0, 10)
+  );
+  const exchangeRate = typedRate ?? (knownRate ? String(Number(knownRate.rate)) : "");
   const receivedAmount = Number(amount) * Number(exchangeRate);
+  const rateHint = [
+    knownRate?.rate_date &&
+      t.transactionForm.suggestedRate(
+        knownRate.source === "MANUAL" ? t.settings.manual : t.settings.ecb,
+        formatDate(knownRate.rate_date)
+      ),
+    Number.isFinite(receivedAmount) &&
+      receivedAmount > 0 &&
+      t.transactionForm.received(formatCurrency(receivedAmount, destinationCurrency)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -160,7 +184,10 @@ export function TransactionDialog({
                 id="transaction-account"
                 required
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                onChange={(event) => {
+                  setAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
@@ -188,7 +215,10 @@ export function TransactionDialog({
                 id="destination-account"
                 required
                 value={destinationAccountId}
-                onChange={(event) => setDestinationAccountId(event.target.value)}
+                onChange={(event) => {
+                  setDestinationAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
                 {accounts
@@ -220,11 +250,7 @@ export function TransactionDialog({
             <Field
               label={t.transactionForm.exchangeRate(sourceCurrency, destinationCurrency)}
               htmlFor="transaction-exchange-rate"
-              hint={
-                Number.isFinite(receivedAmount) && receivedAmount > 0
-                  ? t.transactionForm.received(formatCurrency(receivedAmount, destinationCurrency))
-                  : undefined
-              }
+              hint={rateHint || undefined}
             >
               <TextInput
                 id="transaction-exchange-rate"
@@ -234,7 +260,7 @@ export function TransactionDialog({
                 min="0.0000000001"
                 step="0.0000000001"
                 value={exchangeRate}
-                onChange={(event) => setExchangeRate(event.target.value)}
+                onChange={(event) => setTypedRate(event.target.value)}
               />
             </Field>
           )}

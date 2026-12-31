@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
 import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
 import { ApiClientError, api } from "../../lib/api-client";
+import { useKnownRate } from "../../lib/exchange-rates";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { dueOccurrences } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
@@ -63,7 +64,8 @@ export default function RecurringPage() {
   const [destinationAccountId, setDestinationAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
-  const [exchangeRate, setExchangeRate] = useState("1");
+  // Null until there is a rate typed or saved: the known one is then suggested
+  const [typedRate, setTypedRate] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("MONTHLY");
   // Start date of a new item, next date of an existing one
   const [startDate, setStartDate] = useState(today);
@@ -147,6 +149,12 @@ export default function RecurringPage() {
     !!sourceCurrency &&
     !!destinationCurrency &&
     sourceCurrency !== destinationCurrency;
+  const knownRate = useKnownRate(
+    open && needsExchangeRate && typedRate === null ? sourceCurrency : undefined,
+    destinationCurrency,
+    today
+  );
+  const exchangeRate = typedRate ?? (knownRate ? String(Number(knownRate.rate)) : "");
   const availableAccounts = selectableAccounts(accountsQuery.data ?? [], editing);
   const availableCategories = (categoriesQuery.data ?? []).filter(
     (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
@@ -159,8 +167,13 @@ export default function RecurringPage() {
     setDestinationAccountId(item?.destination_account_id ?? "");
     setCategoryId(item?.category_id ?? "");
     setAmount(item ? String(item.amount) : "");
-    // Number() drops the trailing zeros
-    setExchangeRate(String(Number(item?.exchange_rate ?? 1)));
+    setTypedRate(
+      item?.type === "TRANSFER" &&
+        accountsById.get(item.account_id)?.currency !==
+          accountsById.get(item.destination_account_id ?? "")?.currency
+        ? String(Number(item.exchange_rate)) // Number() drops the trailing zeros
+        : null
+    );
     setFrequency(item?.frequency ?? "MONTHLY");
     setStartDate(item?.next_execution_date ?? today);
     setEndDate(item?.end_date ?? "");
@@ -520,7 +533,10 @@ export default function RecurringPage() {
                 id="recurring-account"
                 required
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                onChange={(event) => {
+                  setAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
                 {availableAccounts.map((account) => (
@@ -549,7 +565,10 @@ export default function RecurringPage() {
                 id="recurring-destination"
                 required
                 value={destinationAccountId}
-                onChange={(event) => setDestinationAccountId(event.target.value)}
+                onChange={(event) => {
+                  setDestinationAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
                 {availableAccounts
@@ -581,6 +600,14 @@ export default function RecurringPage() {
             <Field
               label={t.transactionForm.exchangeRate(sourceCurrency, destinationCurrency)}
               htmlFor="recurring-exchange-rate"
+              hint={
+                knownRate?.rate_date
+                  ? t.transactionForm.suggestedRate(
+                      knownRate.source === "MANUAL" ? t.settings.manual : t.settings.ecb,
+                      formatDate(knownRate.rate_date)
+                    )
+                  : undefined
+              }
             >
               <TextInput
                 id="recurring-exchange-rate"
@@ -590,7 +617,7 @@ export default function RecurringPage() {
                 min="0.0000000001"
                 step="0.0000000001"
                 value={exchangeRate}
-                onChange={(event) => setExchangeRate(event.target.value)}
+                onChange={(event) => setTypedRate(event.target.value)}
               />
             </Field>
           )}
