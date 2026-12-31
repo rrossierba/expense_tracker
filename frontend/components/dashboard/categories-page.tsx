@@ -128,6 +128,7 @@ export default function CategoriesPage() {
   const openTagForm = () => {
     setTagName("");
     setTagColor("#6366f1");
+    createTag.reset();
     setTagModal(true);
   };
 
@@ -334,7 +335,7 @@ export default function CategoriesPage() {
       <Modal open={categoryModal} onClose={() => setCategoryModal(false)} title={editing ? t.categories.editTitle : t.categories.newCategory}>
         <form className="space-y-5" onSubmit={submitCategory}>
           <Field label={t.common.name} htmlFor="category-name">
-            <TextInput id="category-name" required value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder={t.categories.namePlaceholder} />
+            <TextInput id="category-name" required maxLength={100} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} placeholder={t.categories.namePlaceholder} />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -362,7 +363,7 @@ export default function CategoriesPage() {
       <Modal open={tagModal} onClose={() => setTagModal(false)} title={t.categories.newTag}>
         <form className="space-y-5" onSubmit={submitTag}>
           <Field label={t.common.name} htmlFor="tag-name">
-            <TextInput id="tag-name" required value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder={t.categories.tagPlaceholder} />
+            <TextInput id="tag-name" required maxLength={50} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder={t.categories.tagPlaceholder} />
           </Field>
           <Field label={t.common.color} htmlFor="tag-color">
             <TextInput id="tag-color" type="color" value={tagColor} onChange={(event) => setTagColor(event.target.value)} className="h-[42px] p-1.5" />

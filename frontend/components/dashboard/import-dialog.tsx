@@ -119,6 +119,14 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
             type="file"
             accept={`.xlsx,${XLSX_MEDIA_TYPE}`}
             disabled={preview.isPending || save.isPending}
+            // Emptied, or choosing the same file again after correcting it would
+            // not be a change
+            onClick={(event) => {
+              event.currentTarget.value = "";
+              setIncluded(new Set());
+              save.reset();
+              preview.reset();
+            }}
             onChange={(event) => {
               const file = event.target.files?.[0];
               setIncluded(new Set());
