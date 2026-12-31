@@ -17,7 +17,7 @@ import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
-import type { MonthlyTrendResponse } from "../../types/analytics";
+import type { DashboardSummary, MonthlyTrendResponse } from "../../types/analytics";
 import type { Category } from "../../types/category";
 import type { Transaction, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
@@ -26,7 +26,7 @@ import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/asyn
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
-import { MonthPicker } from "./month-picker";
+import { MonthNavigation, MonthPicker } from "./month-picker";
 import { TagNames } from "./tag-names";
 import { TransactionDialog } from "./transaction-dialog";
 
@@ -140,10 +140,20 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
     return formatSigned(-total, [...currencies][0]);
   };
 
-  const monthTotals = trendsQuery.data?.data.find(
+  const trend = trendsQuery.data?.data.find(
     (item) => `${item.year}-${String(item.month).padStart(2, "0")}` === month
   );
-  const missingRates = trendsQuery.data?.unconverted_currencies ?? [];
+  // Months out of the trend, such as the ones of years ago, have their own totals
+  const summaryQuery = useQuery<DashboardSummary>({
+    queryKey: ["dashboard-summary", { month, timeZone }],
+    queryFn: () =>
+      api.get<DashboardSummary>("/analytics/summary", { params: monthBounds(month, timeZone) }),
+    enabled: trendsQuery.isSuccess && !trend,
+  });
+  const monthTotals = trend ?? summaryQuery.data;
+  const totalsSource = trend ? trendsQuery.data : summaryQuery.data;
+  const totalsCurrency = totalsSource?.base_currency ?? "EUR";
+  const missingRates = totalsSource?.unconverted_currencies ?? [];
 
   const selectMonth = (value: string) => {
     setPickedMonth(value);
@@ -195,25 +205,30 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
         <MonthPicker selected={search ? null : month} onSelect={selectMonth} />
       </div>
 
-      <div className="mt-6 flex flex-wrap items-baseline gap-x-9 gap-y-2">
-        <h2 className="w-full text-2xl font-bold tracking-tight sm:mr-auto sm:w-auto">
-          {search ? t.transactions.allMonths : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
-        </h2>
+      <div className="mt-6 flex flex-wrap items-center gap-x-9 gap-y-2">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:mr-auto sm:w-auto">
+          <h2 aria-live="polite" className="text-2xl font-bold tracking-tight">
+            {search ? t.transactions.allMonths : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
+          </h2>
+          {!search && (
+            <MonthNavigation month={month} today={monthIn(timeZone)} onSelect={selectMonth} />
+          )}
+        </div>
         {!search && !isFiltered && monthTotals && (
-          <>
+          <div className="flex flex-wrap gap-x-9 gap-y-1">
             <p className="text-muted">
               {t.common.income}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-income">
-                {formatSigned(monthTotals.total_income, trendsQuery.data?.base_currency ?? "EUR")}
+                {formatSigned(monthTotals.total_income, totalsCurrency)}
               </span>
             </p>
             <p className="text-muted">
               {t.common.spent}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-ink">
-                {formatSigned(-monthTotals.total_expense, trendsQuery.data?.base_currency ?? "EUR")}
+                {formatSigned(-monthTotals.total_expense, totalsCurrency)}
               </span>
             </p>
-          </>
+          </div>
         )}
       </div>
       {!search && !isFiltered && monthTotals && missingRates.length > 0 && (

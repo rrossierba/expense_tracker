@@ -2,10 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { shiftMonth } from "../../lib/months";
 import { cn } from "../../lib/utils";
 import type { MonthlyTrendResponse } from "../../types/analytics";
 import { useI18n } from "../providers/i18n-provider";
+import { SelectInput } from "../shared/form-controls";
 
 /**
  * The last 12 months as bars, as high as their expenses; a click selects one.
@@ -74,6 +77,69 @@ export function MonthPicker({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Years accepted by the API for the date of a transaction. */
+const FIRST_YEAR = 2000;
+const LAST_YEAR = 2100;
+
+/**
+ * Previous month, next month and year, to reach any month of {@link MonthPicker}
+ * and those before it. `month` and `today` are YYYY-MM months.
+ */
+export function MonthNavigation({
+  month,
+  today,
+  onSelect,
+}: {
+  month: string;
+  today: string;
+  onSelect: (month: string) => void;
+}) {
+  const { t } = useI18n();
+  const year = Number(month.slice(0, 4));
+  // Up to next year, where a planned transaction may be, or to the one shown
+  const lastYear = Math.max(Number(today.slice(0, 4)) + 1, year);
+  const years = Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, index) => lastYear - index);
+  const arrowClass =
+    "flex h-11 w-11 items-center justify-center rounded-md text-muted enabled:hover:bg-panel enabled:hover:text-ink disabled:opacity-40";
+
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        aria-label={t.transactions.previousMonth}
+        title={t.transactions.previousMonth}
+        disabled={month === `${FIRST_YEAR}-01`}
+        onClick={() => onSelect(shiftMonth(month, -1))}
+        className={arrowClass}
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        aria-label={t.transactions.nextMonth}
+        title={t.transactions.nextMonth}
+        disabled={month === `${LAST_YEAR}-12`}
+        onClick={() => onSelect(shiftMonth(month, 1))}
+        className={arrowClass}
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+      <SelectInput
+        aria-label={t.transactions.year}
+        value={year}
+        onChange={(event) => onSelect(`${event.target.value}-${month.slice(5)}`)}
+        className="mt-0! w-24!"
+      >
+        {years.map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </SelectInput>
     </div>
   );
 }

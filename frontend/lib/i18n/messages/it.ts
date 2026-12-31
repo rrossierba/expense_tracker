@@ -197,6 +197,9 @@ export const it = {
     emptyTitle: "Nessun movimento in questo mese",
     emptyDescription:
       "Registra un'entrata, una spesa o un trasferimento, oppure scegli un altro mese.",
+    previousMonth: "Mese precedente",
+    nextMonth: "Mese successivo",
+    year: "Anno",
     months: "Mesi, con le spese di ognuno",
     spentAmount: (amount: string) => `${amount} spesi`,
   },
