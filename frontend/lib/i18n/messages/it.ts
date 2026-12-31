@@ -35,6 +35,7 @@ export const it = {
     baseCurrency: "Valuta di riferimento",
     account: "Conto",
     category: "Categoria",
+    tags: "Tag",
     restore: "Ripristina",
     restoreNamed: (name: string) => `Ripristina ${name}`,
     email: "Email",

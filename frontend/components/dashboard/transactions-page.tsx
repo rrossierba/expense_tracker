@@ -27,6 +27,7 @@ import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
 import { MonthPicker } from "./month-picker";
+import { TagNames } from "./tag-names";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
@@ -430,6 +431,7 @@ function TransactionRow({
       <span className="min-w-0 font-medium wrap-anywhere">
         {title}
         {note && <span className="block text-sm font-normal text-muted">{note}</span>}
+        <TagNames tags={transaction.tags} />
         <span className="block text-sm font-normal text-muted md:hidden">
           {category}, {account}
         </span>

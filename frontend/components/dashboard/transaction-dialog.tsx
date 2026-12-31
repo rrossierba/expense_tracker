@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
 import { selectableCategories } from "../../lib/categories";
 import { useKnownRate } from "../../lib/exchange-rates";
@@ -10,7 +10,7 @@ import { instantOf, localInput } from "../../lib/time-zone";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { cn } from "../../lib/utils";
 import type { Account } from "../../types/account";
-import type { Category } from "../../types/category";
+import type { Category, Tag } from "../../types/category";
 import type {
   Transaction,
   TransactionCreatePayload,
@@ -78,6 +78,7 @@ export function TransactionDialog({
   const [date, setDate] = useState(initialDate);
   const [payee, setPayee] = useState(transaction?.payee ?? "");
   const [description, setDescription] = useState(transaction?.description ?? "");
+  const [tagIds, setTagIds] = useState(() => (transaction?.tags ?? []).map((tag) => tag.id));
   // Null until there is a rate typed or saved: the known one is then suggested
   const [typedRate, setTypedRate] = useState<string | null>(() =>
     transaction?.type === "TRANSFER" &&
@@ -85,6 +86,11 @@ export function TransactionDialog({
       ? String(Number(transaction.exchange_rate)) // Number() drops the trailing zeros
       : null
   );
+
+  const tagsQuery = useQuery<Tag[]>({
+    queryKey: ["tags"],
+    queryFn: () => api.get<Tag[]>("/tags"),
+  });
 
   const save = useMutation({
     mutationFn: (payload: TransactionUpdatePayload) =>
@@ -149,6 +155,7 @@ export function TransactionDialog({
         transaction && date === initialDate
           ? transaction.date
           : instantOf(date, timeZone).toISOString(),
+      tag_ids: tagIds,
       payee: payee.trim() || null,
       description: description.trim() || null,
     });
@@ -313,6 +320,33 @@ export function TransactionDialog({
               />
             </Field>
           </div>
+          {!!tagsQuery.data?.length && (
+            <fieldset>
+              <legend className="text-sm font-semibold">{t.common.tags}</legend>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {tagsQuery.data.map((tag) => (
+                  <label
+                    key={tag.id}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-3 text-sm wrap-anywhere has-checked:border-action has-checked:bg-action/10"
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 accent-action"
+                      checked={tagIds.includes(tag.id)}
+                      onChange={(event) =>
+                        setTagIds((current) =>
+                          event.target.checked
+                            ? [...current, tag.id]
+                            : current.filter((id) => id !== tag.id)
+                        )
+                      }
+                    />
+                    {tag.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <FormError message={save.isError ? errorMessage(save.error) : null} />
           <div className="flex flex-wrap justify-end gap-3 pt-2">
             {transaction && (

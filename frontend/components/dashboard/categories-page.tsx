@@ -107,7 +107,13 @@ export default function CategoriesPage() {
   });
   const deleteTag = useMutation({
     mutationFn: (id: string) => api.delete(`/tags/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tags"] }),
+    // The lists of transactions show their tags
+    onSuccess: () =>
+      Promise.all(
+        [["tags"], ["transactions"], ["recent-transactions"]].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey })
+        )
+      ),
   });
 
   const openCategoryForm = (category: Category | null) => {

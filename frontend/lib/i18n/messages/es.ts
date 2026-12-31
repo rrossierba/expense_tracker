@@ -30,6 +30,7 @@ export const es: Messages = {
     baseCurrency: "Moneda de referencia",
     account: "Cuenta",
     category: "Categoría",
+    tags: "Etiquetas",
     restore: "Restaurar",
     restoreNamed: (name) => `Restaurar ${name}`,
     email: "Correo electrónico",

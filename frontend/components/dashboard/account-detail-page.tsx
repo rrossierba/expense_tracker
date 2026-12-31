@@ -28,6 +28,7 @@ import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
 import { AccountNote } from "./account-note";
 import { ImportDialog } from "./import-dialog";
+import { TagNames } from "./tag-names";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
@@ -306,6 +307,7 @@ function AccountTransactionRow({
       <span className="min-w-0 font-medium wrap-anywhere">
         {title}
         {texts.note && <span className="block text-sm font-normal text-muted">{texts.note}</span>}
+        <TagNames tags={transaction.tags} />
         <span className="block text-sm font-normal text-muted md:hidden">{texts.category}</span>
       </span>
       <span className="hidden min-w-0 text-[15px] text-muted wrap-anywhere md:block">
