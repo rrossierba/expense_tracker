@@ -23,9 +23,10 @@ const archivo = Archivo({
 // each request, and a page prerendered at build time would carry none.
 export const dynamic = "force-dynamic";
 
-/** Title and description of the pages, in the language of the user. */
+/** Description of the pages and title of those without their own, in the language of the user. */
 export async function generateMetadata(): Promise<Metadata> {
-  return getMessages(await getLocale()).meta;
+  const { title, description } = getMessages(await getLocale()).meta;
+  return { title: { default: title, template: "%s | Expense Tracker" }, description };
 }
 
 /** Root layout: font, theme, global styles and the language, query and auth providers. */

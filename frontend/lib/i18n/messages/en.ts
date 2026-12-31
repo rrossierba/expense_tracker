@@ -65,6 +65,14 @@ export const en: Messages = {
     logoutError: "Could not log out: your session is still open. Try again.",
   },
 
+  errorPages: {
+    notFoundTitle: "Page not found",
+    notFoundDescription: "The address is wrong, or the page no longer exists.",
+    backToDashboard: "Go to the dashboard",
+    errorTitle: "Something went wrong",
+    errorDescription: "The page could not be loaded. Try again in a moment.",
+  },
+
   auth: {
     welcome: "Welcome back",
     loginIntro: "Enter your credentials to sign in to your Expense Tracker",

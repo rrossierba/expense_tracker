@@ -65,6 +65,14 @@ export const es: Messages = {
     logoutError: "No se ha podido cerrar la sesión: sigue abierta. Inténtalo de nuevo.",
   },
 
+  errorPages: {
+    notFoundTitle: "Página no encontrada",
+    notFoundDescription: "La dirección no es correcta o la página ya no existe.",
+    backToDashboard: "Ir al panel",
+    errorTitle: "Algo ha fallado",
+    errorDescription: "La página no se ha cargado. Vuelve a intentarlo en un momento.",
+  },
+
   auth: {
     welcome: "Te damos la bienvenida",
     loginIntro: "Introduce tus credenciales para acceder a tu Expense Tracker",

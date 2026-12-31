@@ -70,6 +70,14 @@ export const it = {
     logoutError: "Non è stato possibile uscire: la sessione è ancora aperta. Riprova.",
   },
 
+  errorPages: {
+    notFoundTitle: "Pagina non trovata",
+    notFoundDescription: "L'indirizzo non è corretto, o la pagina non esiste più.",
+    backToDashboard: "Vai alla Dashboard",
+    errorTitle: "Qualcosa non ha funzionato",
+    errorDescription: "La pagina non si è caricata. Riprova tra poco.",
+  },
+
   auth: {
     welcome: "Bentornato",
     loginIntro: "Inserisci le tue credenziali per accedere al tuo Expense Tracker",
