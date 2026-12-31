@@ -11,9 +11,11 @@ import {
   describeTransaction,
   isIncomingTransfer,
 } from "../../lib/transactions";
+import { todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type { ImportPreview, ImportResult, ImportRow } from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import {
   Field,
@@ -257,6 +259,7 @@ function RowSummary({
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
 }) {
+  const { user } = useAuth();
   const { t, formatDate, formatSigned } = useI18n();
   const { transaction } = row;
   if (!transaction) return null;
@@ -269,7 +272,13 @@ function RowSummary({
       <span className="min-w-0 wrap-anywhere">
         <span className="font-medium">{title}</span>
         <span className="block text-sm text-muted">
-          {[formatDate(transaction.date), texts.category, texts.note].filter(Boolean).join(" · ")}
+          {[
+            formatDate(todayIn(user?.timezone, new Date(transaction.date))),
+            texts.category,
+            texts.note,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         {row.warnings.map((warning) => (
           <span key={warning} className="block text-sm text-warning">

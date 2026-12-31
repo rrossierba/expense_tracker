@@ -135,7 +135,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
       title: t.transactions.deleteTitle,
       message: t.transactions.deleteMessage(
         title,
-        formatDate(transaction.date),
+        formatDate(todayIn(timeZone, new Date(transaction.date))),
         formatCurrency(transaction.amount, currency)
       ),
       confirmLabel: t.transactions.deleteConfirm,

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { CURRENCIES, timeZones } from "../../lib/currencies";
+import { todayIn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
@@ -23,13 +24,6 @@ import {
   TextInput,
   primaryButtonClass,
 } from "../shared/form-controls";
-
-/** Today's local date as `YYYY-MM-DD`, for date inputs. */
-function todayValue() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-}
 
 /** Queries whose amounts depend on the base currency or the exchange rates. */
 const ANALYTICS_KEYS = [
@@ -57,7 +51,7 @@ export default function SettingsPage() {
   const [rateBase, setRateBase] = useState("USD");
   const [rateQuote, setRateQuote] = useState(user?.base_currency ?? "EUR");
   const [rateValue, setRateValue] = useState("");
-  const [rateDate, setRateDate] = useState(todayValue);
+  const [rateDate, setRateDate] = useState(() => todayIn(user?.timezone));
 
   /** Rate value with all its decimals. */
   const formatRate = (rate: number | string) => formatNumber(rate, 10);

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
+import { instantOf, localInput } from "../../lib/time-zone";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
 import { cn } from "../../lib/utils";
 import type { Account } from "../../types/account";
@@ -13,6 +14,7 @@ import type {
   TransactionType,
   TransactionUpdatePayload,
 } from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { ErrorState } from "../shared/async-state";
 import {
@@ -24,13 +26,6 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 import { Modal } from "../shared/modal";
-
-/** A date, by default now, as local `YYYY-MM-DDTHH:mm`, for datetime inputs. */
-function toLocalInput(value?: string) {
-  const date = value ? new Date(value) : new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
-}
 
 interface TransactionDialogProps {
   /** Transaction to edit, or null to record a new one. */
@@ -60,6 +55,7 @@ export function TransactionDialog({
 }: TransactionDialogProps) {
   const queryClient = useQueryClient();
   const { t, errorMessage, formatCurrency } = useI18n();
+  const { user } = useAuth();
   const [type, setType] = useState<TransactionType>(transaction?.type ?? "EXPENSE");
   const [accountId, setAccountId] = useState(
     transaction?.account_id ?? defaultAccountId ?? accounts[0]?.id ?? ""
@@ -69,7 +65,12 @@ export function TransactionDialog({
   );
   const [categoryId, setCategoryId] = useState(transaction?.category_id ?? "");
   const [amount, setAmount] = useState(transaction ? String(transaction.amount) : "");
-  const [date, setDate] = useState(() => toLocalInput(transaction?.date));
+  // Times are those of the user's time zone, as in the lists, not of the browser
+  const timeZone = user?.timezone;
+  const [initialDate] = useState(() =>
+    localInput(transaction ? new Date(transaction.date) : new Date(), timeZone)
+  );
+  const [date, setDate] = useState(initialDate);
   const [payee, setPayee] = useState(transaction?.payee ?? "");
   const [description, setDescription] = useState(transaction?.description ?? "");
   // Number() drops the trailing zeros
@@ -114,7 +115,12 @@ export function TransactionDialog({
       category_id: type === "TRANSFER" || !categoryId ? null : categoryId,
       amount: Number(amount),
       type,
-      date: new Date(date).toISOString(),
+      // Not converted if unchanged: it would lose the seconds, and an hour when
+      // the clocks go back
+      date:
+        transaction && date === initialDate
+          ? transaction.date
+          : instantOf(date, timeZone).toISOString(),
       payee: payee.trim() || null,
       description: description.trim() || null,
     });

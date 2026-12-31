@@ -162,7 +162,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       title: t.transactions.deleteTitle,
       message: t.transactions.deleteMessage(
         title,
-        formatDate(transaction.date),
+        formatDate(todayIn(timeZone, new Date(transaction.date))),
         formatCurrency(transaction.amount, currencyOf(transaction))
       ),
       confirmLabel: t.transactions.deleteConfirm,

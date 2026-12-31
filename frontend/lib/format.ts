@@ -38,14 +38,18 @@ export function createFormatters(t: Messages) {
       maximumFractionDigits: decimals,
     });
 
-  /** Format a date as day, short month and year; empty string if invalid. */
-  const formatDate = (dateString: string | Date): string => {
-    const date = new Date(dateString);
+  /**
+   * Format a YYYY-MM-DD day as day, short month and year; empty string if
+   * invalid. For an instant, pass its day in the user's time zone (`todayIn`).
+   */
+  const formatDate = (day: string): string => {
+    const date = new Date(day);
     if (isNaN(date.getTime())) return "";
     return new Intl.DateTimeFormat(t.intl, {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      timeZone: "UTC",
     }).format(date);
   };
 
