@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { api, clearCsrfToken } from "../../lib/api-client";
+import { api, clearCsrfToken, isTemporaryError } from "../../lib/api-client";
 import {
   LoginCredentials,
   RegisterPayload,
@@ -20,6 +20,10 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Why the session is still unknown, or null: the server could not answer. */
+  sessionError: unknown;
+  /** Asks for the session again, after a `sessionError`. */
+  retrySession: () => Promise<void>;
   login: (credentials: LoginCredentials) => Promise<LoginResult>;
   verifyTwoFactor: (code: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
@@ -35,13 +39,15 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  *
  * On mount it asks the backend for the profile (the session lives in
  * HttpOnly cookies that JavaScript cannot read) and it clears the user when
- * the API client reports an expired session. The data loaded for a user is
+ * the API client reports an expired session; if the server cannot answer, the
+ * user stays as they are. The data loaded for a user is
  * dropped with them, so the next one never sees it. The interface follows the
  * language of the account.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [sessionError, setSessionError] = useState<unknown>(null);
   const router = useRouter();
   const { setLocale } = useI18n();
   const queryClient = useQueryClient();
@@ -53,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (userId.current !== userData.id) queryClient.clear();
       userId.current = userData.id;
       setUser(userData);
+      setSessionError(null);
       setLocale(userData.language);
     },
     [queryClient, setLocale]
@@ -61,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(() => {
     userId.current = null;
     setUser(null);
+    setSessionError(null);
     queryClient.clear();
   }, [queryClient]);
 
@@ -69,8 +77,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const userData = await api.get<User>("/auth/me");
       signIn(userData);
       return userData;
-    } catch {
-      signOut();
+    } catch (error) {
+      if (isTemporaryError(error)) setSessionError(error);
+      else signOut();
       return null;
     }
   }, [signIn, signOut]);
@@ -85,6 +94,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     initAuth();
   }, [fetchUserProfile]);
+
+  const retrySession = async () => {
+    setIsLoading(true);
+    await fetchUserProfile();
+    setIsLoading(false);
+  };
 
   useEffect(() => {
     // ProtectedRoute sends the user to /login once `user` is null; public
@@ -156,6 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user,
+        sessionError,
+        retrySession,
         login,
         verifyTwoFactor,
         register,

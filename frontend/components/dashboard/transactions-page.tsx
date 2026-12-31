@@ -21,7 +21,7 @@ import type { Category } from "../../types/category";
 import type { Transaction, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
-import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
@@ -180,7 +180,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       <PageHeader
         title={t.transactions.title}
         action={
-          <button type="button" className={primaryButtonClass} onClick={() => setEditing(null)}>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            // The form starts from the first account, so it waits for them
+            disabled={!accountsQuery.data}
+            onClick={() => setEditing(null)}
+          >
             <Plus className="h-4 w-4" /> {t.common.newTransaction}
           </button>
         }
@@ -299,17 +305,10 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
 
       {transactionsQuery.isPending || accountsQuery.isPending ? (
         <LoadingState />
+      ) : accountsQuery.isError && !accountsQuery.data ? (
+        <RetryError error={accountsQuery.error} onRetry={() => accountsQuery.refetch()} />
       ) : transactionsQuery.isError && !count ? (
-        <div className="mt-6">
-          <ErrorState message={errorMessage(transactionsQuery.error)} />
-          <button
-            type="button"
-            onClick={() => transactionsQuery.refetch()}
-            className="mt-2 min-h-11 font-semibold text-action underline"
-          >
-            {t.common.retry}
-          </button>
-        </div>
+        <RetryError error={transactionsQuery.error} onRetry={() => transactionsQuery.refetch()} />
       ) : !count ? (
         <EmptyState
           icon={ArrowLeftRight}

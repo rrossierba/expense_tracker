@@ -51,6 +51,23 @@ export function ErrorState({ message }: { message: string }) {
   );
 }
 
+/** Error with a button to load the data again. */
+export function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t, errorMessage } = useI18n();
+  return (
+    <div className="mt-6">
+      <ErrorState message={errorMessage(error)} />
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 min-h-11 font-semibold text-action underline"
+      >
+        {t.common.retry}
+      </button>
+    </div>
+  );
+}
+
 /** Placeholder with icon, title and description for an empty list. */
 export function EmptyState({
   icon: Icon,

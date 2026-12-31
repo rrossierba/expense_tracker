@@ -21,7 +21,7 @@ import type { Category } from "../../types/category";
 import type { Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
-import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
 import { useConfirm } from "../shared/use-confirm";
@@ -30,23 +30,6 @@ import { ImportDialog } from "./import-dialog";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
-
-/** Error with a button to load the data again. */
-function RetryError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const { t, errorMessage } = useI18n();
-  return (
-    <div className="mt-6">
-      <ErrorState message={errorMessage(error)} />
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-2 min-h-11 font-semibold text-action underline"
-      >
-        {t.common.retry}
-      </button>
-    </div>
-  );
-}
 
 /** One account: its balance and all its transactions, to record and edit them. */
 export default function AccountDetailPage({ accountId }: { accountId: string }) {
