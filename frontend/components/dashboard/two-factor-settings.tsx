@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -31,7 +31,8 @@ function groupSecret(secret: string) {
 
 /**
  * Two-factor authentication panel: status, setup (password, QR code, first
- * code, recovery codes), disabling and regeneration of the recovery codes.
+ * code, recovery codes), disabling and regeneration of the recovery codes. The
+ * keyboard focus follows the steps.
  */
 export function TwoFactorSettings() {
   const { refreshUserProfile } = useAuth();
@@ -40,6 +41,16 @@ export function TwoFactorSettings() {
   const [mode, setMode] = useState<Mode>("idle");
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+
+  // The button that opens a step disappears with the focus: without a field that
+  // takes it, the panel does
+  const panel = useRef<HTMLDivElement>(null);
+  const focusedMode = useRef(mode);
+  useEffect(() => {
+    if (focusedMode.current === mode) return;
+    focusedMode.current = mode;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
+  }, [mode]);
 
   const status = useQuery<TwoFactorStatus>({
     queryKey: STATUS_KEY,
@@ -75,7 +86,7 @@ export function TwoFactorSettings() {
         ))
       }
     >
-      <div>
+      <div ref={panel} tabIndex={-1} className="outline-none">
         {status.isLoading ? (
           <LoadingState label={t.common.loading} />
         ) : status.error ? (
@@ -180,6 +191,7 @@ function PasswordStep({
         <TextInput
           id="two-factor-password"
           type="password"
+          autoFocus
           autoComplete="current-password"
           required
           value={password}
@@ -319,6 +331,7 @@ function ConfirmStep({
         <TextInput
           id="two-factor-confirm-password"
           type="password"
+          autoFocus
           autoComplete="current-password"
           required
           value={password}

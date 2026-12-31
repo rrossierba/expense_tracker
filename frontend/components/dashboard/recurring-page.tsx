@@ -432,9 +432,9 @@ export default function RecurringPage() {
           {/* The columns do not fit on narrow screens: one block for each item */}
           <ul className="divide-y divide-line border-y border-line text-[15px] xl:hidden">
             {items.map((item) => (
-              <li key={item.id} className={cn("py-3", !item.is_active && "opacity-50")}>
+              <li key={item.id} className={cn("py-3", !item.is_active && "text-muted")}>
                 <div className="flex items-baseline justify-between gap-4">
-                  <p className="min-w-0 font-semibold text-ink wrap-anywhere">{itemLabel(item)}</p>
+                  <p className="min-w-0 font-semibold wrap-anywhere">{itemLabel(item)}</p>
                   <p className="shrink-0 font-semibold tabular-nums">{amountText(item)}</p>
                 </div>
                 <p className="text-sm text-muted wrap-anywhere">
@@ -475,9 +475,9 @@ export default function RecurringPage() {
                 {items.map((item) => {
                   const account = accountsById.get(item.account_id);
                   return (
-                    <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
+                    <tr key={item.id} className={item.is_active ? "" : "text-muted"}>
                       <td className="py-3 pr-5">
-                        <p className="font-semibold text-ink">{itemLabel(item)}</p>
+                        <p className="font-semibold">{itemLabel(item)}</p>
                         <p className="text-sm text-muted">
                           {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
                         </p>
@@ -510,7 +510,7 @@ export default function RecurringPage() {
         onClose={() => setOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex gap-2">
             {(Object.entries(typeLabels) as [TransactionType, string][]).map(([value, label]) => (
               <button
                 key={value}
@@ -520,7 +520,12 @@ export default function RecurringPage() {
                   setType(value);
                   setCategoryId("");
                 }}
-                className={type === value ? primaryButtonClass : secondaryButtonClass}
+                aria-pressed={type === value}
+                className={cn(
+                  type === value ? primaryButtonClass : secondaryButtonClass,
+                  // As wide as its label, or the longest would not fit on narrow phones
+                  "flex-auto px-2! text-sm!"
+                )}
               >
                 {label}
               </button>

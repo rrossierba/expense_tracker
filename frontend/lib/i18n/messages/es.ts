@@ -49,6 +49,7 @@ export const es: Messages = {
   },
 
   nav: {
+    skipToContent: "Ir al contenido",
     label: "Secciones",
     menu: "Menú",
     dashboard: "Panel",

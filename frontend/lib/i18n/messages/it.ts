@@ -54,6 +54,7 @@ export const it = {
   },
 
   nav: {
+    skipToContent: "Vai al contenuto",
     label: "Sezioni",
     menu: "Menu",
     dashboard: "Dashboard",

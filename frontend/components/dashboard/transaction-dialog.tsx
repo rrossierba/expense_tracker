@@ -174,7 +174,7 @@ export function TransactionDialog({
         </div>
       ) : (
         <form className="space-y-5" onSubmit={handleSubmit}>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex gap-2">
             {(["EXPENSE", "INCOME", "TRANSFER"] as TransactionType[]).map((item) => (
               <button
                 key={item}
@@ -184,7 +184,7 @@ export function TransactionDialog({
                   setCategoryId("");
                 }}
                 aria-pressed={type === item}
-                className={`min-h-11 rounded-md border px-2 text-sm font-semibold transition-colors ${
+                className={`min-h-11 flex-auto rounded-md border px-2 text-sm font-semibold transition-colors ${
                   type === item
                     ? "border-action bg-action/10 text-action"
                     : "border-line text-muted hover:bg-panel"
