@@ -5,12 +5,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api, clearCsrfToken, isTemporaryError } from "../../lib/api-client";
 import {
+  AccountDeletionPayload,
   LoginCredentials,
   RegisterPayload,
   TwoFactorChallenge,
   User,
 } from "../../types/auth";
 import { useI18n } from "./i18n-provider";
+import { useNotify } from "./notice-provider";
 
 // "two_factor": the password was right, the code from the authenticator app is needed
 export type LoginResult = "signed_in" | "two_factor";
@@ -29,6 +31,8 @@ interface AuthContextType {
   register: (payload: RegisterPayload) => Promise<void>;
   /** Rejects, leaving the user signed in, if the server does not close the session. */
   logout: () => Promise<void>;
+  /** Deletes the user with all their data and ends the session. */
+  deleteUser: (payload: AccountDeletionPayload) => Promise<void>;
   refreshUserProfile: () => Promise<void>;
 }
 
@@ -49,7 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [sessionError, setSessionError] = useState<unknown>(null);
   const router = useRouter();
-  const { setLocale } = useI18n();
+  const { t, setLocale } = useI18n();
+  const notify = useNotify();
   const queryClient = useQueryClient();
   const userId = useRef<string | null>(null);
 
@@ -159,6 +164,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push("/login");
   };
 
+  const deleteUser = async (payload: AccountDeletionPayload) => {
+    await api.post("/auth/delete-account", payload);
+    clearCsrfToken();
+    signOut();
+    router.push("/login");
+    notify(t.notices.userDeleted);
+  };
+
   const refreshUserProfile = async () => {
     if (user) {
       await fetchUserProfile();
@@ -177,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verifyTwoFactor,
         register,
         logout,
+        deleteUser,
         refreshUserProfile,
       }}
     >

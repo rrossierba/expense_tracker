@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from src.core.languages import DEFAULT_LANGUAGE, Language
+from src.core.password_policy import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from src.core.periods import is_valid_timezone
 
 
@@ -52,8 +53,8 @@ class UserCreate(UserBase):
 
     password: str = Field(
         ...,
-        min_length=8,
-        max_length=128,
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
         description="Plain user password with minimum 8 characters",
     )
 
@@ -132,10 +133,21 @@ class PasswordChange(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(
         ...,
-        min_length=8,
-        max_length=128,
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
         description="New password: at least 8 characters, not a common password",
     )
+    code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=32,
+        description="Required with two-factor authentication: a current or recovery code",
+    )
+
+
+class AccountDeletion(PasswordConfirmation):
+    """Confirms the deletion of the account and of all its data."""
+
     code: str | None = Field(
         default=None,
         min_length=6,

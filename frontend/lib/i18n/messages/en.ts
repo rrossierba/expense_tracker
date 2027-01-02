@@ -595,6 +595,15 @@ export const en: Messages = {
     leaveCodesCancel: "Back to the codes",
   },
 
+  deleteUser: {
+    title: "Delete account",
+    hint: "Erases your account for good, with its accounts, transactions, budgets, categories and settings.",
+    description: "All your data is deleted at once and cannot be recovered. To keep a copy, first export the transactions to Excel from the page of each account.",
+    toAccounts: "Go to accounts",
+    confirm: "Delete for good",
+    deleting: "Deleting…",
+  },
+
   /** Shown for a moment after an action. */
   notices: {
     transactionSaved: "Transaction saved.",
@@ -627,6 +636,7 @@ export const en: Messages = {
     twoFactorEnabled: "Two-step verification is on.",
     twoFactorDisabled: "Two-step verification is off.",
     recoveryCodesReplaced: "Recovery codes replaced.",
+    userDeleted: "Account deleted.",
   },
 
   errors: {

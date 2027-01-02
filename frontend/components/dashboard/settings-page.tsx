@@ -13,6 +13,7 @@ import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
 import { SettingsSection } from "../shared/settings-section";
+import { DeleteUserSettings } from "./delete-user-settings";
 import { PasswordSettings } from "./password-settings";
 import { ThemeSettings } from "./theme-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
@@ -41,7 +42,7 @@ const ANALYTICS_KEYS = [
 
 /**
  * User settings: preferences (base currency, time zone),
- * password, two-factor authentication and exchange rates.
+ * password, two-factor authentication, exchange rates and deletion of the user.
  */
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
@@ -305,6 +306,8 @@ export default function SettingsPage() {
           )}
         </div>
       </SettingsSection>
+
+      <DeleteUserSettings />
 
       {confirmDialog}
     </div>

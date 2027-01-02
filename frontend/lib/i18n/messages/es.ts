@@ -603,6 +603,15 @@ export const es: Messages = {
     leaveCodesCancel: "Volver a los códigos",
   },
 
+  deleteUser: {
+    title: "Eliminar la cuenta de usuario",
+    hint: "Borra para siempre tu usuario con sus cuentas, movimientos, presupuestos, categorías y ajustes.",
+    description: "Todos tus datos se eliminan al momento y no se pueden recuperar. Si quieres una copia, exporta antes los movimientos a Excel desde la página de cada cuenta.",
+    toAccounts: "Ir a las cuentas",
+    confirm: "Eliminar para siempre",
+    deleting: "Eliminando…",
+  },
+
   /** Shown for a moment after an action. */
   notices: {
     transactionSaved: "Movimiento guardado.",
@@ -635,6 +644,7 @@ export const es: Messages = {
     twoFactorEnabled: "Verificación en dos pasos activada.",
     twoFactorDisabled: "Verificación en dos pasos desactivada.",
     recoveryCodesReplaced: "Códigos de recuperación sustituidos.",
+    userDeleted: "Cuenta de usuario eliminada.",
   },
 
   errors: {

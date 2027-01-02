@@ -447,6 +447,24 @@ async def test_change_password_needs_a_code(client: AsyncClient, clock: FakeCloc
     await _login_step_one(client, account)
 
 
+@pytest.mark.parametrize("use_recovery_code", [False, True])
+async def test_deleting_the_account_needs_a_code(
+    client: AsyncClient, clock: FakeClock, use_recovery_code: bool
+) -> None:
+    account = await _enable(client, await _register_and_login(client), clock)
+    body = {"password": account.password}
+    for attempt in (body, {**body, "code": "000000"}):
+        response = await client.post("/auth/delete-account", json=attempt, headers=account.csrf)
+        assert response.status_code == 400
+    assert (await client.get("/auth/me")).status_code == 200
+
+    code = account.recovery_codes[0] if use_recovery_code else account.code(clock)
+    response = await client.post(
+        "/auth/delete-account", json={**body, "code": code}, headers=account.csrf
+    )
+    assert response.status_code == 204, response.text
+
+
 @pytest.mark.parametrize("code", ["١٢٣٤٥٦", "１２３４５６", "²²²²²²"])
 async def test_codes_with_non_ascii_digits_are_just_wrong(
     client: AsyncClient, clock: FakeClock, code: str, security_events

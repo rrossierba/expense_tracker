@@ -19,9 +19,14 @@ from src.core.exceptions import (
     BadRequestException,
     ConflictException,
     ForbiddenException,
+    NotFoundException,
     UnauthorizedException,
 )
-from src.core.password_policy import check_new_password
+from src.core.password_policy import (
+    MAX_PASSWORD_LENGTH,
+    MIN_PASSWORD_LENGTH,
+    check_new_password,
+)
 from src.core.security import (
     create_access_token,
     create_refresh_token,
@@ -168,6 +173,51 @@ class AuthService:
         )
         await db.commit()
         log_security_event("password_changed", user_id=user.id, level=logging.WARNING)
+
+    @classmethod
+    async def reset_password(cls, db: AsyncSession, email: str, new_password: str) -> None:
+        """Replace a forgotten password and log out every session of the user.
+
+        For whoever runs the server (see reset_password.py), never for the API:
+        it does not ask for the current password. Two-factor authentication
+        stays as it is.
+
+        Raises:
+            NotFoundException: if no account has this email.
+            BadRequestException: if the new password cannot be used.
+        """
+        user = await cls.get_by_email(db, email)
+        if user is None:
+            raise NotFoundException("No account with this email")
+        if not MIN_PASSWORD_LENGTH <= len(new_password) <= MAX_PASSWORD_LENGTH:
+            raise BadRequestException(
+                f"The password must have {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters"
+            )
+        check_new_password(new_password, user.email)
+
+        user.password_hash = get_password_hash(new_password)
+        await two_factor_service.revoke_other_sessions(
+            db, user, keep_family=None, reason="password_reset"
+        )
+        await db.commit()
+        log_security_event("password_reset", user_id=user.id, level=logging.WARNING)
+
+    @staticmethod
+    async def delete_account(
+        db: AsyncSession, user: User, password: str, code: str | None
+    ) -> None:
+        """Delete `user` for good, after confirming their identity.
+
+        Every table with data of a user references it with ON DELETE CASCADE,
+        so the database deletes it all in the same transaction.
+        """
+        await two_factor_service.confirm_identity(db, user, password, code)
+        user_id = user.id
+        # Save the use of the code now: after the deletion its row is gone
+        await db.flush()
+        await db.execute(delete(User).where(User.id == user_id))
+        await db.commit()
+        log_security_event("account_deleted", user_id=user_id, level=logging.WARNING)
 
     @classmethod
     async def authenticate_user(

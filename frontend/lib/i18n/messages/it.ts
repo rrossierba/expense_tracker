@@ -610,6 +610,15 @@ export const it = {
     leaveCodesCancel: "Torna ai codici",
   },
 
+  deleteUser: {
+    title: "Elimina account",
+    hint: "Cancella per sempre il tuo account con conti, movimenti, budget, categorie e impostazioni.",
+    description: "Vengono eliminati subito tutti i tuoi dati e non c'è modo di recuperarli. Se vuoi tenerne una copia, prima esporta i movimenti in Excel dalla pagina di ogni conto.",
+    toAccounts: "Vai ai conti",
+    confirm: "Elimina per sempre",
+    deleting: "Eliminazione…",
+  },
+
   /** Shown for a moment after an action. */
   notices: {
     transactionSaved: "Movimento salvato.",
@@ -642,6 +651,7 @@ export const it = {
     twoFactorEnabled: "Verifica in due passaggi attivata.",
     twoFactorDisabled: "Verifica in due passaggi disattivata.",
     recoveryCodesReplaced: "Codici di recupero sostituiti.",
+    userDeleted: "Account eliminato.",
   },
 
   errors: {

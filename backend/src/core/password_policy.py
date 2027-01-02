@@ -15,6 +15,9 @@ from pathlib import Path
 
 from src.core.exceptions import BadRequestException
 
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128
+
 _COMMON_PASSWORDS_FILE = Path(__file__).parent / "data" / "common_passwords.txt"
 
 
