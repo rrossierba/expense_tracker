@@ -20,6 +20,12 @@ import { allCategoriesQuery } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
+import {
+  NO_CATEGORY,
+  NO_FILTERS,
+  readTransactionsView,
+  transactionsPath,
+} from "../../lib/transactions-view";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category, Tag } from "../../types/category";
@@ -30,6 +36,7 @@ import { useNotify } from "../providers/notice-provider";
 import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
+import { useAddressView } from "../shared/use-address-view";
 import { useConfirm } from "../shared/use-confirm";
 import { MonthNavigation, MonthPicker } from "./month-picker";
 import { TagNames } from "./tag-names";
@@ -37,24 +44,13 @@ import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
 
-/** Value of the category filter for the transactions that have none. */
-const NO_CATEGORY = "none";
-
-const NO_FILTERS = { type: "" as "" | TransactionType, accountId: "", categoryId: "", tagId: "" };
-
-/** `value`, once it has not changed for `delay` milliseconds. */
-function useDebounced(value: string, delay = 300) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
+/** How long to wait after the last key before searching, in milliseconds. */
+const SEARCH_DELAY = 300;
 
 /**
  * The transactions of a month grouped by day, or those of every month that
- * match a search, with filters and the form to record and edit them.
+ * match a search, with filters and the form to record and edit them. The month,
+ * the search and the filters stay in the address.
  *
  * With `startNew` the page opens with the form for a new transaction.
  */
@@ -65,9 +61,11 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const queryClient = useQueryClient();
   const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
-  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
-  const [searchText, setSearchText] = useState("");
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [view, show] = useAddressView(readTransactionsView, transactionsPath);
+  const { filters } = view;
+  const setFilters = (changed: typeof NO_FILTERS) => show({ ...view, filters: changed });
+  const [searchText, setSearchText] = useState(view.search);
+  const [shownSearch, setShownSearch] = useState(view.search);
   const [showFilters, setShowFilters] = useState(false);
   // Transaction in the form: null for a new one, undefined while it is closed
   const [editing, setEditing] = useState<Transaction | null | undefined>(
@@ -81,11 +79,20 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
 
   const timeZone = user?.timezone;
   const today = todayIn(timeZone);
-  const month = pickedMonth ?? monthIn(timeZone);
+  const month = view.month ?? monthIn(timeZone);
   const typedSearch = searchText.trim();
-  const debouncedSearch = useDebounced(typedSearch);
+  // Not typed here: a link to this page, or a button that clears it
+  if (view.search !== shownSearch) {
+    setShownSearch(view.search);
+    if (view.search !== typedSearch) setSearchText(view.search);
+  }
+  useEffect(() => {
+    if (typedSearch === view.search) return;
+    const timer = setTimeout(() => show({ ...view, search: typedSearch }), SEARCH_DELAY);
+    return () => clearTimeout(timer);
+  }, [typedSearch, view, show]);
   // Emptying the field goes back to the month at once
-  const search = typedSearch && debouncedSearch;
+  const search = typedSearch && view.search;
   const isFiltered = Object.values(filters).some(Boolean);
 
   // The same for the list and for its totals
@@ -165,14 +172,19 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const upcoming = Number(totals?.upcoming_income) - Number(totals?.upcoming_expense);
   const hasUpcoming = !!Number(totals?.upcoming_income) || !!Number(totals?.upcoming_expense);
 
-  const selectMonth = (value: string) => {
-    setPickedMonth(value);
+  /** Show a month, with no search; the filters stay unless others are given. */
+  const selectMonth = (value: string, withFilters = filters) => {
     setSearchText("");
+    show({
+      month: value === monthIn(timeZone) ? null : value,
+      search: "",
+      filters: withFilters,
+    });
   };
 
   const clearFilters = () => {
     setSearchText("");
-    setFilters(NO_FILTERS);
+    show({ ...view, search: "", filters: NO_FILTERS });
   };
 
   const askDelete = (transaction: Transaction) => {
@@ -482,18 +494,14 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             const savedMonth = monthIn(timeZone, new Date(saved.date));
             // Show a new transaction where it ended up
             if (!editing) {
-              selectMonth(savedMonth);
-              setFilters(NO_FILTERS);
+              selectMonth(savedMonth, NO_FILTERS);
             }
             if (editing && !search && savedMonth !== month) {
               // It is no longer in this list: say where it went
               const name = `${monthName(`${savedMonth}-01`)} ${savedMonth.slice(0, 4)}`;
               notify(t.notices.transactionMoved, {
                 label: t.notices.goToMonth(name),
-                onClick: () => {
-                  selectMonth(savedMonth);
-                  setFilters(NO_FILTERS);
-                },
+                onClick: () => selectMonth(savedMonth, NO_FILTERS),
               });
             } else {
               notify(t.notices.transactionSaved);

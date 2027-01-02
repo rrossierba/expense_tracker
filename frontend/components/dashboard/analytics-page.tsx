@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BarChart3 } from "lucide-react";
 import { api } from "../../lib/api-client";
-import { monthBounds, monthIn, shiftMonth } from "../../lib/months";
+import { monthBounds, monthIn, shiftMonth, validMonth } from "../../lib/months";
 import { cn } from "../../lib/utils";
 import type {
   CategoryBreakdownResponse,
@@ -15,13 +14,18 @@ import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { PageHeader } from "../shared/page-header";
+import { useAddressView } from "../shared/use-address-view";
 import { MonthNavigation } from "./month-picker";
 import { TrendChart } from "./trend-chart";
+
+const readMonth = (params: URLSearchParams) => validMonth(params.get("month"));
+const pathOfMonth = (month: string | null) =>
+  month ? `/analytics?month=${month}` : "/analytics";
 
 /**
  * Analytics of a month, by default the current one: totals next to those of the
  * month before, savings rate and expenses per category. In between, income and
- * expenses of the last 12 months.
+ * expenses of the last 12 months. The month stays in the address.
  */
 export default function AnalyticsPage() {
   const { user } = useAuth();
@@ -29,7 +33,7 @@ export default function AnalyticsPage() {
   const currency = user?.base_currency ?? "EUR";
   const timeZone = user?.timezone;
   const today = monthIn(timeZone);
-  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
+  const [pickedMonth, showMonth] = useAddressView(readMonth, pathOfMonth);
   const month = pickedMonth ?? today;
   const previousMonth = shiftMonth(month, -1);
 
@@ -87,7 +91,11 @@ export default function AnalyticsPage() {
         <h2 aria-live="polite" className="text-2xl font-bold tracking-tight">
           {monthName(`${month}-01`)} {month.slice(0, 4)}
         </h2>
-        <MonthNavigation month={month} today={today} onSelect={setPickedMonth} />
+        <MonthNavigation
+          month={month}
+          today={today}
+          onSelect={(value) => showMonth(value === today ? null : value)}
+        />
       </div>
 
       {summaryQuery.isError ? (

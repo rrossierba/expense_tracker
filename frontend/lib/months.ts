@@ -12,6 +12,11 @@ export function monthIn(timeZone: string | undefined, instant?: Date): string {
   return todayIn(timeZone, instant).slice(0, 7);
 }
 
+/** `value` if it is a YYYY-MM month that the API accepts, otherwise null. */
+export function validMonth(value: string | null): string | null {
+  return value && /^(20\d\d-(0[1-9]|1[0-2])|2100-(0[1-9]|1[0-2]))$/.test(value) ? value : null;
+}
+
 /** Last instant of a YYYY-MM-DD day in `timeZone`, for the `end_date` of the API. */
 export function dayEnd(day: string, timeZone: string = "UTC"): string {
   return instantOf(`${day}T23:59:59`, timeZone).toISOString().replace(".000Z", ".999999Z");
