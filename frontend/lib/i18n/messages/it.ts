@@ -270,6 +270,11 @@ export const it = {
         ? "Hai 1 movimento ricorrente da confermare."
         : `Hai ${count} movimenti ricorrenti da confermare.`,
     toRecurring: "Vai ai ricorrenti",
+    exceededBudgets: (budgets: { name: string; over: string }[]) =>
+      budgets.length === 1
+        ? `Budget superato: ${budgets[0].name}, di ${budgets[0].over}.`
+        : `${budgets.length} budget superati: ${budgets.map(({ name, over }) => `${name} (${over})`).join(", ")}.`,
+    toBudgets: "Vai ai budget",
     missingRates: (currencies: string, base: string) =>
       `Manca il tasso di cambio per ${currencies}: questi importi non sono inclusi nei totali in ${base}.`,
     addRate: "Aggiungi un tasso nelle impostazioni",

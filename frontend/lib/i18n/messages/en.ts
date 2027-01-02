@@ -261,6 +261,11 @@ export const en: Messages = {
         ? "You have 1 recurring transaction to confirm."
         : `You have ${count} recurring transactions to confirm.`,
     toRecurring: "Go to recurring",
+    exceededBudgets: (budgets) =>
+      budgets.length === 1
+        ? `Budget exceeded: ${budgets[0].name}, by ${budgets[0].over}.`
+        : `${budgets.length} budgets exceeded: ${budgets.map(({ name, over }) => `${name} (${over})`).join(", ")}.`,
+    toBudgets: "Go to budgets",
     missingRates: (currencies, base) =>
       `There is no exchange rate for ${currencies}: these amounts are not included in the totals in ${base}.`,
     addRate: "Add a rate in the settings",

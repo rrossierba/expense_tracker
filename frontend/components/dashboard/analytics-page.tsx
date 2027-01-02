@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BarChart3 } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { monthBounds, monthIn, shiftMonth, validMonth } from "../../lib/months";
+import { categoryExpensesPath } from "../../lib/transactions-view";
 import { cn } from "../../lib/utils";
 import type {
   CategoryBreakdownResponse,
@@ -165,24 +167,29 @@ export default function AnalyticsPage() {
             {categoriesQuery.data.breakdown.map((item) => (
               <li
                 key={item.category_id ?? "none"}
-                className="grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4 gap-y-2 border-b border-line py-3 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_8rem_3rem] md:gap-x-7"
+                className="border-b border-line"
               >
-                <span className="font-semibold wrap-anywhere">
-                  {/* The backend names the expenses without a category in English */}
-                  {item.category_id ? item.category_name : t.common.uncategorized}
-                </span>
-                <span className="whitespace-nowrap text-right font-semibold tabular-nums md:col-start-3">
-                  {formatCurrency(item.total, currency)}
-                </span>
-                <span className="text-right tabular-nums text-muted md:col-start-4">
-                  {formatNumber(item.percentage, 0)}%
-                </span>
-                <span className="col-span-full block h-3.5 overflow-hidden rounded-[3px] bg-line md:col-span-1 md:col-start-2 md:row-start-1">
-                  <span
-                    className="block h-full origin-left animate-fill rounded-r-[3px] bg-action transition-[width] duration-500 ease-soft"
-                    style={{ width: `${Math.min(item.percentage, 100)}%` }}
-                  />
-                </span>
+                <Link
+                  href={categoryExpensesPath(item.category_id, pickedMonth)}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_3rem] items-center gap-x-4 gap-y-2 rounded-md py-3 hover:bg-panel md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_8rem_3rem] md:gap-x-7"
+                >
+                  <span className="font-semibold wrap-anywhere">
+                    {/* The backend names the expenses without a category in English */}
+                    {item.category_id ? item.category_name : t.common.uncategorized}
+                  </span>
+                  <span className="whitespace-nowrap text-right font-semibold tabular-nums md:col-start-3">
+                    {formatCurrency(item.total, currency)}
+                  </span>
+                  <span className="text-right tabular-nums text-muted md:col-start-4">
+                    {formatNumber(item.percentage, 0)}%
+                  </span>
+                  <span className="col-span-full block h-3.5 overflow-hidden rounded-[3px] bg-line md:col-span-1 md:col-start-2 md:row-start-1">
+                    <span
+                      className="block h-full origin-left animate-fill rounded-r-[3px] bg-action transition-[width] duration-500 ease-soft"
+                      style={{ width: `${Math.min(item.percentage, 100)}%` }}
+                    />
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

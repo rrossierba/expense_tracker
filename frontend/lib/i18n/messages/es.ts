@@ -264,6 +264,11 @@ export const es: Messages = {
         ? "Tienes 1 movimiento recurrente por confirmar."
         : `Tienes ${count} movimientos recurrentes por confirmar.`,
     toRecurring: "Ir a los recurrentes",
+    exceededBudgets: (budgets) =>
+      budgets.length === 1
+        ? `Presupuesto superado: ${budgets[0].name}, por ${budgets[0].over}.`
+        : `${budgets.length} presupuestos superados: ${budgets.map(({ name, over }) => `${name} (${over})`).join(", ")}.`,
+    toBudgets: "Ir a los presupuestos",
     missingRates: (currencies, base) =>
       `Falta el tipo de cambio para ${currencies}: estos importes no están incluidos en los totales en ${base}.`,
     addRate: "Añade un tipo de cambio en los ajustes",
