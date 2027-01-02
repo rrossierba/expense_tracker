@@ -21,7 +21,7 @@ export function ThemeSettings() {
 
   return (
     <SettingsSection title={t.settings.theme} hint={t.settings.themeHint}>
-      <div role="group" aria-label={t.settings.theme} className="flex flex-wrap gap-2.5">
+      <div role="group" aria-label={t.settings.theme} className="grid gap-2.5 sm:max-w-lg sm:grid-cols-3">
         {options.map(({ theme, label, icon: Icon }) => (
           <button
             key={theme}

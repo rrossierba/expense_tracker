@@ -588,6 +588,11 @@ export const en: Messages = {
     copied: "Copied",
     download: "Download",
     codesSaved: "I have saved the codes",
+    disableTitle: "Turn off two-step verification",
+    leaveCodesTitle: "Close without saving the codes?",
+    leaveCodesMessage: "They will not be shown again. If you lose your phone without them, you will not be able to sign in.",
+    leaveCodesConfirm: "Close",
+    leaveCodesCancel: "Back to the codes",
   },
 
   /** Shown for a moment after an action. */
@@ -619,6 +624,9 @@ export const en: Messages = {
     rateSaved: "Rate saved.",
     rateDeleted: "Rate deleted.",
     passwordChanged: "Password changed. The other sessions have been closed.",
+    twoFactorEnabled: "Two-step verification is on.",
+    twoFactorDisabled: "Two-step verification is off.",
+    recoveryCodesReplaced: "Recovery codes replaced.",
   },
 
   errors: {

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { CURRENCIES, timeZones } from "../../lib/currencies";
-import { todayIn } from "../../lib/utils";
+import { cn, todayIn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { useNotify } from "../providers/notice-provider";
@@ -24,6 +24,7 @@ import {
   SelectInput,
   TextInput,
   primaryButtonClass,
+  sectionButtonClass,
 } from "../shared/form-controls";
 
 /** Queries whose amounts depend on the base currency or the exchange rates. */
@@ -262,7 +263,11 @@ export default function SettingsPage() {
             />
           </Field>
           <div className="sm:col-span-4">
-            <button type="submit" className={primaryButtonClass} disabled={saveRate.isPending}>
+            <button
+              type="submit"
+              className={cn(primaryButtonClass, sectionButtonClass)}
+              disabled={saveRate.isPending}
+            >
               {t.settings.addRate}
             </button>
           </div>
@@ -373,8 +378,12 @@ function PreferencesForm({
               ))}
             </SelectInput>
           </Field>
-          <div className="flex items-center gap-3 sm:col-span-2">
-            <button type="submit" className={primaryButtonClass} disabled={updateProfile.isPending}>
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              className={cn(primaryButtonClass, sectionButtonClass)}
+              disabled={updateProfile.isPending}
+            >
               {t.settings.savePreferences}
             </button>
           </div>

@@ -596,6 +596,11 @@ export const es: Messages = {
     copied: "Copiados",
     download: "Descargar",
     codesSaved: "He guardado los códigos",
+    disableTitle: "Desactivar la verificación en dos pasos",
+    leaveCodesTitle: "¿Cerrar sin guardar los códigos?",
+    leaveCodesMessage: "No se volverán a mostrar. Si pierdes el teléfono sin tenerlos, no podrás volver a entrar.",
+    leaveCodesConfirm: "Cerrar",
+    leaveCodesCancel: "Volver a los códigos",
   },
 
   /** Shown for a moment after an action. */
@@ -627,6 +632,9 @@ export const es: Messages = {
     rateSaved: "Tipo de cambio guardado.",
     rateDeleted: "Tipo de cambio eliminado.",
     passwordChanged: "Contraseña cambiada. Se han cerrado las demás sesiones.",
+    twoFactorEnabled: "Verificación en dos pasos activada.",
+    twoFactorDisabled: "Verificación en dos pasos desactivada.",
+    recoveryCodesReplaced: "Códigos de recuperación sustituidos.",
   },
 
   errors: {

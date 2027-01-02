@@ -10,6 +10,11 @@ interface ModalProps {
   open: boolean;
   title: string;
   description?: string;
+  /**
+   * Always ask this before closing on Escape, on the close button or on a click
+   * on the backdrop, also without edits: for something shown only once.
+   */
+  closeWarning?: Pick<ConfirmOptions, "title" | "message" | "confirmLabel" | "cancelLabel">;
   children: ReactNode;
   onClose: () => void;
 }
@@ -46,7 +51,13 @@ function fadeOut(dialog: HTMLDialogElement, scrollTop: number) {
 }
 
 /** Content of an open {@link Modal}. */
-function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, "open">) {
+function ModalPanel({
+  title,
+  description,
+  closeWarning,
+  children,
+  onClose,
+}: Omit<ModalProps, "open">) {
   const { t } = useI18n();
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -56,7 +67,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const requestClose = () => {
-    if (edited) setConfirmDiscard(true);
+    if (edited || closeWarning) setConfirmDiscard(true);
     else onClose();
   };
 
@@ -142,6 +153,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
           message={t.common.discardMessage}
           confirmLabel={t.common.discardConfirm}
           cancelLabel={t.common.discardCancel}
+          {...closeWarning}
           danger
           onConfirm={() => {
             // This dialog closes first, or the focus would not get back to

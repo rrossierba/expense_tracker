@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
 import { MIN_PASSWORD_LENGTH } from "../../lib/password";
+import { cn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { useNotify } from "../providers/notice-provider";
@@ -14,6 +15,7 @@ import {
   TextInput,
   primaryButtonClass,
   secondaryButtonClass,
+  sectionButtonClass,
 } from "../shared/form-controls";
 import { SettingsSection } from "../shared/settings-section";
 import { Modal } from "../shared/modal";
@@ -31,7 +33,11 @@ export function PasswordSettings() {
       title={t.common.password}
       hint={needsCode ? t.password.hintWithCode : t.password.hint}
     >
-      <button type="button" className={primaryButtonClass} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={cn(primaryButtonClass, sectionButtonClass)}
+        onClick={() => setOpen(true)}
+      >
         {t.password.change}
       </button>
       {open && (

@@ -603,6 +603,11 @@ export const it = {
     copied: "Copiati",
     download: "Scarica",
     codesSaved: "Ho salvato i codici",
+    disableTitle: "Disattiva la verifica in due passaggi",
+    leaveCodesTitle: "Chiudere senza salvare i codici?",
+    leaveCodesMessage: "Non verranno più mostrati. Se perdi il telefono senza averli, non potrai più accedere.",
+    leaveCodesConfirm: "Chiudi",
+    leaveCodesCancel: "Torna ai codici",
   },
 
   /** Shown for a moment after an action. */
@@ -634,6 +639,9 @@ export const it = {
     rateSaved: "Tasso salvato.",
     rateDeleted: "Tasso eliminato.",
     passwordChanged: "Password cambiata. Le altre sessioni sono state chiuse.",
+    twoFactorEnabled: "Verifica in due passaggi attivata.",
+    twoFactorDisabled: "Verifica in due passaggi disattivata.",
+    recoveryCodesReplaced: "Codici di recupero sostituiti.",
   },
 
   errors: {

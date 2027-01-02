@@ -54,5 +54,11 @@ export const primaryButtonClass = `${buttonClass} bg-action text-on-action enabl
 /** Tailwind classes of secondary buttons (cancel, back). */
 export const secondaryButtonClass = `${buttonClass} border border-control text-ink enabled:hover:bg-panel`;
 
+/**
+ * Tailwind classes to add to the main buttons of the sections in Settings: one
+ * above the other, they have the same width, enough for the longest label.
+ */
+export const sectionButtonClass = "w-full sm:w-80";
+
 /** Tailwind classes of buttons that confirm a loss of data (delete, discard). */
 export const dangerButtonClass = `${buttonClass} bg-danger text-on-danger enabled:hover:bg-danger/90`;

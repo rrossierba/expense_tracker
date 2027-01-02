@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { cn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import type { RecoveryCodes, TwoFactorSetup, TwoFactorStatus } from "../../types/auth";
 import { ErrorState, LoadingState } from "../shared/async-state";
 import {
@@ -15,14 +17,19 @@ import {
   TextInput,
   primaryButtonClass,
   secondaryButtonClass,
+  sectionButtonClass,
 } from "../shared/form-controls";
+import { Modal } from "../shared/modal";
 import { SettingsSection } from "../shared/settings-section";
 
 const STATUS_KEY = ["two-factor-status"];
 const LOW_RECOVERY_CODES = 3;
 
-/** Step of the 2FA settings panel currently shown. */
-type Mode = "idle" | "password" | "scan" | "codes" | "disable" | "regenerate";
+/** What the dialog is open for. */
+type Action = "setup" | "disable" | "regenerate";
+
+/** Key of the requests that change the 2FA: while one runs, the dialog stays open. */
+const CHANGE_KEY = ["two-factor-change"];
 
 /** Secret split in groups of four characters, easier to type by hand. */
 function groupSecret(secret: string) {
@@ -30,44 +37,28 @@ function groupSecret(secret: string) {
 }
 
 /**
- * Two-factor authentication panel: status, setup (password, QR code, first
- * code, recovery codes), disabling and regeneration of the recovery codes. The
- * keyboard focus follows the steps.
+ * Two-factor authentication panel: its status, and the buttons that open the
+ * dialog to turn it on or off and to replace the recovery codes.
  */
 export function TwoFactorSettings() {
-  const { refreshUserProfile } = useAuth();
   const { t, errorMessage } = useI18n();
-  const queryClient = useQueryClient();
-  const [mode, setMode] = useState<Mode>("idle");
-  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-
-  // The button that opens a step disappears with the focus: without a field that
-  // takes it, the panel does
-  const panel = useRef<HTMLDivElement>(null);
-  const focusedMode = useRef(mode);
-  useEffect(() => {
-    if (focusedMode.current === mode) return;
-    focusedMode.current = mode;
-    if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
-  }, [mode]);
-
+  const [action, setAction] = useState<Action | null>(null);
   const status = useQuery<TwoFactorStatus>({
     queryKey: STATUS_KEY,
     queryFn: () => api.get<TwoFactorStatus>("/auth/2fa"),
   });
+  const buttonClass = cn(secondaryButtonClass, sectionButtonClass);
 
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-    await refreshUserProfile();
-  };
-
-  const showCodes = async (codes: string[]) => {
-    setRecoveryCodes(codes);
-    setSetup(null);
-    setMode("codes");
-    await refresh();
-  };
+  // Turned on or off, the button that opened the dialog is gone: without this
+  // the focus would go back to the top of the page
+  const controls = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !action && document.activeElement === document.body) {
+      controls.current?.focus();
+    }
+    wasOpen.current = !!action;
+  }, [action]);
 
   return (
     <SettingsSection
@@ -86,45 +77,11 @@ export function TwoFactorSettings() {
         ))
       }
     >
-      <div ref={panel} tabIndex={-1} className="outline-none">
+      <div ref={controls} tabIndex={-1} className="outline-none">
         {status.isLoading ? (
           <LoadingState label={t.common.loading} />
         ) : status.error ? (
           <ErrorState message={errorMessage(status.error)} />
-        ) : mode === "codes" ? (
-          <RecoveryCodesPanel codes={recoveryCodes} onDone={() => setMode("idle")} />
-        ) : mode === "password" ? (
-          <PasswordStep
-            onCancel={() => setMode("idle")}
-            onReady={(data) => {
-              setSetup(data);
-              setMode("scan");
-            }}
-          />
-        ) : mode === "scan" && setup ? (
-          <ScanStep
-            setup={setup}
-            onCancel={() => {
-              setSetup(null);
-              setMode("idle");
-            }}
-            onEnabled={showCodes}
-          />
-        ) : mode === "disable" ? (
-          <ConfirmStep
-            action="disable"
-            onCancel={() => setMode("idle")}
-            onDone={async () => {
-              setMode("idle");
-              await refresh();
-            }}
-          />
-        ) : mode === "regenerate" ? (
-          <ConfirmStep
-            action="regenerate"
-            onCancel={() => setMode("idle")}
-            onDone={(codes) => showCodes(codes ?? [])}
-          />
         ) : status.data?.enabled ? (
           <div className="space-y-4">
             <p
@@ -139,29 +96,119 @@ export function TwoFactorSettings() {
                 ` ${t.twoFactor.codesLow}`}
             </p>
             <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => setMode("regenerate")}
-              >
+              <button type="button" className={buttonClass} onClick={() => setAction("regenerate")}>
                 {t.twoFactor.newCodes}
               </button>
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => setMode("disable")}
-              >
+              <button type="button" className={buttonClass} onClick={() => setAction("disable")}>
                 {t.twoFactor.disable}
               </button>
             </div>
           </div>
         ) : (
-          <button type="button" className={primaryButtonClass} onClick={() => setMode("password")}>
+          <button
+            type="button"
+            className={cn(primaryButtonClass, sectionButtonClass)}
+            onClick={() => setAction("setup")}
+          >
             {t.twoFactor.start}
           </button>
         )}
       </div>
+      {action && <TwoFactorDialog action={action} onClose={() => setAction(null)} />}
     </SettingsSection>
+  );
+}
+
+/**
+ * Dialog of the 2FA. To turn it on it goes through the password, the QR code
+ * with a first code, and the recovery codes; replacing the codes ends with the
+ * new ones too. The keyboard focus follows the steps.
+ */
+function TwoFactorDialog({ action, onClose }: { action: Action; onClose: () => void }) {
+  const { refreshUserProfile } = useAuth();
+  const { t } = useI18n();
+  const notify = useNotify();
+  const queryClient = useQueryClient();
+  const isChanging = useIsMutating({ mutationKey: CHANGE_KEY }) > 0;
+  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const step = recoveryCodes ? "codes" : setup ? "scan" : "confirm";
+
+  // The button that opens a step disappears with the focus: the panel takes it
+  const panel = useRef<HTMLDivElement>(null);
+  const focusedStep = useRef(step);
+  useEffect(() => {
+    if (focusedStep.current === step) return;
+    focusedStep.current = step;
+    panel.current?.focus();
+  }, [step]);
+
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+    await refreshUserProfile();
+  };
+  const showCodes = async (codes: string[]) => {
+    setRecoveryCodes(codes);
+    await refresh();
+  };
+  const title =
+    action === "setup"
+      ? t.twoFactor.start
+      : action === "disable"
+        ? t.twoFactor.disableTitle
+        : t.twoFactor.newCodes;
+
+  return (
+    <Modal
+      open
+      title={title}
+      closeWarning={
+        recoveryCodes
+          ? {
+              title: t.twoFactor.leaveCodesTitle,
+              message: t.twoFactor.leaveCodesMessage,
+              confirmLabel: t.twoFactor.leaveCodesConfirm,
+              cancelLabel: t.twoFactor.leaveCodesCancel,
+            }
+          : undefined
+      }
+      // Closing would hide the outcome of a request already sent, and the codes
+      onClose={() => {
+        if (!isChanging) onClose();
+      }}
+    >
+      <div ref={panel} tabIndex={-1} className="outline-none">
+        {recoveryCodes ? (
+          <RecoveryCodesPanel
+            codes={recoveryCodes}
+            onDone={() => {
+              onClose();
+              notify(
+                action === "setup" ? t.notices.twoFactorEnabled : t.notices.recoveryCodesReplaced
+              );
+            }}
+          />
+        ) : setup ? (
+          <ScanStep setup={setup} onCancel={onClose} onEnabled={showCodes} />
+        ) : action === "setup" ? (
+          <PasswordStep onCancel={onClose} onReady={setSetup} />
+        ) : (
+          <ConfirmStep
+            action={action}
+            onCancel={onClose}
+            onDone={async (codes) => {
+              if (codes) {
+                await showCodes(codes);
+                return;
+              }
+              await refresh();
+              onClose();
+              notify(t.notices.twoFactorDisabled);
+            }}
+          />
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -176,6 +223,7 @@ function PasswordStep({
   const { t, errorMessage } = useI18n();
   const [password, setPassword] = useState("");
   const start = useMutation({
+    mutationKey: CHANGE_KEY,
     mutationFn: () => api.post<TwoFactorSetup>("/auth/2fa/setup", { password }),
     onSuccess: onReady,
   });
@@ -186,12 +234,11 @@ function PasswordStep({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <Field label={t.twoFactor.confirmPassword} htmlFor="two-factor-password">
         <TextInput
           id="two-factor-password"
           type="password"
-          autoFocus
           autoComplete="current-password"
           required
           value={password}
@@ -199,12 +246,12 @@ function PasswordStep({
         />
       </Field>
       <FormError message={start.error ? errorMessage(start.error) : null} />
-      <div className="flex gap-3">
+      <div className="flex flex-wrap justify-end gap-3 pt-2">
+        <button type="button" className={secondaryButtonClass} disabled={start.isPending} onClick={onCancel}>
+          {t.common.cancel}
+        </button>
         <button type="submit" className={primaryButtonClass} disabled={start.isPending}>
           {t.twoFactor.continue}
-        </button>
-        <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -227,6 +274,7 @@ function ScanStep({
   const { t, errorMessage } = useI18n();
   const [code, setCode] = useState("");
   const enable = useMutation({
+    mutationKey: CHANGE_KEY,
     mutationFn: () => api.post<RecoveryCodes>("/auth/2fa/enable", { code }),
     onSuccess: (data) => onEnabled(data.recovery_codes),
   });
@@ -258,7 +306,7 @@ function ScanStep({
         <p className="rounded-lg bg-panel px-3 py-2 font-mono text-sm tracking-wider text-ink break-all">
           {groupSecret(setup.secret)}
         </p>
-        <form onSubmit={handleSubmit} className="max-w-xs space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <Field label={t.twoFactor.appCode} htmlFor="two-factor-enable-code">
             <TextInput
               id="two-factor-enable-code"
@@ -273,12 +321,12 @@ function ScanStep({
             />
           </Field>
           <FormError message={enable.error ? errorMessage(enable.error) : null} />
-          <div className="flex gap-3">
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <button type="button" className={secondaryButtonClass} disabled={enable.isPending} onClick={onCancel}>
+              {t.common.cancel}
+            </button>
             <button type="submit" className={primaryButtonClass} disabled={enable.isPending}>
               {t.twoFactor.enable}
-            </button>
-            <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-              {t.common.cancel}
             </button>
           </div>
         </form>
@@ -304,6 +352,7 @@ function ConfirmStep({
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const confirm = useMutation({
+    mutationKey: CHANGE_KEY,
     mutationFn: async () => {
       if (action === "disable") {
         await api.post("/auth/2fa/disable", { password, code });
@@ -321,7 +370,7 @@ function ConfirmStep({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="max-w-sm space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <p className="text-sm text-muted">
         {action === "disable"
           ? t.twoFactor.disableHint
@@ -331,7 +380,6 @@ function ConfirmStep({
         <TextInput
           id="two-factor-confirm-password"
           type="password"
-          autoFocus
           autoComplete="current-password"
           required
           value={password}
@@ -349,12 +397,12 @@ function ConfirmStep({
         />
       </Field>
       <FormError message={confirm.error ? errorMessage(confirm.error) : null} />
-      <div className="flex gap-3">
+      <div className="flex flex-wrap justify-end gap-3 pt-2">
+        <button type="button" className={secondaryButtonClass} disabled={confirm.isPending} onClick={onCancel}>
+          {t.common.cancel}
+        </button>
         <button type="submit" className={primaryButtonClass} disabled={confirm.isPending}>
           {action === "disable" ? t.twoFactor.disable : t.twoFactor.regenerate}
-        </button>
-        <button type="button" className={secondaryButtonClass} onClick={onCancel}>
-          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -386,12 +434,12 @@ function RecoveryCodesPanel({ codes, onDone }: { codes: string[]; onDone: () => 
       <div className="rounded-md bg-warning/10 p-4 text-sm text-warning">
         {t.twoFactor.saveCodes}
       </div>
-      <ul className="grid grid-cols-2 gap-2 rounded-md bg-panel p-4 font-mono text-sm text-ink sm:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-2 rounded-md bg-panel p-4 font-mono text-sm text-ink">
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
       </ul>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap justify-end gap-3 pt-2">
         <button type="button" className={secondaryButtonClass} onClick={copy}>
           <Copy className="mr-2 inline h-4 w-4" />
           {copied ? t.twoFactor.copied : t.twoFactor.copy}
