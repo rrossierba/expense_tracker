@@ -3,13 +3,20 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
-import { api } from "../../lib/api-client";
+import {
+  allAccountsQuery,
+  latestTransactionQuery,
+  selectableAccounts,
+  startingAccountId,
+} from "../../lib/accounts";
+import { ApiClientError, api } from "../../lib/api-client";
+import { allCategoriesQuery, selectableCategories } from "../../lib/categories";
+import { useKnownRate } from "../../lib/exchange-rates";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
-import { dueOccurrences } from "../../lib/recurrence";
+import { dueOccurrences, toConfirm } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
-import type { Account } from "../../types/account";
-import type { Category } from "../../types/category";
 import type {
+  OccurrencePayload,
   RecurrenceFrequency,
   RecurringTransaction,
   RecurringTransactionCreatePayload,
@@ -18,6 +25,7 @@ import type {
 } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -30,6 +38,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { OccurrenceDialog } from "./occurrence-dialog";
 
 // Queries that change when a recurring item changes or creates a transaction
 const CHANGED_KEYS = [["recurring"], ...MOVEMENT_KEYS];
@@ -47,22 +56,22 @@ export default function RecurringPage() {
   const { user } = useAuth();
   const { t, errorMessage, formatCurrency, formatDate } = useI18n();
   const queryClient = useQueryClient();
-  const typeLabels: Record<TransactionType, string> = {
-    ...t.transactionTypes,
-    EXPENSE: t.recurring.expense,
-  };
   const { confirm, confirmDialog } = useConfirm();
+  const notify = useNotify();
   const today = todayIn(user?.timezone);
 
   const [open, setOpen] = useState(false);
   // Item in the form, or null for a new one
   const [editing, setEditing] = useState<RecurringTransaction | null>(null);
+  // Item whose due occurrence is being recorded
+  const [confirming, setConfirming] = useState<RecurringTransaction | null>(null);
   const [type, setType] = useState<TransactionType>("EXPENSE");
   const [accountId, setAccountId] = useState("");
   const [destinationAccountId, setDestinationAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
-  const [exchangeRate, setExchangeRate] = useState("1");
+  // Null until there is a rate typed or saved: the known one is then suggested
+  const [typedRate, setTypedRate] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("MONTHLY");
   // Start date of a new item, next date of an existing one
   const [startDate, setStartDate] = useState(today);
@@ -75,14 +84,9 @@ export default function RecurringPage() {
     queryKey: ["recurring"],
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
-  const accountsQuery = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const accountsQuery = useQuery(allAccountsQuery);
+  const latestQuery = useQuery(latestTransactionQuery);
+  const categoriesQuery = useQuery(allCategoriesQuery);
 
   const accountsById = useMemo(
     () => new Map((accountsQuery.data ?? []).map((account) => [account.id, account])),
@@ -93,12 +97,18 @@ export default function RecurringPage() {
     [categoriesQuery.data]
   );
 
+  /** Refresh the lists, then say what was done. */
+  const refreshAndNotify = (notice: string) => async () => {
+    await refresh();
+    notify(notice);
+  };
   const refresh = () =>
     Promise.all(CHANGED_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const closeForm = async () => {
     await refresh();
     setOpen(false);
+    notify(t.notices.recurringSaved);
   };
   const createItem = useMutation({
     mutationFn: (payload: RecurringTransactionCreatePayload) =>
@@ -111,22 +121,30 @@ export default function RecurringPage() {
     onSuccess: closeForm,
   });
   const saveItem = editing ? updateItem : createItem;
-  const confirmItem = useMutation({
-    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/confirm`),
-    onSuccess: refresh,
-  });
+  // Handled or moved elsewhere in the meantime: show the current one
+  const refreshIfChanged = async (error: Error) => {
+    if (error instanceof ApiClientError && error.status === 409) await refresh();
+  };
   const skipItem = useMutation({
-    mutationFn: (id: string) => api.post(`/recurring-transactions/${id}/skip`),
-    onSuccess: refresh,
+    mutationFn: (item: RecurringTransaction) => {
+      // The date tells the backend which occurrence the user was looking at
+      const payload: OccurrencePayload = { due_date: item.next_execution_date };
+      return api.post(`/recurring-transactions/${item.id}/skip`, payload);
+    },
+    onSuccess: refreshAndNotify(t.notices.occurrenceSkipped),
+    onError: refreshIfChanged,
   });
   const toggleItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.patch(`/recurring-transactions/${item.id}`, { is_active: !item.is_active }),
-    onSuccess: refresh,
+    onSuccess: async (_, item) => {
+      await refresh();
+      notify(item.is_active ? t.notices.recurringPaused : t.notices.recurringResumed);
+    },
   });
   const deleteItem = useMutation({
     mutationFn: (id: string) => api.delete(`/recurring-transactions/${id}`),
-    onSuccess: refresh,
+    onSuccess: refreshAndNotify(t.notices.recurringDeleted),
   });
 
   const sourceCurrency = accountsById.get(accountId)?.currency;
@@ -136,19 +154,33 @@ export default function RecurringPage() {
     !!sourceCurrency &&
     !!destinationCurrency &&
     sourceCurrency !== destinationCurrency;
-  const availableCategories = (categoriesQuery.data ?? []).filter(
-    (category) => category.type === (type === "INCOME" ? "INCOME" : "EXPENSE")
+  const knownRate = useKnownRate(
+    open && needsExchangeRate && typedRate === null ? sourceCurrency : undefined,
+    destinationCurrency,
+    today
+  );
+  const exchangeRate = typedRate ?? (knownRate ? String(Number(knownRate.rate)) : "");
+  const availableAccounts = selectableAccounts(accountsQuery.data ?? [], editing);
+  const availableCategories = selectableCategories(
+    categoriesQuery.data ?? [],
+    type === "INCOME" ? "INCOME" : "EXPENSE",
+    editing?.category_id
   );
 
   const openForm = (item: RecurringTransaction | null) => {
     setEditing(item);
     setType(item?.type ?? "EXPENSE");
-    setAccountId(item?.account_id ?? accountsQuery.data?.[0]?.id ?? "");
+    setAccountId(item?.account_id ?? startingAccountId(accountsQuery.data ?? [], latestQuery.data) ?? "");
     setDestinationAccountId(item?.destination_account_id ?? "");
     setCategoryId(item?.category_id ?? "");
     setAmount(item ? String(item.amount) : "");
-    // Number() drops the trailing zeros
-    setExchangeRate(String(Number(item?.exchange_rate ?? 1)));
+    setTypedRate(
+      item?.type === "TRANSFER" &&
+        accountsById.get(item.account_id)?.currency !==
+          accountsById.get(item.destination_account_id ?? "")?.currency
+        ? String(Number(item.exchange_rate)) // Number() drops the trailing zeros
+        : null
+    );
     setFrequency(item?.frequency ?? "MONTHLY");
     setStartDate(item?.next_execution_date ?? today);
     setEndDate(item?.end_date ?? "");
@@ -269,7 +301,7 @@ export default function RecurringPage() {
     item.payee ||
     item.description ||
     categoriesById.get(item.category_id ?? "")?.name ||
-    typeLabels[item.type];
+    t.transactionTypes[item.type];
 
   const handleToggle = (item: RecurringTransaction) => {
     if (item.is_active || !item.auto_create || item.next_execution_date >= today) {
@@ -302,7 +334,7 @@ export default function RecurringPage() {
       message: t.recurring.skipMessage(itemLabel(item), formatDate(item.next_execution_date)),
       confirmLabel: t.recurring.skipConfirm,
       danger: true,
-      onConfirm: () => skipItem.mutateAsync(item.id),
+      onConfirm: () => skipItem.mutateAsync(item),
     });
   const askDelete = (item: RecurringTransaction) =>
     confirm({
@@ -314,20 +346,16 @@ export default function RecurringPage() {
     });
 
   /** Due, and waiting for the user to confirm or skip it. */
-  const needsConfirmation = (item: RecurringTransaction) =>
-    item.is_active && !item.auto_create && item.next_execution_date <= today;
+  const needsConfirmation = (item: RecurringTransaction) => toConfirm(item, today) > 0;
   const nextDateText = (item: RecurringTransaction) => {
     if (item.is_active) return formatDate(item.next_execution_date);
     return isFinished(item) ? t.recurring.finished : t.recurring.paused;
   };
   const amountText = (item: RecurringTransaction) =>
-    formatCurrency(
-      item.amount,
-      accountsById.get(item.account_id)?.currency ?? user?.base_currency ?? "EUR"
-    );
-  const toConfirmBadge = (
+    formatCurrency(item.amount, accountsById.get(item.account_id)?.currency);
+  const toConfirmBadge = (item: RecurringTransaction) => (
     <span className="whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
-      {t.recurring.toConfirm}
+      {t.recurring.toConfirm(toConfirm(item, today))}
     </span>
   );
   const renderActions = (item: RecurringTransaction) => (
@@ -336,15 +364,17 @@ export default function RecurringPage() {
         <>
           <button
             title={t.recurring.confirm}
-            onClick={() => confirmItem.mutate(item.id)}
-            className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors hover:bg-action/10"
+            disabled={skipItem.isPending}
+            onClick={() => setConfirming(item)}
+            className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors enabled:hover:bg-action/10 disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
           </button>
           <button
             title={t.recurring.skip}
+            disabled={skipItem.isPending}
             onClick={() => askSkip(item)}
-            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel"
+            className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-panel disabled:opacity-50"
           >
             <SkipForward className="h-4 w-4" />
           </button>
@@ -377,7 +407,7 @@ export default function RecurringPage() {
   );
 
   const items = recurringQuery.data ?? [];
-  const actionError = [confirmItem, skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
+  const actionError = [skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
 
   return (
     <div className="space-y-8">
@@ -394,7 +424,7 @@ export default function RecurringPage() {
 
       <FormError message={actionError ? errorMessage(actionError) : null} />
 
-      {recurringQuery.isLoading ? (
+      {recurringQuery.isLoading || accountsQuery.isPending ? (
         <LoadingState />
       ) : recurringQuery.error ? (
         <ErrorState message={errorMessage(recurringQuery.error)} />
@@ -409,13 +439,13 @@ export default function RecurringPage() {
           {/* The columns do not fit on narrow screens: one block for each item */}
           <ul className="divide-y divide-line border-y border-line text-[15px] xl:hidden">
             {items.map((item) => (
-              <li key={item.id} className={cn("py-3", !item.is_active && "opacity-50")}>
+              <li key={item.id} className={cn("py-3", !item.is_active && "text-muted")}>
                 <div className="flex items-baseline justify-between gap-4">
-                  <p className="min-w-0 font-semibold text-ink wrap-anywhere">{itemLabel(item)}</p>
+                  <p className="min-w-0 font-semibold wrap-anywhere">{itemLabel(item)}</p>
                   <p className="shrink-0 font-semibold tabular-nums">{amountText(item)}</p>
                 </div>
                 <p className="text-sm text-muted wrap-anywhere">
-                  {typeLabels[item.type]} ·{" "}
+                  {t.transactionTypes[item.type]} ·{" "}
                   {accountsById.get(item.account_id)?.name ?? t.common.unknownAccount}
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -425,7 +455,7 @@ export default function RecurringPage() {
                     </p>
                     <p>
                       {needsConfirmation(item)
-                        ? toConfirmBadge
+                        ? toConfirmBadge(item)
                         : item.auto_create
                           ? t.recurring.automatic
                           : t.recurring.withConfirmation}
@@ -452,17 +482,17 @@ export default function RecurringPage() {
                 {items.map((item) => {
                   const account = accountsById.get(item.account_id);
                   return (
-                    <tr key={item.id} className={item.is_active ? "" : "opacity-50"}>
+                    <tr key={item.id} className={item.is_active ? "" : "text-muted"}>
                       <td className="py-3 pr-5">
-                        <p className="font-semibold text-ink">{itemLabel(item)}</p>
+                        <p className="font-semibold">{itemLabel(item)}</p>
                         <p className="text-sm text-muted">
-                          {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
+                          {t.transactionTypes[item.type]} · {account?.name ?? t.common.unknownAccount}
                         </p>
                       </td>
                       <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
                       <td className="py-3 pr-5 text-muted">
                         {nextDateText(item)}
-                        {needsConfirmation(item) && <span className="ml-2">{toConfirmBadge}</span>}
+                        {needsConfirmation(item) && <span className="ml-2">{toConfirmBadge(item)}</span>}
                       </td>
                       <td className="py-3 pr-5 text-muted">
                         {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
@@ -487,8 +517,8 @@ export default function RecurringPage() {
         onClose={() => setOpen(false)}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-3 gap-2">
-            {(Object.entries(typeLabels) as [TransactionType, string][]).map(([value, label]) => (
+          <div className="flex gap-2">
+            {(Object.entries(t.transactionTypes) as [TransactionType, string][]).map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -497,7 +527,12 @@ export default function RecurringPage() {
                   setType(value);
                   setCategoryId("");
                 }}
-                className={type === value ? primaryButtonClass : secondaryButtonClass}
+                aria-pressed={type === value}
+                className={cn(
+                  type === value ? primaryButtonClass : secondaryButtonClass,
+                  // As wide as its label, or the longest would not fit on narrow phones
+                  "flex-auto px-2! text-sm!"
+                )}
               >
                 {label}
               </button>
@@ -509,10 +544,13 @@ export default function RecurringPage() {
                 id="recurring-account"
                 required
                 value={accountId}
-                onChange={(event) => setAccountId(event.target.value)}
+                onChange={(event) => {
+                  setAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
-                {(accountsQuery.data ?? []).map((account) => (
+                {availableAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name} ({account.currency})
                   </option>
@@ -538,10 +576,13 @@ export default function RecurringPage() {
                 id="recurring-destination"
                 required
                 value={destinationAccountId}
-                onChange={(event) => setDestinationAccountId(event.target.value)}
+                onChange={(event) => {
+                  setDestinationAccountId(event.target.value);
+                  setTypedRate(null);
+                }}
               >
                 <option value="">{t.transactionForm.selectAccount}</option>
-                {(accountsQuery.data ?? [])
+                {availableAccounts
                   .filter((account) => account.id !== accountId)
                   .map((account) => (
                     <option key={account.id} value={account.id}>
@@ -560,7 +601,9 @@ export default function RecurringPage() {
                 <option value="">{t.common.uncategorized}</option>
                 {availableCategories.map((category) => (
                   <option key={category.id} value={category.id}>
-                    {category.name}
+                    {category.is_archived
+                      ? t.categories.archivedName(category.name)
+                      : category.name}
                   </option>
                 ))}
               </SelectInput>
@@ -570,6 +613,14 @@ export default function RecurringPage() {
             <Field
               label={t.transactionForm.exchangeRate(sourceCurrency, destinationCurrency)}
               htmlFor="recurring-exchange-rate"
+              hint={
+                knownRate?.rate_date
+                  ? t.transactionForm.suggestedRate(
+                      knownRate.source === "MANUAL" ? t.settings.manual : t.settings.ecb,
+                      formatDate(knownRate.rate_date)
+                    )
+                  : undefined
+              }
             >
               <TextInput
                 id="recurring-exchange-rate"
@@ -579,7 +630,7 @@ export default function RecurringPage() {
                 min="0.0000000001"
                 step="0.0000000001"
                 value={exchangeRate}
-                onChange={(event) => setExchangeRate(event.target.value)}
+                onChange={(event) => setTypedRate(event.target.value)}
               />
             </Field>
           )}
@@ -671,6 +722,21 @@ export default function RecurringPage() {
           </div>
         </form>
       </Modal>
+
+      {confirming && (
+        <OccurrenceDialog
+          item={confirming}
+          name={itemLabel(confirming)}
+          currency={accountsById.get(confirming.account_id)?.currency}
+          onClose={() => setConfirming(null)}
+          onConfirmed={async () => {
+            await refresh();
+            setConfirming(null);
+            notify(t.notices.occurrenceConfirmed);
+          }}
+          onError={refreshIfChanged}
+        />
+      )}
 
       {confirmDialog}
     </div>

@@ -267,13 +267,15 @@ Other protections:
 - Security events are logged as one JSON line each on the `src.security`
   logger (`backend/src/core/security_log.py`): logins (failed, with the
   reason, and successful), registrations, logouts, `429` responses, reused
-  refresh tokens, CSRF rejections, password changes, 2FA codes (failed, or
+  refresh tokens, CSRF rejections, password changes and resets, deleted
+  accounts, 2FA codes (failed, or
   accepted with the factor used), enabling or disabling 2FA and new recovery
   codes. Each line has the user id when known and the client IP. Passwords,
   codes and tokens are never logged: only an allowlist of fields is accepted,
   and emails of unknown accounts appear as a keyed hash (`email_hash`). Lines
   at `WARNING` are the ones to watch: failures, a reused rotated token (likely
-  theft), a recovery code used, a password changed, 2FA disabled. In
+  theft), a recovery code used, a password changed or reset, an account
+  deleted, 2FA disabled. In
   development `DEBUG=true` also turns on SQLAlchemy's query log, which hides
   the query parameters.
 
@@ -291,8 +293,26 @@ the server.
 needs the current password and, with 2FA enabled, a code; wrong attempts are
 limited per user, separately from the codes at login, so whoever stole only
 the password cannot stop the owner from changing it. Every other session
-of the user is logged out, the current one stays open. There is no password
-reset by email: the app sends no email.
+of the user is logged out, the current one stays open.
+
+There is no password reset by email: the app sends no email. Whoever runs the
+server can set a new password for a user, typed twice and never shown. It logs
+out every session of the user and leaves 2FA as it is:
+
+```bash
+docker compose -f compose.prod.yaml --env-file .env.prod exec backend \
+  python -m src.modules.auth.reset_password user@example.com
+```
+
+In development, from `backend/`: `uv run python -m
+src.modules.auth.reset_password user@example.com`.
+
+### Account deletion
+
+`POST /api/v1/auth/delete-account` (Settings > Delete account) deletes the user
+and all their data at once, and cannot be undone. It needs the password and,
+with 2FA enabled, a code. Copies in database backups last as long as the
+backups. The security log keeps the id of the deleted user, not their data.
 
 ### Two-factor authentication
 
@@ -347,20 +367,29 @@ surface as frontend type-checking errors.
   about 60 MB in the database), and from manual rates entered in *Settings*,
   which take precedence from their date on. Income and expenses use the rate of
   their day, balances today's rate. A currency without any rate is left out of
-  the totals and listed in `unconverted_currencies`.
+  the totals and listed in `unconverted_currencies`. Budgets and savings goals
+  are amounts in the base currency: changing it converts them at today's rate,
+  and is refused if there are some and the rate is unknown.
 - **Transfers across currencies** carry an `exchange_rate`: the destination
-  account receives `amount × exchange_rate`. Between accounts in the same
-  currency, and for income and expenses, the rate must be 1.
+  account receives `amount × exchange_rate`. The form suggests the rate of the
+  day of the transfer (`GET /exchange-rates/pair`), or none if it is unknown.
+  Between accounts in the same currency, and for income and expenses, the rate
+  must be 1.
 - **Periods** (current month, budget month or year, monthly trend) start at
   midnight in the user's time zone, set in *Settings*.
+- **Planned transactions**, dated after today, do not count yet in balances,
+  totals and budgets: until their day the dashboard and the transactions show
+  them as upcoming.
 - **Subcategories** count towards their parent category in budgets, in the
   category breakdown and when filtering transactions.
 - **Recurring transactions** with `auto_create` are created by a background job
   every hour (`RECURRING_TRANSACTIONS_ENABLED`), catching up missed
   occurrences; the others wait in *Recurring* for the user to confirm or skip
-  them. Monthly items keep their day (31 January, 28 February, 31 March).
-  Edits apply from the next occurrence on; a new next date or frequency
-  restarts the count from that date.
+  them. The amount and the day can be corrected while confirming, for that
+  occurrence only. Both requests carry the `due_date` of the occurrence, so repeating one
+  gives a 409 instead of handling the next occurrence. Monthly items keep their
+  day (31 January, 28 February, 31 March). Edits apply from the next occurrence
+  on; a new next date or frequency restarts the count from that date.
 
 ## Languages
 
@@ -399,7 +428,8 @@ The page of an account exports its transactions to an `.xlsx` file and imports
 them from one with the same columns (`backend/src/modules/transaction_files/`).
 Only `Date`, `Type` and `Amount` are required; the page also offers an empty
 template with drop-down lists. The names of columns and types are in the
-user's language, and a file in any of the three can be imported.
+user's language, and a file in any of the three can be imported. Italian files
+exported when expenses were called `Uscita` instead of `Spesa` are still read.
 
 - **Nothing is recorded before the confirmation.** The preview shows the rows
   with errors, which are left out, and the probable duplicates (same day, type,

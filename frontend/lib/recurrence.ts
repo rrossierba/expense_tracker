@@ -1,4 +1,4 @@
-import type { RecurrenceFrequency } from "../types/transaction";
+import type { RecurrenceFrequency, RecurringTransaction } from "../types/transaction";
 
 /**
  * The `index`-th occurrence (0 is the start date), in UTC. Same rule as the
@@ -19,8 +19,8 @@ function occurrence(start: string, frequency: RecurrenceFrequency, index: number
 }
 
 /**
- * How many movements the backend creates right away for an active automatic
- * item: one for each occurrence from `next` to `today`, both included.
+ * How many occurrences of an active item are due: the ones from `next` to
+ * `today`, both included. The backend records them right away if it is automatic.
  *
  * All dates are `YYYY-MM-DD`, and `next` is not after `end`: the backend
  * refuses to activate a finished item.
@@ -36,4 +36,18 @@ export function dueOccurrences(
     if (date > today || (item.end !== null && date > item.end)) return count;
     if (date > item.next) count += 1;
   }
+}
+
+/** How many occurrences of `item` up to `today` wait for the user to confirm or skip them. */
+export function toConfirm(item: RecurringTransaction, today: string): number {
+  if (!item.is_active || item.auto_create) return 0;
+  return dueOccurrences(
+    {
+      start: item.start_date,
+      next: item.next_execution_date,
+      end: item.end_date ?? null,
+      frequency: item.frequency,
+    },
+    today
+  );
 }

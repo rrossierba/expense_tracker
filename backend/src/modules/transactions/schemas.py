@@ -7,7 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.core.periods import InputDate, InputDateTime
-from src.core.schemas import InputModel, PartialUpdate
+from src.core.schemas import ConvertedTotals, InputModel, PartialUpdate
 from src.modules.categories.schemas import TagResponse
 from src.modules.transactions.models import RecurrenceFrequency, TransactionType
 
@@ -79,6 +79,20 @@ class TransactionUpdate(PartialUpdate):
     receipt_url: str | None = Field(default=None, max_length=500)
     is_cleared: bool | None = None
     tag_ids: list[uuid.UUID] | None = None
+
+
+class TransactionTotalsResponse(ConvertedTotals):
+    """All the transactions that match some filters, whatever the page shown.
+
+    Transfers are counted, but they are neither income nor expenses. Income and
+    expenses dated after today are only in the upcoming totals.
+    """
+
+    count: int
+    total_income: Decimal
+    total_expense: Decimal
+    upcoming_income: Decimal
+    upcoming_expense: Decimal
 
 
 class TransactionResponse(TransactionBase):
@@ -175,6 +189,32 @@ class RecurringTransactionUpdate(PartialUpdate):
     end_date: InputDate | None = None
     auto_create: bool | None = None
     is_active: bool | None = None
+
+
+class OccurrenceAction(BaseModel):
+    """The occurrence that the user confirms or skips."""
+
+    due_date: InputDate = Field(
+        description=(
+            "next_execution_date as shown to the user: if it has changed since, "
+            "the request is refused instead of acting on another occurrence"
+        )
+    )
+
+
+class OccurrenceConfirm(OccurrenceAction):
+    """The occurrence to record, with what differs from the recurring transaction."""
+
+    amount: Decimal | None = Field(
+        default=None,
+        gt=0,
+        max_digits=14,
+        decimal_places=2,
+        description="Amount of this occurrence only; by default the usual one",
+    )
+    transaction_date: InputDate | None = Field(
+        default=None, description="Day of the transaction; by default due_date"
+    )
 
 
 class RecurringTransactionResponse(RecurringTransactionBase):

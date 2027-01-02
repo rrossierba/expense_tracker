@@ -35,6 +35,9 @@ export const it = {
     baseCurrency: "Valuta di riferimento",
     account: "Conto",
     category: "Categoria",
+    tags: "Tag",
+    restore: "Ripristina",
+    restoreNamed: (name: string) => `Ripristina ${name}`,
     email: "Email",
     password: "Password",
     allExpenses: "Tutte le spese",
@@ -51,6 +54,7 @@ export const it = {
   },
 
   nav: {
+    skipToContent: "Vai al contenuto",
     label: "Sezioni",
     menu: "Menu",
     dashboard: "Dashboard",
@@ -64,6 +68,15 @@ export const it = {
     user: "Utente",
     currency: (code: string) => `Valuta: ${code}`,
     logout: "Esci",
+    logoutError: "Non è stato possibile uscire: la sessione è ancora aperta. Riprova.",
+  },
+
+  errorPages: {
+    notFoundTitle: "Pagina non trovata",
+    notFoundDescription: "L'indirizzo non è corretto, o la pagina non esiste più.",
+    backToDashboard: "Vai alla Dashboard",
+    errorTitle: "Qualcosa non ha funzionato",
+    errorDescription: "La pagina non si è caricata. Riprova tra poco.",
   },
 
   auth: {
@@ -87,9 +100,16 @@ export const it = {
     useAppCode: "Usa il codice dell'app",
     useRecoveryCode: "Non hai l'app? Usa un codice di recupero",
     backToLogin: "Torna all'accesso",
+    expiredTitle: "Sessione scaduta",
+    expiredIntro: (email: string) =>
+      `Accedi di nuovo come ${email}: ritroverai ciò che stavi scrivendo.`,
+    leaveTitle: "Uscire senza salvare?",
+    leaveMessage: "Ciò che stavi scrivendo andrà perso.",
+    leaveConfirm: "Esci senza salvare",
     registerTitle: "Crea il tuo Account",
     registerIntro: "Inizia a gestire le tue finanze personali in modo intelligente",
-    passwordWithMin: (min: number) => `Password (min. ${min} caratteri)`,
+    passwordRules: (min: number) =>
+      `Almeno ${min} caratteri. Non sono ammesse le password più comuni né la tua email.`,
     confirmPassword: "Conferma Password",
     passwordTooShort: (min: number) => `La password deve contenere almeno ${min} caratteri`,
     passwordMismatch: "Le password non coincidono",
@@ -108,7 +128,7 @@ export const it = {
   },
 
   transactionTypes: {
-    EXPENSE: "Uscita",
+    EXPENSE: "Spesa",
     INCOME: "Entrata",
     TRANSFER: "Trasferimento",
   },
@@ -125,12 +145,20 @@ export const it = {
     emptyTitle: "Nessun conto configurato",
     emptyDescription:
       "Crea il primo conto per iniziare a registrare movimenti e monitorare il patrimonio.",
+    edit: "Modifica conto",
+    editNamed: (name: string) => `Modifica ${name}`,
+    editTitle: "Modifica il conto",
+    editDescription:
+      "La valuta non si può cambiare: ne dipendono i movimenti già registrati.",
+    archivedTitle: "Conti archiviati",
+    archivedHint: "Non contano nel saldo complessivo. I loro movimenti restano negli elenchi.",
     archive: "Archivia conto",
     archiveNamed: (name: string) => `Archivia ${name}`,
     archiveTitle: "Archiviare il conto?",
     archiveMessage: (name: string) =>
-      `“${name}” uscirà dall'elenco e dal saldo complessivo; i suoi movimenti restano. Dall'app non si può ripristinare. Eventuali ricorrenze collegate restano attive: se non servono più, mettile in pausa.`,
+      `“${name}” uscirà dall'elenco e dal saldo complessivo; i suoi movimenti restano. Potrai ripristinarlo dall'elenco dei conti archiviati. Eventuali ricorrenze collegate restano attive: se non servono più, mettile in pausa.`,
     initialBalance: "Saldo iniziale",
+    newBalance: (before: string, after: string) => `Il saldo attuale passa da ${before} a ${after}.`,
     addTitle: "Aggiungi un conto",
     addDescription:
       "Inserisci il saldo reale di partenza: i movimenti successivi lo aggiorneranno automaticamente.",
@@ -173,10 +201,13 @@ export const it = {
     search: "Cerca in tutti i mesi",
     filters: (active: number) => (active ? `Filtri (${active})` : "Filtri"),
     allTypes: "Tutti i tipi",
-    expenses: "Uscite",
+    expenses: "Spese",
     transfers: "Trasferimenti",
     allAccounts: "Tutti i conti",
     allCategories: "Tutte le categorie",
+    allTags: "Tutti i tag",
+    archivedAccounts: "Archiviati",
+    archivedCategories: "Archiviate",
     firstShown: (count: number) => `Mostrati i primi ${count} movimenti.`,
     found: (count: number) =>
       count === 1 ? "1 movimento trovato." : `${count} movimenti trovati.`,
@@ -186,6 +217,9 @@ export const it = {
     emptyTitle: "Nessun movimento in questo mese",
     emptyDescription:
       "Registra un'entrata, una spesa o un trasferimento, oppure scegli un altro mese.",
+    previousMonth: "Mese precedente",
+    nextMonth: "Mese successivo",
+    year: "Anno",
     months: "Mesi, con le spese di ognuno",
     spentAmount: (amount: string) => `${amount} spesi`,
   },
@@ -196,6 +230,7 @@ export const it = {
     destination: "Conto di destinazione",
     selectAccount: "Seleziona il conto",
     exchangeRate: (from: string, to: string) => `Tasso di cambio (1 ${from} = ? ${to})`,
+    suggestedRate: (source: string, date: string) => `Tasso proposto: ${source}, ${date}`,
     received: (amount: string) => `Il conto di destinazione riceverà ${amount}`,
     dateTime: "Data e ora",
     payer: "Provenienza",
@@ -242,6 +277,11 @@ export const it = {
         ? "Hai 1 movimento ricorrente da confermare."
         : `Hai ${count} movimenti ricorrenti da confermare.`,
     toRecurring: "Vai ai ricorrenti",
+    exceededBudgets: (budgets: { name: string; over: string }[]) =>
+      budgets.length === 1
+        ? `Budget superato: ${budgets[0].name}, di ${budgets[0].over}.`
+        : `${budgets.length} budget superati: ${budgets.map(({ name, over }) => `${name} (${over})`).join(", ")}.`,
+    toBudgets: "Vai ai budget",
     missingRates: (currencies: string, base: string) =>
       `Manca il tasso di cambio per ${currencies}: questi importi non sono inclusi nei totali in ${base}.`,
     addRate: "Aggiungi un tasso nelle impostazioni",
@@ -297,16 +337,16 @@ export const it = {
     trend: "Andamento ultimi 12 mesi",
     noDataTitle: "Dati insufficienti",
     noDataDescription: "Lo storico comparirà dopo aver registrato i primi movimenti.",
-    expenses: "Uscite",
+    expenses: "Spese",
     noExpensesTitle: "Nessuna spesa",
-    noExpensesDescription: "Registra qualche uscita per vedere la distribuzione.",
+    noExpensesDescription: "Registra qualche spesa per vedere la distribuzione.",
     byCategory: "Dettaglio per categoria",
     byCategoryHint: "Categorie ordinate per incidenza sulla spesa del mese.",
     month: "Mese",
     saved: "Risparmio",
     months: "Mesi, si scorrono con le frecce",
     monthSummary: (month: string, income: string, expenses: string, saved: string) =>
-      `${month}: entrate ${income}, uscite ${expenses}, risparmio ${saved}`,
+      `${month}: entrate ${income}, spese ${expenses}, risparmio ${saved}`,
   },
 
   budgets: {
@@ -368,17 +408,35 @@ export const it = {
     description:
       "Dai una struttura ai movimenti per ottenere analisi più leggibili e ricerche immediate.",
     categories: "Categorie",
-    categoriesHint: "Classifica entrate e uscite.",
+    categoriesHint: "Classifica entrate e spese.",
     addCategory: "Categoria",
     emptyTitle: "Nessuna categoria",
     emptyDescription: "Crea categorie personali per organizzare i movimenti.",
     system: "predefinita",
     personal: "personale",
+    createBase: "Crea categorie di base",
+    baseNames: {
+      groceries: "Spesa alimentare",
+      home: "Casa",
+      transport: "Trasporti",
+      eatingOut: "Ristoranti",
+      health: "Salute",
+      leisure: "Svago",
+      salary: "Stipendio",
+      otherIncome: "Altre entrate",
+    },
+    edit: "Modifica",
+    editNamed: (name: string) => `Modifica ${name}`,
+    editTitle: "Modifica la categoria",
+    typeHint: "Il tipo non si può cambiare: ne dipendono i movimenti già registrati.",
+    archivedTitle: "Categorie archiviate",
+    archivedHint: "Non sono selezionabili nei nuovi movimenti.",
+    archivedName: (name: string) => `${name} (archiviata)`,
     archive: "Archivia",
     archiveNamed: (name: string) => `Archivia ${name}`,
     archiveTitle: "Archiviare la categoria?",
     archiveMessage: (name: string) =>
-      `“${name}” non sarà più selezionabile e i suoi movimenti compariranno senza categoria nell'elenco. Dall'app non si può ripristinare.`,
+      `“${name}” non sarà più selezionabile; i suoi movimenti la conservano. Potrai ripristinarla dall'elenco delle categorie archiviate.`,
     archiveConfirm: "Archivia categoria",
     newCategory: "Nuova categoria",
     namePlaceholder: "Es. Casa",
@@ -389,11 +447,13 @@ export const it = {
     noTagsTitle: "Nessun tag",
     noTagsDescription: "Aggiungi un tag come Viaggio, Lavoro o Famiglia.",
     deleteTagNamed: (name: string) => `Elimina tag ${name}`,
+    editTagNamed: (name: string) => `Modifica tag ${name}`,
     deleteTagTitle: "Eliminare il tag?",
     deleteTagMessage: (name: string) =>
       `“${name}” verrà eliminato definitivamente e tolto da tutti i movimenti che lo usano.`,
     deleteTagConfirm: "Elimina tag",
     newTag: "Nuovo tag",
+    editTag: "Modifica il tag",
     tagPlaceholder: "Es. Viaggio",
     createTag: "Crea tag",
   },
@@ -403,7 +463,6 @@ export const it = {
     description:
       "Stipendio, affitto, abbonamenti: alla scadenza il movimento viene creato in automatico oppure aspetta la tua conferma.",
     newItem: "Nuova ricorrenza",
-    expense: "Spesa",
     frequencies: {
       DAILY: "Ogni giorno",
       WEEKLY: "Ogni settimana",
@@ -419,7 +478,7 @@ export const it = {
     mode: "Modalità",
     finished: "Conclusa",
     paused: "In pausa",
-    toConfirm: "Da confermare",
+    toConfirm: (count: number) => (count === 1 ? "Da confermare" : `${count} da confermare`),
     automatic: "Automatica",
     withConfirmation: "Con conferma",
     confirm: "Conferma e registra il movimento",
@@ -440,6 +499,11 @@ export const it = {
           ? "entro un'ora verrà registrato 1 movimento."
           : `entro un'ora inizierà la registrazione di ${count} movimenti.`
       }`,
+    confirmTitle: "Registra il movimento",
+    confirmDescription: (name: string, date: string) =>
+      `“${name}”, scadenza del ${date}. Le modifiche valgono solo per questa volta.`,
+    confirmDate: "Data",
+    confirmSubmit: "Registra",
     skipTitle: "Saltare la scadenza?",
     skipMessage: (name: string, date: string) =>
       `“${name}” del ${date} non verrà registrato e si passerà alla scadenza successiva. Dall'app non si può tornare indietro.`,
@@ -472,7 +536,10 @@ export const it = {
       "I totali, i budget e i grafici sono espressi nella valuta di riferimento. Mesi e anni iniziano alla mezzanotte del tuo fuso orario.",
     timeZone: "Fuso orario",
     savePreferences: "Salva preferenze",
-    saved: "Salvate",
+    currencyTitle: (code: string) => `Passare a ${code}?`,
+    currencyMessage: (from: string, to: string) =>
+      `Gli importi di budget e obiettivi saranno convertiti da ${from} a ${to} al cambio di oggi. Tornando indietro potrebbero cambiare leggermente.`,
+    currencyConfirm: "Cambia valuta",
     theme: "Aspetto",
     themeHint:
       "Vale per questo browser. “Dispositivo” segue il tema del telefono o del computer.",
@@ -516,7 +583,6 @@ export const it = {
       "Per cambiarla servono la password attuale e un codice della verifica in due passaggi.",
     hint: "Per cambiarla serve la password attuale. Se attivi la verifica in due passaggi, servirà anche un codice.",
     change: "Cambia password",
-    changed: "Password cambiata. Le altre sessioni sono state chiuse.",
     description: (min: number) =>
       `Almeno ${min} caratteri; le password più comuni non sono accettate. Dopo il cambio, le altre sessioni aperte vengono chiuse.`,
     current: "Password attuale",
@@ -555,6 +621,56 @@ export const it = {
     copied: "Copiati",
     download: "Scarica",
     codesSaved: "Ho salvato i codici",
+    disableTitle: "Disattiva la verifica in due passaggi",
+    leaveCodesTitle: "Chiudere senza salvare i codici?",
+    leaveCodesMessage: "Non verranno più mostrati. Se perdi il telefono senza averli, non potrai più accedere.",
+    leaveCodesConfirm: "Chiudi",
+    leaveCodesCancel: "Torna ai codici",
+  },
+
+  deleteUser: {
+    title: "Elimina account",
+    hint: "Cancella per sempre il tuo account con conti, movimenti, budget, categorie e impostazioni.",
+    description: "Vengono eliminati subito tutti i tuoi dati e non c'è modo di recuperarli. Se vuoi tenerne una copia, prima esporta i movimenti in Excel dalla pagina di ogni conto.",
+    toAccounts: "Vai ai conti",
+    confirm: "Elimina per sempre",
+    deleting: "Eliminazione…",
+  },
+
+  /** Shown for a moment after an action. */
+  notices: {
+    transactionSaved: "Movimento salvato.",
+    transactionMoved: "Movimento salvato: ora è in un altro mese.",
+    goToMonth: (month: string) => `Vai a ${month}`,
+    transactionDeleted: "Movimento eliminato.",
+    recurringSaved: "Ricorrenza salvata.",
+    occurrenceConfirmed: "Movimento registrato.",
+    occurrenceSkipped: "Scadenza saltata.",
+    recurringPaused: "Ricorrenza messa in pausa.",
+    recurringResumed: "Ricorrenza riattivata.",
+    recurringDeleted: "Ricorrenza eliminata.",
+    accountSaved: "Conto salvato.",
+    accountArchived: "Conto archiviato.",
+    accountRestored: "Conto ripristinato.",
+    categorySaved: "Categoria salvata.",
+    categoriesCreated: "Categorie create.",
+    categoryArchived: "Categoria archiviata.",
+    categoryRestored: "Categoria ripristinata.",
+    tagSaved: "Tag salvato.",
+    tagDeleted: "Tag eliminato.",
+    budgetSaved: "Budget salvato.",
+    budgetDeleted: "Budget eliminato.",
+    goalSaved: "Obiettivo salvato.",
+    goalDeleted: "Obiettivo eliminato.",
+    preferencesSaved: "Preferenze salvate.",
+    rateSaved: "Tasso salvato.",
+    rateDeleted: "Tasso eliminato.",
+    passwordChanged: "Password cambiata. Le altre sessioni sono state chiuse.",
+    twoFactorEnabled: "Verifica in due passaggi attivata.",
+    twoFactorDisabled: "Verifica in due passaggi disattivata.",
+    recoveryCodesReplaced: "Codici di recupero sostituiti.",
+    userDeleted: "Account eliminato.",
+    sessionExpired: "Sessione scaduta: accedi di nuovo.",
   },
 
   errors: {
@@ -610,6 +726,12 @@ export const it = {
       "La prossima data non può essere successiva alla data di fine.",
     "Recurring transaction is not active": "La ricorrenza è in pausa.",
     "Recurring transaction is not due yet": "La ricorrenza non è ancora in scadenza.",
+    "This occurrence has already been handled or moved":
+      "Questa scadenza è già stata gestita o spostata.",
+    "No exchange rate to convert budgets and savings goals into the new currency":
+      "Manca il cambio per convertire budget e obiettivi. Aggiungi un tasso tra le due valute, poi riprova.",
+    "A budget or savings goal would be too large in the new currency":
+      "Un budget o un obiettivo sarebbe troppo grande nella nuova valuta.",
   },
 };
 

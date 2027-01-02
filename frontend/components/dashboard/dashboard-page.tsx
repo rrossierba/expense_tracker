@@ -1,11 +1,16 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Wallet } from "lucide-react";
+import { allAccountsQuery } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
+import { dayEnd } from "../../lib/months";
+import { toConfirm } from "../../lib/recurrence";
 import { describeTransaction } from "../../lib/transactions";
+import { categoryExpensesPath } from "../../lib/transactions-view";
 import { cn, fitAmount, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type {
@@ -14,7 +19,7 @@ import type {
   DailyFlowResponse,
   DashboardSummary,
 } from "../../types/analytics";
-import type { Category } from "../../types/category";
+import type { Budget } from "../../types/budget";
 import type { RecurringTransaction, Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
@@ -23,13 +28,17 @@ import { primaryButtonClass } from "../shared/form-controls";
 import { Rosette } from "../shared/rosette";
 import { AccountNote } from "./account-note";
 import { MonthStrip } from "./month-strip";
+import { TransactionEditor } from "./transaction-editor";
+
+/** A row that opens something: its background goes a little over the column. */
+const rowClass = "-mx-2 w-[calc(100%+1rem)] rounded-md px-2 text-left hover:bg-panel";
 
 const linkClass = "font-medium text-action underline hover:text-action-hover";
 
 /**
  * Home of the dashboard: the month day by day with what is still expected,
- * account balances, recent transactions, expenses per category and the
- * recurring items to confirm.
+ * account balances, recent transactions, expenses per category, the recurring
+ * items to confirm and the budgets that were exceeded.
  */
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -49,10 +58,26 @@ export default function DashboardPage() {
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
 
+  const { data: budgets } = useQuery<Budget[]>({
+    queryKey: ["budgets"],
+    queryFn: () => api.get<Budget[]>("/budgets"),
+  });
+  const { data: categories } = useQuery(allCategoriesQuery);
+  // Not before the categories: the notice has their names
+  const exceeded = (categories ? (budgets ?? []) : [])
+    .filter((budget) => Number(budget.spent_amount) > Number(budget.amount_limit))
+    .map((budget) => ({
+      name: budget.category_id
+        ? (categories?.find(({ id }) => id === budget.category_id)?.name ?? t.common.category)
+        : t.common.allExpenses,
+      over: formatCurrency(Number(budget.spent_amount) - Number(budget.amount_limit), baseCurrency),
+    }));
+
   const today = dailyQuery.data?.today ?? todayIn(user?.timezone);
-  const dueRecurring = (recurringItems ?? []).filter(
-    (item) => item.is_active && !item.auto_create && item.next_execution_date <= today
-  ).length;
+  const dueRecurring = (recurringItems ?? []).reduce(
+    (count, item) => count + toConfirm(item, today),
+    0
+  );
   const unconvertedCurrencies = [
     ...new Set([
       ...(summaryQuery.data?.unconverted_currencies ?? []),
@@ -109,8 +134,16 @@ export default function DashboardPage() {
       </section>
 
       <div className="space-y-12 pt-8 lg:pt-11">
-        {(dueRecurring > 0 || unconvertedCurrencies.length > 0) && (
+        {(exceeded.length > 0 || dueRecurring > 0 || unconvertedCurrencies.length > 0) && (
           <div className="space-y-3">
+            {exceeded.length > 0 && (
+              <p className="rounded-md bg-danger/10 px-4 py-3 text-danger wrap-anywhere">
+                {t.dashboard.exceededBudgets(exceeded)}{" "}
+                <Link href="/budgets" className="py-3.5 font-medium underline">
+                  {t.dashboard.toBudgets}
+                </Link>
+              </p>
+            )}
             {dueRecurring > 0 && (
               <p className="rounded-md bg-upcoming px-4 py-3">
                 {t.dashboard.dueRecurring(dueRecurring)}{" "}
@@ -156,7 +189,7 @@ export default function DashboardPage() {
         </section>
 
         <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <RecentTransactions today={today} baseCurrency={baseCurrency} timeZone={user?.timezone} />
+          <RecentTransactions today={today} timeZone={user?.timezone} />
           <TopCategories baseCurrency={baseCurrency} />
         </div>
       </div>
@@ -269,29 +302,25 @@ function SectionHeader({ title, href, link }: { title: string; href: string; lin
   );
 }
 
-/** The latest transactions, grouped by day in the user's time zone. */
+/** The latest transactions up to today, grouped by day in the user's time zone. */
 function RecentTransactions({
   today,
-  baseCurrency,
   timeZone,
 }: {
   today: string;
-  baseCurrency: string;
   timeZone: string | undefined;
 }) {
   const { t, formatCurrency, formatDay, formatSigned } = useI18n();
   const transactionsQuery = useQuery<Transaction[]>({
-    queryKey: ["recent-transactions"],
-    queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
+    queryKey: ["recent-transactions", { today, timeZone }],
+    queryFn: () =>
+      api.get<Transaction[]>("/transactions", {
+        params: { limit: 6, end_date: dayEnd(today, timeZone) },
+      }),
   });
-  const { data: accounts } = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
-  const { data: categories } = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const { data: accounts, isPending: accountsPending } = useQuery(allAccountsQuery);
+  const { data: categories } = useQuery(allCategoriesQuery);
   const accountsById = new Map((accounts ?? []).map((account) => [account.id, account]));
   const categoriesById = new Map((categories ?? []).map((category) => [category.id, category]));
 
@@ -310,7 +339,7 @@ function RecentTransactions({
       />
       {transactionsQuery.isError ? (
         <ErrorState message={t.dashboard.recentError} />
-      ) : !transactionsQuery.data ? (
+      ) : !transactionsQuery.data || accountsPending ? (
         <LoadingState />
       ) : !groups.size ? (
         <EmptyState
@@ -330,28 +359,34 @@ function RecentTransactions({
                   categoriesById,
                   t
                 );
-                const currency = accountsById.get(transaction.account_id)?.currency ?? baseCurrency;
+                const currency = accountsById.get(transaction.account_id)?.currency;
                 const amount = Number(transaction.amount);
                 return (
-                  <li key={transaction.id} className="flex justify-between gap-4 py-1.5">
-                    <span className="min-w-0 wrap-anywhere">
-                      {title}
-                      <span className="block text-[13px] text-muted">
-                        {transaction.type === "TRANSFER"
-                          ? t.dashboard.transferFrom(account)
-                          : category}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        "whitespace-nowrap tabular-nums",
-                        transaction.type === "INCOME" && "font-semibold text-income"
-                      )}
+                  <li key={transaction.id}>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(transaction)}
+                      className={cn(rowClass, "flex justify-between gap-4 py-1.5")}
                     >
-                      {transaction.type === "TRANSFER"
-                        ? formatCurrency(amount, currency)
-                        : formatSigned(transaction.type === "INCOME" ? amount : -amount, currency)}
-                    </span>
+                      <span className="min-w-0 wrap-anywhere">
+                        {title}
+                        <span className="block text-[13px] text-muted">
+                          {transaction.type === "TRANSFER"
+                            ? t.dashboard.transferFrom(account)
+                            : category}
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "whitespace-nowrap tabular-nums",
+                          transaction.type === "INCOME" && "font-semibold text-income"
+                        )}
+                      >
+                        {transaction.type === "TRANSFER"
+                          ? formatCurrency(amount, currency)
+                          : formatSigned(transaction.type === "INCOME" ? amount : -amount, currency)}
+                      </span>
+                    </button>
                   </li>
                 );
               })}
@@ -359,11 +394,19 @@ function RecentTransactions({
           </div>
         ))
       )}
+      {editing && (
+        <TransactionEditor
+          transaction={editing}
+          accounts={accounts ?? []}
+          categories={categories ?? []}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   );
 }
 
-/** The five categories with the highest expenses of the month. */
+/** The five categories with the highest expenses of the month; each opens its transactions. */
 function TopCategories({ baseCurrency }: { baseCurrency: string }) {
   const { t, formatCurrency } = useI18n();
   const { data, isError } = useQuery<CategoryBreakdownResponse>({
@@ -381,23 +424,28 @@ function TopCategories({ baseCurrency }: { baseCurrency: string }) {
       ) : !data.breakdown.length ? (
         <p className="mt-3 text-muted">{t.dashboard.noExpenses}</p>
       ) : (
-        <ul className="mt-3 space-y-3">
+        <ul className="mt-2">
           {data.breakdown.slice(0, 5).map((category) => (
             <li key={category.category_id ?? "none"}>
-              <div className="flex justify-between gap-4">
-                <span className="min-w-0 wrap-anywhere">
-                  {category.category_id ? category.category_name : t.common.uncategorized}
-                </span>
-                <span className="whitespace-nowrap tabular-nums">
-                  {formatCurrency(category.total, baseCurrency)}
-                </span>
-              </div>
-              <div className="mt-1 h-2 rounded-xs bg-panel">
-                <div
-                  className="h-full origin-left animate-fill rounded-xs bg-action transition-[width] duration-500 ease-soft"
-                  style={{ width: `${Math.min(category.percentage, 100)}%` }}
-                />
-              </div>
+              <Link
+                href={categoryExpensesPath(category.category_id, null)}
+                className={cn(rowClass, "block py-1.5")}
+              >
+                <div className="flex justify-between gap-4">
+                  <span className="min-w-0 wrap-anywhere">
+                    {category.category_id ? category.category_name : t.common.uncategorized}
+                  </span>
+                  <span className="whitespace-nowrap tabular-nums">
+                    {formatCurrency(category.total, baseCurrency)}
+                  </span>
+                </div>
+                <div className="mt-1 h-2 rounded-xs bg-line">
+                  <div
+                    className="h-full origin-left animate-fill rounded-xs bg-action transition-[width] duration-500 ease-soft"
+                    style={{ width: `${Math.min(category.percentage, 100)}%` }}
+                  />
+                </div>
+              </Link>
             </li>
           ))}
         </ul>

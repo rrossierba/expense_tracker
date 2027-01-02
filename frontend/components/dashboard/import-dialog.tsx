@@ -11,9 +11,11 @@ import {
   describeTransaction,
   isIncomingTransfer,
 } from "../../lib/transactions";
+import { todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
 import type { Category } from "../../types/category";
 import type { ImportPreview, ImportResult, ImportRow } from "../../types/transaction";
+import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import {
   Field,
@@ -117,6 +119,14 @@ export function ImportDialog({ account, accounts, categories, onClose }: ImportD
             type="file"
             accept={`.xlsx,${XLSX_MEDIA_TYPE}`}
             disabled={preview.isPending || save.isPending}
+            // Emptied, or choosing the same file again after correcting it would
+            // not be a change
+            onClick={(event) => {
+              event.currentTarget.value = "";
+              setIncluded(new Set());
+              save.reset();
+              preview.reset();
+            }}
             onChange={(event) => {
               const file = event.target.files?.[0];
               setIncluded(new Set());
@@ -257,6 +267,7 @@ function RowSummary({
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
 }) {
+  const { user } = useAuth();
   const { t, formatDate, formatSigned } = useI18n();
   const { transaction } = row;
   if (!transaction) return null;
@@ -269,7 +280,13 @@ function RowSummary({
       <span className="min-w-0 wrap-anywhere">
         <span className="font-medium">{title}</span>
         <span className="block text-sm text-muted">
-          {[formatDate(transaction.date), texts.category, texts.note].filter(Boolean).join(" · ")}
+          {[
+            formatDate(todayIn(user?.timezone, new Date(transaction.date))),
+            texts.category,
+            texts.note,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         {row.warnings.map((warning) => (
           <span key={warning} className="block text-sm text-warning">

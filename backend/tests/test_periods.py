@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from src.core.periods import is_valid_timezone, month_bounds, user_zone, year_bounds
+from src.core.periods import day_end, is_valid_timezone, month_bounds, user_zone, year_bounds
 
 ROME = ZoneInfo("Europe/Rome")
 
@@ -28,6 +28,26 @@ def test_months_ago_crosses_daylight_saving_time() -> None:
     start, _ = month_bounds(ROME, now, months_ago=5)
     # 1 July is in summer time (CEST, UTC+2)
     assert start == datetime(2026, 6, 30, 22, 0, tzinfo=UTC)
+
+
+def test_day_ends_at_local_midnight() -> None:
+    # 23:30 of 14 June in Rome, then 00:30 of the 15th
+    assert day_end(ROME, datetime(2026, 6, 14, 21, 30, tzinfo=UTC)) == datetime(
+        2026, 6, 14, 21, 59, 59, 999999, tzinfo=UTC
+    )
+    assert day_end(ROME, datetime(2026, 6, 14, 22, 30, tzinfo=UTC)) == datetime(
+        2026, 6, 15, 21, 59, 59, 999999, tzinfo=UTC
+    )
+
+
+def test_day_end_on_the_days_the_clocks_change() -> None:
+    # 29 March 2026 lasts 23 hours in Rome, 25 October 25
+    assert day_end(ROME, datetime(2026, 3, 29, 0, 0, tzinfo=UTC)) == datetime(
+        2026, 3, 29, 21, 59, 59, 999999, tzinfo=UTC
+    )
+    assert day_end(ROME, datetime(2026, 10, 25, 0, 0, tzinfo=UTC)) == datetime(
+        2026, 10, 25, 22, 59, 59, 999999, tzinfo=UTC
+    )
 
 
 def test_year_bounds() -> None:

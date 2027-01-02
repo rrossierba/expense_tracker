@@ -33,6 +33,7 @@ from src.core.security import (
 )
 from src.core.security_log import log_security_event
 from src.modules.auth.schemas import (
+    AccountDeletion,
     CsrfTokenResponse,
     PasswordAndCode,
     PasswordChange,
@@ -318,6 +319,28 @@ async def change_password(
     """
     await auth_service.change_password(db, current_user, body, session_family)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/delete-account",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete the account and all its data",
+    responses={
+        400: {"description": "Incorrect password or code"},
+        429: {"description": "Too many failed attempts"},
+    },
+)
+async def delete_account(
+    body: AccountDeletion, current_user: CurrentUser, db: DBSession
+) -> Response:
+    """Needs the password, and a code when two-factor authentication is enabled.
+
+    It cannot be undone. Every session ends and the cookies are cleared.
+    """
+    await auth_service.delete_account(db, current_user, body.password, body.code)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookies(response)
+    return response
 
 
 # ------------------------------------------------------------------------------

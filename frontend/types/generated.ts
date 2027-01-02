@@ -183,6 +183,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/delete-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the account and all its data
+         * @description Needs the password, and a code when two-factor authentication is enabled.
+         *
+         *     It cannot be undone. Every session ends and the cookies are cleared.
+         */
+        post: operations["delete_account_api_v1_auth_delete_account_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/2fa": {
         parameters: {
             query?: never;
@@ -483,6 +505,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count and totals of the transactions that match the filters
+         * @description Income and expenses of all the transactions that `GET /transactions`
+         *     lists with the same filters, not only of a page, in the base currency.
+         */
+        get: operations["get_transaction_totals_api_v1_transactions_totals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{tx_id}": {
         parameters: {
             query?: never;
@@ -585,7 +628,11 @@ export interface paths {
          * Create the transaction of the due occurrence and move to the next one
          * @description Create the transaction of the due occurrence and return it.
          *
-         *     The occurrence must be active and due in the user's time zone.
+         *     Its amount and day can differ from the usual ones: the recurring
+         *     transaction and the next occurrences do not change.
+         *
+         *     The occurrence must be active and due in the user's time zone, and still
+         *     the next one: 409 if it was already confirmed, skipped or moved.
          */
         post: operations["confirm_recurring_occurrence_api_v1_recurring_transactions__recurring_id__confirm_post"];
         delete?: never;
@@ -606,7 +653,7 @@ export interface paths {
         /**
          * Skip the due occurrence without creating a transaction
          * @description Move a due recurring transaction to its next occurrence without
-         *     creating a transaction.
+         *     creating a transaction; 409 if the occurrence was already handled or moved.
          */
         post: operations["skip_recurring_occurrence_api_v1_recurring_transactions__recurring_id__skip_post"];
         delete?: never;
@@ -959,6 +1006,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exchange-rates/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rate between two currencies on a given day
+         * @description The rate to suggest for a transfer: 1 `base_currency` = `rate` `quote_currency`.
+         *
+         *     The user's manual rates come before the ECB ones, as in the totals.
+         */
+        get: operations["get_pair_rate_api_v1_exchange_rates_pair_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exchange-rates/manual": {
         parameters: {
             query?: never;
@@ -1092,6 +1161,19 @@ export interface components {
             initial_balance: number | string;
         };
         /**
+         * AccountDeletion
+         * @description Confirms the deletion of the account and of all its data.
+         */
+        AccountDeletion: {
+            /** Password */
+            password: string;
+            /**
+             * Code
+             * @description Required with two-factor authentication: a current or recovery code
+             */
+            code?: string | null;
+        };
+        /**
          * AccountResponse
          * @description An account with its current balance, in the account's currency.
          */
@@ -1166,6 +1248,11 @@ export interface components {
             /** Name */
             name?: string | null;
             type?: components["schemas"]["AccountType"] | null;
+            /**
+             * Initial Balance
+             * @description Changes the current balance by the same difference
+             */
+            initial_balance?: number | string | null;
             /** Color */
             color?: string | null;
             /** Icon */
@@ -1436,7 +1523,7 @@ export interface components {
         };
         /**
          * DailyFlow
-         * @description Income and expenses recorded on one local day.
+         * @description Income and expenses recorded on one local day, up to today.
          */
         DailyFlow: {
             /**
@@ -1480,7 +1567,7 @@ export interface components {
             days: components["schemas"]["DailyFlow"][];
             /**
              * Upcoming
-             * @description Occurrences left in the month, by expected date
+             * @description What is left in the month, by expected date
              */
             upcoming: components["schemas"]["UpcomingOccurrence"][];
             /** Total Income */
@@ -1493,7 +1580,7 @@ export interface components {
             upcoming_expense: string;
             /**
              * Projected Net
-             * @description Net of the month once the upcoming occurrences are recorded
+             * @description Net of the month, upcoming amounts included
              */
             projected_net: string;
         };
@@ -1736,6 +1823,58 @@ export interface components {
              * @default []
              */
             data: components["schemas"]["MonthlyTrend"][];
+        };
+        /**
+         * OccurrenceAction
+         * @description The occurrence that the user confirms or skips.
+         */
+        OccurrenceAction: {
+            /**
+             * Due Date
+             * Format: date
+             * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
+             */
+            due_date: string;
+        };
+        /**
+         * OccurrenceConfirm
+         * @description The occurrence to record, with what differs from the recurring transaction.
+         */
+        OccurrenceConfirm: {
+            /**
+             * Due Date
+             * Format: date
+             * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
+             */
+            due_date: string;
+            /**
+             * Amount
+             * @description Amount of this occurrence only; by default the usual one
+             */
+            amount?: number | string | null;
+            /**
+             * Transaction Date
+             * @description Day of the transaction; by default due_date
+             */
+            transaction_date?: string | null;
+        };
+        /**
+         * PairRateResponse
+         * @description Rate between two currencies on a day: 1 `base_currency` = `rate` `quote_currency`.
+         */
+        PairRateResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /**
+             * Rate
+             * @description Null if no rate is known for the pair
+             */
+            rate: string | null;
+            /** Rate Date */
+            rate_date: string | null;
+            source: components["schemas"]["RateSource"] | null;
         };
         /**
          * PasswordAndCode
@@ -2196,6 +2335,32 @@ export interface components {
             tags: components["schemas"]["TagResponse"][];
         };
         /**
+         * TransactionTotalsResponse
+         * @description All the transactions that match some filters, whatever the page shown.
+         *
+         *     Transfers are counted, but they are neither income nor expenses. Income and
+         *     expenses dated after today are only in the upcoming totals.
+         */
+        TransactionTotalsResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
+            /** Count */
+            count: number;
+            /** Total Income */
+            total_income: string;
+            /** Total Expense */
+            total_expense: string;
+            /** Upcoming Income */
+            upcoming_income: string;
+            /** Upcoming Expense */
+            upcoming_expense: string;
+        };
+        /**
          * TransactionType
          * @description Kind of movement: money in, money out, or between two of the user's accounts.
          * @enum {string}
@@ -2285,14 +2450,15 @@ export interface components {
         };
         /**
          * UpcomingOccurrence
-         * @description An occurrence of a recurring transaction not recorded yet.
+         * @description An occurrence of a recurring transaction not recorded yet, or a
+         *     transaction recorded with a date after today.
          */
         UpcomingOccurrence: {
             /**
              * Recurring Id
-             * Format: uuid
+             * @description null for a transaction already recorded
              */
-            recurring_id: string;
+            recurring_id: string | null;
             /**
              * Due Date
              * Format: date
@@ -2740,6 +2906,51 @@ export interface operations {
                 content?: never;
             };
             /** @description Incorrect password or code, or new password not accepted */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many failed attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_account_api_v1_auth_delete_account_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountDeletion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Incorrect password or code */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3453,15 +3664,18 @@ export interface operations {
     list_transactions_api_v1_transactions_get: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
                 start_date?: string | null;
                 end_date?: string | null;
                 account_id?: string | null;
                 category_id?: string | null;
+                /** @description Only income and expenses without a category */
+                uncategorized?: boolean;
+                tag_id?: string | null;
                 tx_type?: components["schemas"]["TransactionType"] | null;
                 /** @description Search by payee or description */
                 search?: string | null;
-                limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3509,6 +3723,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transaction_totals_api_v1_transactions_totals_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                account_id?: string | null;
+                category_id?: string | null;
+                /** @description Only income and expenses without a category */
+                uncategorized?: boolean;
+                tag_id?: string | null;
+                tx_type?: components["schemas"]["TransactionType"] | null;
+                /** @description Search by payee or description */
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionTotalsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3783,7 +4037,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OccurrenceConfirm"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -3814,7 +4072,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OccurrenceAction"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4464,6 +4726,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversionRateResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pair_rate_api_v1_exchange_rates_pair_get: {
+        parameters: {
+            query: {
+                base_currency: string;
+                quote_currency: string;
+                on: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairRateResponse"];
                 };
             };
             /** @description Validation Error */

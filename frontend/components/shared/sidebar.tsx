@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   BarChart3,
@@ -18,7 +19,7 @@ import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import type { Messages } from "../../lib/i18n/messages";
 import { cn } from "../../lib/utils";
-import { secondaryButtonClass } from "./form-controls";
+import { FormError, secondaryButtonClass } from "./form-controls";
 import { LanguageSwitcher, sidebarActionClass } from "./language-switcher";
 
 /** Dashboard sections shown in the navigation. */
@@ -51,6 +52,8 @@ export function Sidebar() {
   }
   const { user, logout } = useAuth();
   const { t } = useI18n();
+  // "always": offline it must fail at once, not wait for the connection
+  const signOut = useMutation({ mutationFn: logout, networkMode: "always" });
   const items = getNavItems(t);
   const activeIndex = items.findIndex(({ href }) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href)
@@ -124,12 +127,18 @@ export function Sidebar() {
               <LanguageSwitcher />
               <button
                 type="button"
-                onClick={logout}
+                disabled={signOut.isPending}
+                onClick={() => signOut.mutate()}
                 className={cn(sidebarActionClass, "gap-3 hover:text-ink")}
               >
                 <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
                 {t.nav.logout}
               </button>
+              {signOut.isError && (
+                <div className="mt-2">
+                  <FormError message={t.nav.logoutError} />
+                </div>
+              )}
             </div>
           </div>
         </div>

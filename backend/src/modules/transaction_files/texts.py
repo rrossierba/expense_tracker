@@ -25,6 +25,9 @@ INCOME = "income"
 TRANSFER_OUT = "transfer_out"
 TRANSFER_IN = "transfer_in"
 
+# Names used by the files exported in the past, which can still be imported
+EARLIER_TYPE_NAMES = {"Uscita": EXPENSE}
+
 
 @dataclass(frozen=True)
 class FileTexts:
@@ -85,7 +88,7 @@ FILE_TEXTS: dict[Language, FileTexts] = {
             RATE: "Cambio",
         },
         types={
-            EXPENSE: "Uscita",
+            EXPENSE: "Spesa",
             INCOME: "Entrata",
             TRANSFER_OUT: "Trasferimento inviato",
             TRANSFER_IN: "Trasferimento ricevuto",

@@ -8,6 +8,7 @@ from sqlalchemy import case, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import NotFoundException
+from src.core.periods import day_end, user_zone
 from src.modules.accounts.models import Account
 from src.modules.accounts.schemas import AccountCreate, AccountResponse, AccountUpdate
 
@@ -23,8 +24,13 @@ class AccountService:
     async def build_responses(
         db: AsyncSession,
         accounts: Sequence[Account],
+        timezone_name: str,
     ) -> list[AccountResponse]:
-        """Build API responses with balances derived from the transaction ledger."""
+        """Build API responses with balances derived from the transaction ledger.
+
+        The balances are those of today in the owner's time zone `timezone_name`:
+        transactions dated later do not count yet.
+        """
         account_list = list(accounts)
         if not account_list:
             return []
@@ -34,6 +40,7 @@ class AccountService:
 
         account_ids = [account.id for account in account_list]
         user_ids = {account.user_id for account in account_list}
+        today_end = day_end(user_zone(timezone_name))
 
         source_delta = select(
             Transaction.account_id.label("account_id"),
@@ -53,6 +60,7 @@ class AccountService:
         ).where(
             Transaction.user_id.in_(user_ids),
             Transaction.account_id.in_(account_ids),
+            Transaction.date <= today_end,
         )
 
         # The destination of a transfer receives the amount converted with
@@ -66,6 +74,7 @@ class AccountService:
             Transaction.user_id.in_(user_ids),
             Transaction.type == TransactionType.TRANSFER,
             Transaction.destination_account_id.in_(account_ids),
+            Transaction.date <= today_end,
         )
 
         ledger = union_all(source_delta, transfer_in_delta).subquery()
@@ -97,9 +106,10 @@ class AccountService:
         cls,
         db: AsyncSession,
         account: Account,
+        timezone_name: str,
     ) -> AccountResponse:
         """Build the API response of one account (see `build_responses`)."""
-        return (await cls.build_responses(db, [account]))[0]
+        return (await cls.build_responses(db, [account], timezone_name))[0]
 
     @staticmethod
     async def create_account(

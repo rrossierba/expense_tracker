@@ -9,41 +9,48 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowLeftRight, Plus } from "lucide-react";
+import {
+  allAccountsQuery,
+  latestTransactionQuery,
+  selectableAccounts,
+  startingAccountId,
+} from "../../lib/accounts";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
+import {
+  NO_CATEGORY,
+  NO_FILTERS,
+  readTransactionsView,
+  transactionsPath,
+} from "../../lib/transactions-view";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
-import type { MonthlyTrendResponse } from "../../types/analytics";
-import type { Category } from "../../types/category";
-import type { Transaction, TransactionType } from "../../types/transaction";
+import type { Category, Tag } from "../../types/category";
+import type { Transaction, TransactionTotals, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
-import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
+import { useNotify } from "../providers/notice-provider";
+import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
+import { useAddressView } from "../shared/use-address-view";
 import { useConfirm } from "../shared/use-confirm";
-import { MonthPicker } from "./month-picker";
+import { MonthNavigation, MonthPicker } from "./month-picker";
+import { TagNames } from "./tag-names";
 import { TransactionDialog } from "./transaction-dialog";
 
 const PAGE_SIZE = 50;
 
-const NO_FILTERS = { type: "" as "" | TransactionType, accountId: "", categoryId: "" };
-
-/** `value`, once it has not changed for `delay` milliseconds. */
-function useDebounced(value: string, delay = 300) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
+/** How long to wait after the last key before searching, in milliseconds. */
+const SEARCH_DELAY = 300;
 
 /**
  * The transactions of a month grouped by day, or those of every month that
- * match a search, with filters and the form to record and edit them.
+ * match a search, with filters and the form to record and edit them. The month,
+ * the search and the filters stay in the address.
  *
  * With `startNew` the page opens with the form for a new transaction.
  */
@@ -52,10 +59,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const { t, errorMessage, formatCurrency, formatDate, formatDay, formatSigned, monthName } =
     useI18n();
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
-  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
-  const [searchText, setSearchText] = useState("");
-  const [filters, setFilters] = useState(NO_FILTERS);
+  const [view, show] = useAddressView(readTransactionsView, transactionsPath);
+  const { filters } = view;
+  const setFilters = (changed: typeof NO_FILTERS) => show({ ...view, filters: changed });
+  const [searchText, setSearchText] = useState(view.search);
+  const [shownSearch, setShownSearch] = useState(view.search);
   const [showFilters, setShowFilters] = useState(false);
   // Transaction in the form: null for a new one, undefined while it is closed
   const [editing, setEditing] = useState<Transaction | null | undefined>(
@@ -69,42 +79,54 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
 
   const timeZone = user?.timezone;
   const today = todayIn(timeZone);
-  const month = pickedMonth ?? monthIn(timeZone);
+  const month = view.month ?? monthIn(timeZone);
   const typedSearch = searchText.trim();
-  const debouncedSearch = useDebounced(typedSearch);
+  // Not typed here: a link to this page, or a button that clears it
+  if (view.search !== shownSearch) {
+    setShownSearch(view.search);
+    if (view.search !== typedSearch) setSearchText(view.search);
+  }
+  useEffect(() => {
+    if (typedSearch === view.search) return;
+    const timer = setTimeout(() => show({ ...view, search: typedSearch }), SEARCH_DELAY);
+    return () => clearTimeout(timer);
+  }, [typedSearch, view, show]);
   // Emptying the field goes back to the month at once
-  const search = typedSearch && debouncedSearch;
+  const search = typedSearch && view.search;
   const isFiltered = Object.values(filters).some(Boolean);
 
+  // The same for the list and for its totals
+  const scope = search ? { search } : { month, timeZone };
+  const filterParams = {
+    ...(search ? { search } : monthBounds(month, timeZone)),
+    tx_type: filters.type,
+    account_id: filters.accountId,
+    category_id: filters.categoryId === NO_CATEGORY ? "" : filters.categoryId,
+    uncategorized: filters.categoryId === NO_CATEGORY || undefined,
+    tag_id: filters.tagId,
+  };
   const transactionsQuery = useInfiniteQuery({
-    queryKey: ["transactions", search ? { search } : { month, timeZone }, filters],
+    queryKey: ["transactions", scope, filters],
     queryFn: ({ pageParam }) =>
       api.get<Transaction[]>("/transactions", {
-        params: {
-          ...(search ? { search } : monthBounds(month, timeZone)),
-          tx_type: filters.type,
-          account_id: filters.accountId,
-          category_id: filters.categoryId,
-          limit: PAGE_SIZE,
-          offset: pageParam,
-        },
+        params: { ...filterParams, limit: PAGE_SIZE, offset: pageParam },
       }),
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) =>
       lastPage.length === PAGE_SIZE ? pages.length * PAGE_SIZE : undefined,
     placeholderData: keepPreviousData,
   });
-  const trendsQuery = useQuery<MonthlyTrendResponse>({
-    queryKey: ["analytics-trends"],
-    queryFn: () => api.get<MonthlyTrendResponse>("/analytics/trends", { params: { months: 12 } }),
+  const totalsQuery = useQuery<TransactionTotals>({
+    queryKey: ["transactions", "totals", scope, filters],
+    queryFn: () => api.get<TransactionTotals>("/transactions/totals", { params: filterParams }),
+    placeholderData: keepPreviousData,
   });
-  const accountsQuery = useQuery<Account[]>({
-    queryKey: ["accounts"],
-    queryFn: () => api.get<Account[]>("/accounts"),
-  });
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
+  const accountsQuery = useQuery(allAccountsQuery);
+  const latestQuery = useQuery(latestTransactionQuery);
+  const categoriesQuery = useQuery(allCategoriesQuery);
+  const tagsQuery = useQuery<Tag[]>({
+    queryKey: ["tags"],
+    queryFn: () => api.get<Tag[]>("/tags"),
   });
 
   const deleteTransaction = useMutation({
@@ -114,6 +136,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       await Promise.all(
         MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       );
+      notify(t.notices.transactionDeleted);
     },
   });
 
@@ -132,30 +155,36 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const days = useMemo(() => groupByDay(transactions, timeZone), [transactions, timeZone]);
 
   const currencyOf = (transaction: Transaction) =>
-    accountsById.get(transaction.account_id)?.currency ?? user?.base_currency ?? "EUR";
+    accountsById.get(transaction.account_id)?.currency;
 
-  /** What was spent in a day, or null if nothing or in different currencies. */
+  /** What was spent in a day, or null if nothing or in different or unknown currencies. */
   const spentIn = (group: Transaction[]): string | null => {
     const expenses = group.filter((transaction) => transaction.type === "EXPENSE");
     const currencies = new Set(expenses.map(currencyOf));
-    if (currencies.size !== 1) return null;
+    if (currencies.size !== 1 || currencies.has(undefined)) return null;
     const total = expenses.reduce((sum, transaction) => sum + Number(transaction.amount), 0);
     return formatSigned(-total, [...currencies][0]);
   };
 
-  const monthTotals = trendsQuery.data?.data.find(
-    (item) => `${item.year}-${String(item.month).padStart(2, "0")}` === month
-  );
-  const missingRates = trendsQuery.data?.unconverted_currencies ?? [];
+  const totals = totalsQuery.data;
+  const totalsCurrency = totals?.base_currency ?? "EUR";
+  const missingRates = totals?.unconverted_currencies ?? [];
+  const upcoming = Number(totals?.upcoming_income) - Number(totals?.upcoming_expense);
+  const hasUpcoming = !!Number(totals?.upcoming_income) || !!Number(totals?.upcoming_expense);
 
-  const selectMonth = (value: string) => {
-    setPickedMonth(value);
+  /** Show a month, with no search; the filters stay unless others are given. */
+  const selectMonth = (value: string, withFilters = filters) => {
     setSearchText("");
+    show({
+      month: value === monthIn(timeZone) ? null : value,
+      search: "",
+      filters: withFilters,
+    });
   };
 
   const clearFilters = () => {
     setSearchText("");
-    setFilters(NO_FILTERS);
+    show({ ...view, search: "", filters: NO_FILTERS });
   };
 
   const askDelete = (transaction: Transaction) => {
@@ -164,7 +193,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       title: t.transactions.deleteTitle,
       message: t.transactions.deleteMessage(
         title,
-        formatDate(transaction.date),
+        formatDate(todayIn(timeZone, new Date(transaction.date))),
         formatCurrency(transaction.amount, currencyOf(transaction))
       ),
       confirmLabel: t.transactions.deleteConfirm,
@@ -175,6 +204,13 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
 
   const { hasNextPage } = transactionsQuery;
   const count = transactions.length;
+  const accounts = accountsQuery.data ?? [];
+  const archivedAccounts = accounts.filter((account) => account.is_archived);
+  const categories = categoriesQuery.data ?? [];
+  const archivedCategories = categories.filter((category) => category.is_archived);
+  const tags = tagsQuery.data ?? [];
+  // The form starts from the last used account, so it waits for it and for the list
+  const canOpenForm = !!accountsQuery.data && !latestQuery.isPending;
   const activeFilters = Object.values(filters).filter(Boolean).length;
 
   return (
@@ -182,7 +218,12 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       <PageHeader
         title={t.transactions.title}
         action={
-          <button type="button" className={primaryButtonClass} onClick={() => setEditing(null)}>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            disabled={!canOpenForm}
+            onClick={() => setEditing(null)}
+          >
             <Plus className="h-4 w-4" /> {t.common.newTransaction}
           </button>
         }
@@ -192,34 +233,59 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
         <MonthPicker selected={search ? null : month} onSelect={selectMonth} />
       </div>
 
-      <div className="mt-6 flex flex-wrap items-baseline gap-x-9 gap-y-2">
-        <h2 className="w-full text-2xl font-bold tracking-tight sm:mr-auto sm:w-auto">
-          {search ? t.transactions.allMonths : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
-        </h2>
-        {!search && !isFiltered && monthTotals && (
-          <>
+      <div className="mt-6 flex flex-wrap items-center gap-x-9 gap-y-2">
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 sm:mr-auto sm:w-auto">
+          <h2 aria-live="polite" className="text-2xl font-bold tracking-tight">
+            {search ? t.transactions.allMonths : `${monthName(`${month}-01`)} ${month.slice(0, 4)}`}
+          </h2>
+          {!search && (
+            <MonthNavigation month={month} today={monthIn(timeZone)} onSelect={selectMonth} />
+          )}
+        </div>
+        {totals && (
+          <div
+            className={cn(
+              "flex flex-wrap gap-x-9 gap-y-1",
+              totalsQuery.isPlaceholderData && "opacity-60"
+            )}
+          >
             <p className="text-muted">
               {t.common.income}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-income">
-                {formatSigned(monthTotals.total_income, trendsQuery.data?.base_currency ?? "EUR")}
+                {formatSigned(totals.total_income, totalsCurrency)}
               </span>
             </p>
             <p className="text-muted">
               {t.common.spent}{" "}
               <span className="ml-1 text-lg font-bold tabular-nums text-ink">
-                {formatSigned(-monthTotals.total_expense, trendsQuery.data?.base_currency ?? "EUR")}
+                {formatSigned(-totals.total_expense, totalsCurrency)}
               </span>
             </p>
-          </>
+            {hasUpcoming && (
+              <p className="text-muted">
+                {t.dashboard.upcoming}{" "}
+                <span className="ml-1 text-lg font-bold tabular-nums text-ink">
+                  {formatSigned(upcoming, totalsCurrency)}
+                </span>
+              </p>
+            )}
+          </div>
         )}
       </div>
-      {!search && !isFiltered && monthTotals && missingRates.length > 0 && (
+      {totals && missingRates.length > 0 && (
         <p className="mt-1 text-sm text-muted">
           {t.transactions.missingRates(missingRates.join(", "))}
         </p>
       )}
 
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 md:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,11rem)]">
+      <div
+        className={cn(
+          "mt-5 grid grid-cols-[minmax(0,1fr)_auto] gap-2.5",
+          tags.length
+            ? "md:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_repeat(4,10rem)]"
+            : "md:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_repeat(3,11rem)]"
+        )}
+      >
         <TextInput
           type="search"
           aria-label={t.transactions.search}
@@ -227,7 +293,10 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
           maxLength={100}
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
-          className="mt-0! md:col-span-3 lg:col-span-1"
+          className={cn(
+            "mt-0!",
+            tags.length ? "md:col-span-4 xl:col-span-1" : "md:col-span-3 lg:col-span-1"
+          )}
         />
         <button
           type="button"
@@ -262,11 +331,20 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             className="mt-0!"
           >
             <option value="">{t.transactions.allAccounts}</option>
-            {accountsQuery.data?.map((account) => (
+            {selectableAccounts(accounts).map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
               </option>
             ))}
+            {archivedAccounts.length > 0 && (
+              <optgroup label={t.transactions.archivedAccounts}>
+                {archivedAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </SelectInput>
           <SelectInput
             aria-label={t.common.category}
@@ -275,19 +353,50 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             className="mt-0!"
           >
             <option value="">{t.transactions.allCategories}</option>
-            {categoriesQuery.data?.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
+            <option value={NO_CATEGORY}>{t.common.uncategorized}</option>
+            {categories
+              .filter((category) => !category.is_archived)
+              .map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            {archivedCategories.length > 0 && (
+              <optgroup label={t.transactions.archivedCategories}>
+                {archivedCategories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </SelectInput>
+          {tags.length > 0 && (
+            <SelectInput
+              aria-label={t.common.tags}
+              value={filters.tagId}
+              onChange={(event) => setFilters({ ...filters, tagId: event.target.value })}
+              className="mt-0!"
+            >
+              <option value="">{t.transactions.allTags}</option>
+              {tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </SelectInput>
+          )}
         </div>
       </div>
 
       <div aria-live="polite">
         {(search || isFiltered) && transactionsQuery.isSuccess && (
           <p className="mt-2 text-muted">
-            {hasNextPage ? t.transactions.firstShown(count) : t.transactions.found(count)}{" "}
+            {totalsQuery.isSuccess && !totalsQuery.isPlaceholderData
+              ? t.transactions.found(totalsQuery.data.count)
+              : hasNextPage
+                ? t.transactions.firstShown(count)
+                : t.transactions.found(count)}{" "}
             <button
               type="button"
               onClick={clearFilters}
@@ -299,19 +408,12 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
         )}
       </div>
 
-      {transactionsQuery.isPending ? (
+      {transactionsQuery.isPending || accountsQuery.isPending ? (
         <LoadingState />
+      ) : accountsQuery.isError && !accountsQuery.data ? (
+        <RetryError error={accountsQuery.error} onRetry={() => accountsQuery.refetch()} />
       ) : transactionsQuery.isError && !count ? (
-        <div className="mt-6">
-          <ErrorState message={errorMessage(transactionsQuery.error)} />
-          <button
-            type="button"
-            onClick={() => transactionsQuery.refetch()}
-            className="mt-2 min-h-11 font-semibold text-action underline"
-          >
-            {t.common.retry}
-          </button>
-        </div>
+        <RetryError error={transactionsQuery.error} onRetry={() => transactionsQuery.refetch()} />
       ) : !count ? (
         <EmptyState
           icon={ArrowLeftRight}
@@ -337,7 +439,12 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             return (
               <section key={day}>
                 <div className="flex justify-between gap-4 border-b border-line pb-1.5 pt-5 text-[15px] sm:px-3">
-                  <h3 className="font-semibold">{formatDay(day, today)}</h3>
+                  <h3 className="font-semibold">
+                    {formatDay(day, today)}
+                    {day > today && (
+                      <span className="font-normal text-muted"> ({t.strip.upcoming})</span>
+                    )}
+                  </h3>
                   {spent && <span className="tabular-nums text-muted">{spent}</span>}
                 </div>
                 <ul>
@@ -376,18 +483,28 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
         </div>
       )}
 
-      {/* The form starts from the first account, so it waits for them */}
-      {editing !== undefined && accountsQuery.data && (
+      {editing !== undefined && canOpenForm && (
         <TransactionDialog
           transaction={editing}
-          accounts={accountsQuery.data}
-          categories={categoriesQuery.data ?? []}
+          accounts={selectableAccounts(accounts, editing)}
+          defaultAccountId={startingAccountId(accounts, latestQuery.data)}
+          categories={categories}
           onClose={() => setEditing(undefined)}
           onSaved={(saved) => {
+            const savedMonth = monthIn(timeZone, new Date(saved.date));
             // Show a new transaction where it ended up
             if (!editing) {
-              selectMonth(monthIn(timeZone, new Date(saved.date)));
-              setFilters(NO_FILTERS);
+              selectMonth(savedMonth, NO_FILTERS);
+            }
+            if (editing && !search && savedMonth !== month) {
+              // It is no longer in this list: say where it went
+              const name = `${monthName(`${savedMonth}-01`)} ${savedMonth.slice(0, 4)}`;
+              notify(t.notices.transactionMoved, {
+                label: t.notices.goToMonth(name),
+                onClick: () => selectMonth(savedMonth, NO_FILTERS),
+              });
+            } else {
+              notify(t.notices.transactionSaved);
             }
             setEditing(undefined);
           }}
@@ -410,7 +527,7 @@ function TransactionRow({
   transaction: Transaction;
   accounts: Map<string, Account>;
   categories: Map<string, Category>;
-  currency: string;
+  currency: string | undefined;
   onOpen: () => void;
 }) {
   const { t, formatCurrency, formatSigned } = useI18n();
@@ -433,6 +550,7 @@ function TransactionRow({
       <span className="min-w-0 font-medium wrap-anywhere">
         {title}
         {note && <span className="block text-sm font-normal text-muted">{note}</span>}
+        <TagNames tags={transaction.tags} />
         <span className="block text-sm font-normal text-muted md:hidden">
           {category}, {account}
         </span>

@@ -4,8 +4,10 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
 import { MIN_PASSWORD_LENGTH } from "../../lib/password";
+import { cn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import type { PasswordChangePayload } from "../../types/auth";
 import {
   Field,
@@ -13,6 +15,7 @@ import {
   TextInput,
   primaryButtonClass,
   secondaryButtonClass,
+  sectionButtonClass,
 } from "../shared/form-controls";
 import { SettingsSection } from "../shared/settings-section";
 import { Modal } from "../shared/modal";
@@ -21,39 +24,29 @@ import { Modal } from "../shared/modal";
 export function PasswordSettings() {
   const { user } = useAuth();
   const { t } = useI18n();
+  const notify = useNotify();
   const needsCode = user?.two_factor_enabled ?? false;
   const [open, setOpen] = useState(false);
-  const [changed, setChanged] = useState(false);
 
   return (
     <SettingsSection
       title={t.common.password}
       hint={needsCode ? t.password.hintWithCode : t.password.hint}
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          className={primaryButtonClass}
-          onClick={() => {
-            setChanged(false);
-            setOpen(true);
-          }}
-        >
-          {t.password.change}
-        </button>
-        {changed && (
-          <p className="text-sm font-medium text-action" role="status">
-            {t.password.changed}
-          </p>
-        )}
-      </div>
+      <button
+        type="button"
+        className={cn(primaryButtonClass, sectionButtonClass)}
+        onClick={() => setOpen(true)}
+      >
+        {t.password.change}
+      </button>
       {open && (
         <PasswordDialog
           needsCode={needsCode}
           onClose={() => setOpen(false)}
           onChanged={() => {
             setOpen(false);
-            setChanged(true);
+            notify(t.notices.passwordChanged);
           }}
         />
       )}

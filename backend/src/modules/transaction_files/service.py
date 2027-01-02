@@ -31,6 +31,7 @@ from src.modules.transaction_files.texts import (
     CATEGORY,
     CURRENCY,
     DATE,
+    EARLIER_TYPE_NAMES,
     EXPENSE,
     FILE_TEXTS,
     INCOME,
@@ -62,7 +63,7 @@ _TYPES_BY_NAME = {
     workbook.normalize(name): _TYPES[row_type]
     for texts in FILE_TEXTS.values()
     for row_type, name in texts.types.items()
-}
+} | {workbook.normalize(name): _TYPES[row_type] for name, row_type in EARLIER_TYPE_NAMES.items()}
 
 
 def _category_paths(categories: Iterable[Category]) -> dict[uuid.UUID, str]:

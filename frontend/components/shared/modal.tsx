@@ -3,13 +3,24 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { X } from "lucide-react";
+import { cn } from "../../lib/utils";
 import { useI18n } from "../providers/i18n-provider";
 import { FormError, dangerButtonClass, primaryButtonClass, secondaryButtonClass } from "./form-controls";
+
+/** Selector of an open dialog whose fields were edited. */
+export const UNSAVED_DIALOG = "dialog[open][data-edited]";
 
 interface ModalProps {
   open: boolean;
   title: string;
   description?: string;
+  /**
+   * Always ask this before closing on Escape, on the close button or on a click
+   * on the backdrop, also without edits: for something shown only once.
+   */
+  closeWarning?: Pick<ConfirmOptions, "title" | "message" | "confirmLabel" | "cancelLabel">;
+  /** Hide the page completely, not only dim it. */
+  hidePage?: boolean;
   children: ReactNode;
   onClose: () => void;
 }
@@ -46,7 +57,14 @@ function fadeOut(dialog: HTMLDialogElement, scrollTop: number) {
 }
 
 /** Content of an open {@link Modal}. */
-function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, "open">) {
+function ModalPanel({
+  title,
+  description,
+  closeWarning,
+  hidePage = false,
+  children,
+  onClose,
+}: Omit<ModalProps, "open">) {
   const { t } = useI18n();
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -56,7 +74,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const requestClose = () => {
-    if (edited) setConfirmDiscard(true);
+    if (edited || closeWarning) setConfirmDiscard(true);
     else onClose();
   };
 
@@ -65,11 +83,14 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
-    // Start from the first control of the content: the browser would choose the
-    // close button, and autoFocus runs before the dialog is visible
-    bodyRef.current
-      ?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)")
-      ?.focus();
+    // Start from the control marked with data-initial-focus, or from the first of
+    // the content: the browser would choose the close button, and autoFocus runs
+    // before the dialog is visible
+    const body = bodyRef.current;
+    const first =
+      body?.querySelector<HTMLElement>("[data-initial-focus]") ??
+      body?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)");
+    first?.focus();
     return () => {
       if (!dialog) return;
       const { scrollTop } = dialog;
@@ -86,6 +107,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
       <dialog
         ref={dialogRef}
         aria-labelledby={id}
+        data-edited={edited || undefined}
         onKeyDown={(event) => {
           // With a select open the focus is on its options: Escape closes only that
           if (event.key !== "Escape" || event.target instanceof HTMLOptionElement) return;
@@ -113,7 +135,10 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
         onClick={(event) => {
           if (pressedBackdrop.current && event.target === event.currentTarget) requestClose();
         }}
-        className="mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface text-ink shadow-2xl backdrop:bg-[#0b1122]/55 sm:my-auto sm:max-w-xl sm:rounded-xl"
+        className={cn(
+          "mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface text-ink shadow-2xl sm:my-auto sm:max-w-xl sm:rounded-xl",
+          hidePage ? "backdrop:bg-panel" : "backdrop:bg-[#0b1122]/55"
+        )}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-surface px-6 pb-4 pt-5">
           <div>
@@ -142,6 +167,7 @@ function ModalPanel({ title, description, children, onClose }: Omit<ModalProps, 
           message={t.common.discardMessage}
           confirmLabel={t.common.discardConfirm}
           cancelLabel={t.common.discardCancel}
+          {...closeWarning}
           danger
           onConfirm={() => {
             // This dialog closes first, or the focus would not get back to

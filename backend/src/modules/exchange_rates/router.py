@@ -7,11 +7,14 @@ from fastapi import APIRouter, status
 from sqlalchemy import select
 
 from src.core.dependencies import CurrentUser, DBSession
+from src.core.periods import InputDate
 from src.modules.accounts.models import Account
 from src.modules.exchange_rates.schemas import (
     ConversionRateResponse,
+    CurrencyCode,
     ExchangeRateResponse,
     ManualRateCreate,
+    PairRateResponse,
 )
 from src.modules.exchange_rates.service import exchange_rate_service, load_rate_book
 
@@ -56,6 +59,27 @@ async def get_current_rates(
             )
         )
     return responses
+
+
+@router.get(
+    "/pair",
+    response_model=PairRateResponse,
+    summary="Rate between two currencies on a given day",
+)
+async def get_pair_rate(
+    base_currency: CurrencyCode,
+    quote_currency: CurrencyCode,
+    on: InputDate,
+    current_user: CurrentUser,
+    db: DBSession,
+) -> PairRateResponse:
+    """The rate to suggest for a transfer: 1 `base_currency` = `rate` `quote_currency`.
+
+    The user's manual rates come before the ECB ones, as in the totals.
+    """
+    return await exchange_rate_service.get_pair_rate(
+        db, current_user.id, base_currency, quote_currency, on
+    )
 
 
 @router.get(

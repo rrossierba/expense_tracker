@@ -30,6 +30,9 @@ export const en: Messages = {
     baseCurrency: "Base currency",
     account: "Account",
     category: "Category",
+    tags: "Tags",
+    restore: "Restore",
+    restoreNamed: (name) => `Restore ${name}`,
     email: "Email",
     password: "Password",
     allExpenses: "All expenses",
@@ -46,6 +49,7 @@ export const en: Messages = {
   },
 
   nav: {
+    skipToContent: "Skip to content",
     label: "Sections",
     menu: "Menu",
     dashboard: "Dashboard",
@@ -59,6 +63,15 @@ export const en: Messages = {
     user: "User",
     currency: (code) => `Currency: ${code}`,
     logout: "Log out",
+    logoutError: "Could not log out: your session is still open. Try again.",
+  },
+
+  errorPages: {
+    notFoundTitle: "Page not found",
+    notFoundDescription: "The address is wrong, or the page no longer exists.",
+    backToDashboard: "Go to the dashboard",
+    errorTitle: "Something went wrong",
+    errorDescription: "The page could not be loaded. Try again in a moment.",
   },
 
   auth: {
@@ -81,9 +94,15 @@ export const en: Messages = {
     useAppCode: "Use the code from the app",
     useRecoveryCode: "Don't have the app? Use a recovery code",
     backToLogin: "Back to sign in",
+    expiredTitle: "Session expired",
+    expiredIntro: (email) => `Sign in again as ${email}: what you were writing is still here.`,
+    leaveTitle: "Leave without saving?",
+    leaveMessage: "What you were writing will be lost.",
+    leaveConfirm: "Leave without saving",
     registerTitle: "Create your account",
     registerIntro: "Start managing your personal finances the smart way",
-    passwordWithMin: (min) => `Password (min. ${min} characters)`,
+    passwordRules: (min) =>
+      `At least ${min} characters. The most common passwords and your email are not accepted.`,
     confirmPassword: "Confirm password",
     passwordTooShort: (min) => `The password must have at least ${min} characters`,
     passwordMismatch: "The passwords do not match",
@@ -119,12 +138,20 @@ export const en: Messages = {
     emptyTitle: "No accounts yet",
     emptyDescription:
       "Create your first account to start recording transactions and tracking your net worth.",
+    edit: "Edit account",
+    editNamed: (name) => `Edit ${name}`,
+    editTitle: "Edit the account",
+    editDescription:
+      "The currency cannot be changed: the transactions already recorded depend on it.",
+    archivedTitle: "Archived accounts",
+    archivedHint: "They do not count towards the total balance. Their transactions stay in the lists.",
     archive: "Archive account",
     archiveNamed: (name) => `Archive ${name}`,
     archiveTitle: "Archive this account?",
     archiveMessage: (name) =>
-      `“${name}” will leave the list and the total balance; its transactions stay. It cannot be restored from the app. Any linked recurring transactions stay active: if you no longer need them, pause them.`,
+      `“${name}” will leave the list and the total balance; its transactions stay. You can restore it from the list of archived accounts. Any linked recurring transactions stay active: if you no longer need them, pause them.`,
     initialBalance: "Initial balance",
+    newBalance: (before, after) => `The current balance goes from ${before} to ${after}.`,
     addTitle: "Add an account",
     addDescription:
       "Enter the actual starting balance: later transactions will update it automatically.",
@@ -171,6 +198,9 @@ export const en: Messages = {
     transfers: "Transfers",
     allAccounts: "All accounts",
     allCategories: "All categories",
+    allTags: "All tags",
+    archivedAccounts: "Archived",
+    archivedCategories: "Archived",
     firstShown: (count) => `Showing the first ${count} transactions.`,
     found: (count) => (count === 1 ? "1 transaction found." : `${count} transactions found.`),
     clear: "Clear",
@@ -178,6 +208,9 @@ export const en: Messages = {
     notFoundDescription: "Try another text or clear the filters.",
     emptyTitle: "No transactions this month",
     emptyDescription: "Record income, an expense or a transfer, or choose another month.",
+    previousMonth: "Previous month",
+    nextMonth: "Next month",
+    year: "Year",
     months: "Months, with the expenses of each",
     spentAmount: (amount) => `${amount} spent`,
   },
@@ -188,6 +221,7 @@ export const en: Messages = {
     destination: "Destination account",
     selectAccount: "Select an account",
     exchangeRate: (from, to) => `Exchange rate (1 ${from} = ? ${to})`,
+    suggestedRate: (source, date) => `Suggested rate: ${source}, ${date}`,
     received: (amount) => `The destination account will receive ${amount}`,
     dateTime: "Date and time",
     payer: "From",
@@ -233,6 +267,11 @@ export const en: Messages = {
         ? "You have 1 recurring transaction to confirm."
         : `You have ${count} recurring transactions to confirm.`,
     toRecurring: "Go to recurring",
+    exceededBudgets: (budgets) =>
+      budgets.length === 1
+        ? `Budget exceeded: ${budgets[0].name}, by ${budgets[0].over}.`
+        : `${budgets.length} budgets exceeded: ${budgets.map(({ name, over }) => `${name} (${over})`).join(", ")}.`,
+    toBudgets: "Go to budgets",
     missingRates: (currencies, base) =>
       `There is no exchange rate for ${currencies}: these amounts are not included in the totals in ${base}.`,
     addRate: "Add a rate in the settings",
@@ -361,11 +400,29 @@ export const en: Messages = {
     emptyDescription: "Create your own categories to organise your transactions.",
     system: "default",
     personal: "personal",
+    createBase: "Create basic categories",
+    baseNames: {
+      groceries: "Groceries",
+      home: "Home",
+      transport: "Transport",
+      eatingOut: "Eating out",
+      health: "Health",
+      leisure: "Leisure",
+      salary: "Salary",
+      otherIncome: "Other income",
+    },
+    edit: "Edit",
+    editNamed: (name) => `Edit ${name}`,
+    editTitle: "Edit the category",
+    typeHint: "The type cannot be changed: the transactions already recorded depend on it.",
+    archivedTitle: "Archived categories",
+    archivedHint: "They cannot be selected in new transactions.",
+    archivedName: (name) => `${name} (archived)`,
     archive: "Archive",
     archiveNamed: (name) => `Archive ${name}`,
     archiveTitle: "Archive this category?",
     archiveMessage: (name) =>
-      `“${name}” can no longer be selected and its transactions will appear without a category in the list. It cannot be restored from the app.`,
+      `“${name}” can no longer be selected; its transactions keep it. You can restore it from the list of archived categories.`,
     archiveConfirm: "Archive category",
     newCategory: "New category",
     namePlaceholder: "E.g. Home",
@@ -376,11 +433,13 @@ export const en: Messages = {
     noTagsTitle: "No tags",
     noTagsDescription: "Add a tag such as Travel, Work or Family.",
     deleteTagNamed: (name) => `Delete tag ${name}`,
+    editTagNamed: (name) => `Edit tag ${name}`,
     deleteTagTitle: "Delete this tag?",
     deleteTagMessage: (name) =>
       `“${name}” will be permanently deleted and removed from all the transactions that use it.`,
     deleteTagConfirm: "Delete tag",
     newTag: "New tag",
+    editTag: "Edit tag",
     tagPlaceholder: "E.g. Travel",
     createTag: "Create tag",
   },
@@ -390,7 +449,6 @@ export const en: Messages = {
     description:
       "Salary, rent, subscriptions: on the due date the transaction is created automatically or waits for your confirmation.",
     newItem: "New recurring transaction",
-    expense: "Expense",
     frequencies: {
       DAILY: "Every day",
       WEEKLY: "Every week",
@@ -406,7 +464,7 @@ export const en: Messages = {
     mode: "Mode",
     finished: "Finished",
     paused: "Paused",
-    toConfirm: "To confirm",
+    toConfirm: (count) => (count === 1 ? "To confirm" : `${count} to confirm`),
     automatic: "Automatic",
     withConfirmation: "With confirmation",
     confirm: "Confirm and record the transaction",
@@ -427,6 +485,11 @@ export const en: Messages = {
           ? "1 transaction will be recorded within an hour."
           : `within an hour, ${count} transactions will start being recorded.`
       }`,
+    confirmTitle: "Record the transaction",
+    confirmDescription: (name, date) =>
+      `“${name}”, due on ${date}. Changes apply only to this one.`,
+    confirmDate: "Date",
+    confirmSubmit: "Record",
     skipTitle: "Skip this occurrence?",
     skipMessage: (name, date) =>
       `“${name}” of ${date} will not be recorded and the next occurrence will follow. This cannot be undone from the app.`,
@@ -458,7 +521,10 @@ export const en: Messages = {
       "Totals, budgets and charts are in the base currency. Months and years start at midnight in your time zone.",
     timeZone: "Time zone",
     savePreferences: "Save preferences",
-    saved: "Saved",
+    currencyTitle: (code: string) => `Switch to ${code}?`,
+    currencyMessage: (from: string, to: string) =>
+      `The amounts of budgets and goals will be converted from ${from} to ${to} at today's rate. If you switch back they may change slightly.`,
+    currencyConfirm: "Change currency",
     theme: "Appearance",
     themeHint:
       "It applies to this browser. “Device” follows the theme of your phone or computer.",
@@ -501,7 +567,6 @@ export const en: Messages = {
     hintWithCode: "To change it you need the current password and a two-step verification code.",
     hint: "To change it you need the current password. If you turn on two-step verification, you will also need a code.",
     change: "Change password",
-    changed: "Password changed. The other sessions have been closed.",
     description: (min) =>
       `At least ${min} characters; the most common passwords are not accepted. After the change, the other open sessions are closed.`,
     current: "Current password",
@@ -540,6 +605,56 @@ export const en: Messages = {
     copied: "Copied",
     download: "Download",
     codesSaved: "I have saved the codes",
+    disableTitle: "Turn off two-step verification",
+    leaveCodesTitle: "Close without saving the codes?",
+    leaveCodesMessage: "They will not be shown again. If you lose your phone without them, you will not be able to sign in.",
+    leaveCodesConfirm: "Close",
+    leaveCodesCancel: "Back to the codes",
+  },
+
+  deleteUser: {
+    title: "Delete account",
+    hint: "Erases your account for good, with its accounts, transactions, budgets, categories and settings.",
+    description: "All your data is deleted at once and cannot be recovered. To keep a copy, first export the transactions to Excel from the page of each account.",
+    toAccounts: "Go to accounts",
+    confirm: "Delete for good",
+    deleting: "Deleting…",
+  },
+
+  /** Shown for a moment after an action. */
+  notices: {
+    transactionSaved: "Transaction saved.",
+    transactionMoved: "Transaction saved: it is now in another month.",
+    goToMonth: (month) => `Go to ${month}`,
+    transactionDeleted: "Transaction deleted.",
+    recurringSaved: "Recurring transaction saved.",
+    occurrenceConfirmed: "Transaction recorded.",
+    occurrenceSkipped: "Occurrence skipped.",
+    recurringPaused: "Recurring transaction paused.",
+    recurringResumed: "Recurring transaction resumed.",
+    recurringDeleted: "Recurring transaction deleted.",
+    accountSaved: "Account saved.",
+    accountArchived: "Account archived.",
+    accountRestored: "Account restored.",
+    categorySaved: "Category saved.",
+    categoriesCreated: "Categories created.",
+    categoryArchived: "Category archived.",
+    categoryRestored: "Category restored.",
+    tagSaved: "Tag saved.",
+    tagDeleted: "Tag deleted.",
+    budgetSaved: "Budget saved.",
+    budgetDeleted: "Budget deleted.",
+    goalSaved: "Goal saved.",
+    goalDeleted: "Goal deleted.",
+    preferencesSaved: "Preferences saved.",
+    rateSaved: "Rate saved.",
+    rateDeleted: "Rate deleted.",
+    passwordChanged: "Password changed. The other sessions have been closed.",
+    twoFactorEnabled: "Two-step verification is on.",
+    twoFactorDisabled: "Two-step verification is off.",
+    recoveryCodesReplaced: "Recovery codes replaced.",
+    userDeleted: "Account deleted.",
+    sessionExpired: "Session expired: sign in again.",
   },
 
   errors: {
@@ -595,5 +710,11 @@ export const en: Messages = {
       "The next date cannot be after the end date.",
     "Recurring transaction is not active": "The recurring transaction is paused.",
     "Recurring transaction is not due yet": "The recurring transaction is not due yet.",
+    "This occurrence has already been handled or moved":
+      "This occurrence has already been handled or moved.",
+    "No exchange rate to convert budgets and savings goals into the new currency":
+      "There is no exchange rate to convert budgets and goals. Add a rate between the two currencies, then try again.",
+    "A budget or savings goal would be too large in the new currency":
+      "A budget or goal would be too large in the new currency.",
   },
 };

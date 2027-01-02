@@ -56,6 +56,31 @@ interface RequestOptions extends RequestInit {
   asBlob?: boolean;
 }
 
+/**
+ * `fetch` that reports a missing answer as an {@link ApiClientError}.
+ *
+ * @throws {ApiClientError} With status 0 if the server cannot be reached.
+ */
+async function request(url: string, config: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, config);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Network error";
+    throw new ApiClientError(0, message);
+  }
+}
+
+/**
+ * Whether a failed request says nothing about the session: the server cannot be
+ * reached, has a problem or asks to wait. Any other error refuses the session.
+ */
+export function isTemporaryError(error: unknown): boolean {
+  return (
+    error instanceof ApiClientError &&
+    (error.status === 0 || error.status === 429 || error.status >= 500)
+  );
+}
+
 // --- CSRF ---------------------------------------------------------------------
 // Writes authenticated by the session cookies must carry the session's CSRF
 // token in this header. The backend returns it in the same header on login and
@@ -83,12 +108,15 @@ export function clearCsrfToken(): void {
  * Ask the backend for the CSRF token of the current session.
  *
  * @returns The token, or null if there is no session.
+ * @throws {ApiClientError} If the server cannot answer now.
  */
 async function fetchCsrfToken(): Promise<string | null> {
-  const response = await fetch(`${API_BASE_URL}/auth/csrf`, {
+  const response = await request(`${API_BASE_URL}/auth/csrf`, {
     credentials: "include",
   });
   if (!response.ok) {
+    const error = new ApiClientError(response.status, "An unexpected error occurred");
+    if (isTemporaryError(error)) throw error;
     return null; // no session: login and register do not need a token
   }
   const data: { csrf_token: string } = await response.json();
@@ -113,20 +141,31 @@ function ensureCsrfToken(): Promise<string | null> {
 }
 
 // --- Session refresh -------------------------------------------------------------
+/** Detail of the `auth:expired` window event. */
+export interface SessionExpiredDetail {
+  /**
+   * Set by a listener that asks the user to sign in again on the spot: the
+   * requests wait, and go on if it gives true.
+   */
+  resumed?: Promise<boolean>;
+}
+
 // One refresh at a time: concurrent 401s wait for the same request.
 let refreshPromise: Promise<void> | null = null;
 
 /**
  * Rotate the session cookies with the refresh cookie.
  *
- * On failure the CSRF token is cleared and an `auth:expired` window event
- * is dispatched, so the app returns to the login page.
+ * If the session is refused the CSRF token is cleared and an `auth:expired`
+ * window event is dispatched, so the app returns to the login page, or asks to
+ * sign in again without leaving the page (see {@link SessionExpiredDetail}). A
+ * server that cannot answer leaves the session as it is.
  *
  * @throws {ApiClientError} If the session cannot be refreshed.
  */
 async function refreshSession(): Promise<void> {
   const token = await ensureCsrfToken();
-  const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+  const response = await request(`${API_BASE_URL}/auth/refresh`, {
     method: "POST",
     credentials: "include",
     headers: token ? { [CSRF_HEADER]: token } : {},
@@ -134,9 +173,13 @@ async function refreshSession(): Promise<void> {
   rememberCsrfToken(response);
 
   if (!response.ok) {
+    const error = new ApiClientError(response.status, "An unexpected error occurred");
+    if (isTemporaryError(error)) throw error;
     clearCsrfToken();
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("auth:expired"));
+      const detail: SessionExpiredDetail = {};
+      window.dispatchEvent(new CustomEvent("auth:expired", { detail }));
+      if (await detail.resumed) return;
     }
     throw new ApiClientError(response.status, "Session expired, please login again");
   }
@@ -205,13 +248,7 @@ export async function apiClient<T = unknown>(
     },
   };
 
-  let response: Response;
-  try {
-    response = await fetch(url, config);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Network error";
-    throw new ApiClientError(0, message);
-  }
+  const response = await request(url, config);
   rememberCsrfToken(response);
 
   // Stale CSRF token (e.g. the session changed in another tab): fetch it again once

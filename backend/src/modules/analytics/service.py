@@ -3,8 +3,9 @@
 All amounts are converted into the user's base currency (see
 src/modules/exchange_rates/service.py). Income and expenses are converted at
 the rate of their day; balances at today's rate. Periods follow the user's time zone. Expenses in a
-subcategory count towards its parent category. Every endpoint runs a fixed
-number of queries, whatever the amount of data.
+subcategory count towards its parent category. Transactions dated after today
+are planned: they do not count yet, and only the daily flow lists them. Every
+endpoint runs a fixed number of queries, whatever the amount of data.
 """
 
 import uuid
@@ -16,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from src.core.periods import local_day, month_bounds, user_zone
+from src.core.periods import day_end, local_day, month_bounds, user_zone
 from src.modules.accounts.models import Account
 from src.modules.accounts.service import account_service
 from src.modules.analytics.schemas import (
@@ -102,7 +103,7 @@ class AnalyticsService:
                 Transaction.user_id == user.id,
                 Transaction.type.in_(FLOWS),
                 Transaction.date >= start_date,
-                Transaction.date <= end_date,
+                Transaction.date <= min(end_date, day_end(user_zone(user.timezone))),
             )
             .group_by(day, Transaction.type, Account.currency)
         )
@@ -138,7 +139,9 @@ class AnalyticsService:
                     account.current_balance, account.currency, today
                 ),
             )
-            for account in await account_service.build_responses(db, accounts)
+            for account in await account_service.build_responses(
+                db, accounts, user.timezone
+            )
         ]
 
         return DashboardSummaryResponse(
@@ -186,7 +189,7 @@ class AnalyticsService:
                 Transaction.user_id == user.id,
                 Transaction.type == TransactionType.EXPENSE,
                 Transaction.date >= start_date,
-                Transaction.date <= end_date,
+                Transaction.date <= min(end_date, day_end(user_zone(user.timezone))),
             )
             .group_by(root.id, root.name, day, Account.currency)
         )
@@ -251,7 +254,7 @@ class AnalyticsService:
                 Transaction.user_id == user.id,
                 Transaction.type.in_(FLOWS),
                 Transaction.date >= month_list[0][0],
-                Transaction.date <= month_list[-1][1],
+                Transaction.date <= day_end(tz),
             )
             .group_by(day, Transaction.type, Account.currency)
         )
@@ -292,7 +295,8 @@ class AnalyticsService:
         db: AsyncSession, user: User, now: datetime | None = None
     ) -> DailyFlowResponse:
         """Income and expenses of each day of the current local month, and the
-        occurrences of recurring transactions still to be recorded in it.
+        occurrences of recurring transactions still to be recorded in it, together
+        with the transactions dated after today.
 
         An overdue occurrence is expected today. Those due before this month are
         left out: once confirmed they are dated in their own month. Transfers are
@@ -302,6 +306,7 @@ class AnalyticsService:
         now = now or datetime.now(UTC)
         today = now.astimezone(tz).date()
         period_start, period_end = month_bounds(tz, now)
+        today_end = day_end(tz, now)
         first_day = period_start.astimezone(tz).date()
         last_day = period_end.astimezone(tz).date()
         base = user.base_currency
@@ -320,7 +325,7 @@ class AnalyticsService:
                 Transaction.user_id == user.id,
                 Transaction.type.in_(FLOWS),
                 Transaction.date >= period_start,
-                Transaction.date <= period_end,
+                Transaction.date <= today_end,
             )
             .group_by(tx_day, Transaction.type, Account.currency)
         )
@@ -343,6 +348,24 @@ class AnalyticsService:
             else:
                 days[day].expense += converted
 
+        planned_stmt = (
+            select(
+                tx_day,
+                Transaction.type,
+                Account.currency,
+                Transaction.amount,
+                Transaction.payee,
+                Transaction.description,
+            )
+            .join(Account, Account.id == Transaction.account_id)
+            .where(
+                Transaction.user_id == user.id,
+                Transaction.type.in_(FLOWS),
+                Transaction.date > today_end,
+                Transaction.date <= period_end,
+            )
+            .order_by(Transaction.date, Transaction.id)
+        )
         recurring_stmt = (
             select(RecurringTransaction, Account.currency)
             .join(Account, Account.id == RecurringTransaction.account_id)
@@ -356,6 +379,26 @@ class AnalyticsService:
         upcoming_income = MoneyTotal(book, base)
         upcoming_expense = MoneyTotal(book, base)
         upcoming: list[UpcomingOccurrence] = []
+        for day, tx_type, currency, amount, payee, description in (
+            await db.execute(planned_stmt)
+        ).all():
+            target = (
+                upcoming_income if tx_type == TransactionType.INCOME else upcoming_expense
+            )
+            converted = target.add(amount, currency, day)
+            if converted is None:
+                continue
+            upcoming.append(
+                UpcomingOccurrence(
+                    recurring_id=None,
+                    due_date=day,
+                    expected_date=day,
+                    type=tx_type,
+                    amount=converted,
+                    payee=payee,
+                    description=description,
+                )
+            )
         for item, currency in (await db.execute(recurring_stmt)).all():
             target = (
                 upcoming_income
@@ -384,7 +427,7 @@ class AnalyticsService:
                         description=item.description,
                     )
                 )
-        upcoming.sort(key=lambda o: (o.expected_date, o.due_date, o.recurring_id))
+        upcoming.sort(key=lambda o: (o.expected_date, o.due_date, str(o.recurring_id or "")))
 
         return DailyFlowResponse(
             base_currency=base,

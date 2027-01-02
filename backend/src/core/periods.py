@@ -90,6 +90,16 @@ def month_bounds(
     return _to_utc_bounds(start, start + relativedelta(months=1))
 
 
+def day_end(tz: ZoneInfo, now: datetime | None = None) -> datetime:
+    """Last UTC instant of the local day containing `now`.
+
+    Transactions dated later are planned: they are not yet in balances and totals.
+    """
+    local = _local_now(tz, now)
+    start = datetime(local.year, local.month, local.day, tzinfo=tz)
+    return _to_utc_bounds(start, start + timedelta(days=1))[1]
+
+
 def year_bounds(tz: ZoneInfo, now: datetime | None = None) -> tuple[datetime, datetime]:
     """UTC bounds of the local calendar year containing `now`."""
     local = _local_now(tz, now)

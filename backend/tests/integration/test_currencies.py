@@ -202,3 +202,87 @@ async def test_transfers_with_very_different_currencies(
     )
     assert recurring.status_code == 201, recurring.text
     assert Decimal(recurring.json()["exchange_rate"]) == Decimal(rate)
+
+
+async def _pair_rate(client: AsyncClient, headers: AuthHeaders, **params: str) -> dict:
+    query = {"base_currency": "EUR", "quote_currency": "USD", "on": "2024-06-10", **params}
+    response = await client.get("/exchange-rates/pair", params=query, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_pair_rate_is_the_one_of_the_day(
+    client: AsyncClient, auth_headers: AuthHeaders, db_session: AsyncSession
+) -> None:
+    await store_ecb_rates(
+        db_session,
+        [
+            (date(2024, 6, 7), "USD", Decimal("1.25")),
+            (date(2024, 6, 11), "USD", Decimal("1.50")),
+            (date(2024, 6, 7), "GBP", Decimal("0.80")),
+        ],
+    )
+    # No rates on the 9th and 10th: the one of the 7th is in force
+    rate = await _pair_rate(client, auth_headers)
+    assert (Decimal(rate["rate"]), rate["rate_date"], rate["source"]) == (
+        Decimal("1.25"),
+        "2024-06-07",
+        "ECB",
+    )
+    rate = await _pair_rate(client, auth_headers, on="2024-06-11")
+    assert Decimal(rate["rate"]) == Decimal("1.5")
+    # Neither of the two is the euro
+    rate = await _pair_rate(client, auth_headers, base_currency="gbp")
+    assert Decimal(rate["rate"]) == Decimal("1.5625")
+
+
+async def test_pair_rate_prefers_manual_rates_and_fits_a_transfer(
+    client: AsyncClient, auth_headers: AuthHeaders, create_user
+) -> None:
+    response = await client.post(
+        "/exchange-rates/manual",
+        json={
+            "base_currency": "USD",
+            "quote_currency": "EUR",
+            "rate": "0.9",
+            "rate_date": "2024-01-01",
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+
+    rate = await _pair_rate(client, auth_headers)
+    assert (rate["rate"], rate["source"]) == ("1.1111111111", "MANUAL")
+    source = await create_account(client, auth_headers, "Euro", "100.00", "EUR")
+    destination = await create_account(client, auth_headers, "Dollari", "0.00", "USD")
+    await create_transaction(
+        client,
+        auth_headers,
+        source["id"],
+        "90.00",
+        "TRANSFER",
+        destination_account_id=destination["id"],
+        exchange_rate=rate["rate"],
+    )
+    assert await get_balance(client, auth_headers, destination["id"]) == Decimal("100.00")
+
+    # The manual rates of a user are not used for another one
+    assert (await _pair_rate(client, await create_user()))["rate"] is None
+
+
+async def test_pair_rate_without_rates_is_null(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    rate = await _pair_rate(client, auth_headers)
+    assert (rate["rate"], rate["rate_date"], rate["source"]) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    "params", [{"on": "0002-01-01"}, {"on": "x"}, {"base_currency": "EURO"}, {"quote_currency": "1"}]
+)
+async def test_pair_rate_refuses_invalid_input(
+    client: AsyncClient, auth_headers: AuthHeaders, params: dict[str, str]
+) -> None:
+    query = {"base_currency": "EUR", "quote_currency": "USD", "on": "2024-06-10", **params}
+    response = await client.get("/exchange-rates/pair", params=query, headers=auth_headers)
+    assert response.status_code == 422

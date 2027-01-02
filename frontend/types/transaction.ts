@@ -15,6 +15,8 @@ export type TransactionCreatePayload = Omit<
       "exchange_rate" | "type" | "is_cleared" | "tag_ids"
     >
   >;
+export type TransactionTotals =
+  components["schemas"]["TransactionTotalsResponse"];
 export type TransactionUpdatePayload =
   components["schemas"]["TransactionUpdate"];
 
@@ -24,6 +26,8 @@ export interface TransactionFilterParams {
   end_date?: string;
   account_id?: string;
   category_id?: string;
+  uncategorized?: boolean;
+  tag_id?: string;
   tx_type?: TransactionType;
   search?: string;
   limit?: number;
@@ -40,6 +44,10 @@ export type RecurringTransactionCreatePayload = Omit<
   Partial<
     Pick<components["schemas"]["RecurringTransactionCreate"], "auto_create">
   >;
+/** Body of `POST /recurring-transactions/{id}/skip`. */
+export type OccurrencePayload = components["schemas"]["OccurrenceAction"];
+/** Body of `POST /recurring-transactions/{id}/confirm`. */
+export type OccurrenceConfirmPayload = components["schemas"]["OccurrenceConfirm"];
 export type RecurringTransactionUpdatePayload =
   components["schemas"]["RecurringTransactionUpdate"];
 

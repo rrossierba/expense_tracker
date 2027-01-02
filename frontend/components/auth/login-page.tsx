@@ -7,13 +7,14 @@ import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { Field, TextInput } from "../shared/form-controls";
 import { isLoginExpired } from "../../lib/two-factor";
-import { AuthShell, PasswordInput, SubmitButton } from "./auth-shell";
+import { AuthShell, CodeInput, PasswordInput, SubmitButton } from "./auth-shell";
 
 /**
  * Login form. When the account has 2FA enabled, a second step asks for the
- * authenticator code or a recovery code. Signed-in users go to the dashboard.
+ * authenticator code or a recovery code. Signed-in users go to `destination`,
+ * the page they had asked for.
  */
-export default function LoginPage() {
+export default function LoginPage({ destination }: { destination: string }) {
   const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
   const { t, errorMessage } = useI18n();
   const router = useRouter();
@@ -30,9 +31,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.push("/");
+      router.push(destination);
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [destination, isAuthenticated, isLoading, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,27 +109,8 @@ export default function LoginPage() {
         }
       >
         {/* The key makes a new form, or the email field would be reused and autoFocus ignored */}
-        <form key="code" className="space-y-5" onSubmit={handleCode}>
-          <Field
-            label={useRecoveryCode ? t.auth.recoveryCode : t.auth.code}
-            htmlFor="two-factor-code"
-          >
-            <TextInput
-              id="two-factor-code"
-              name="code"
-              type="text"
-              required
-              autoFocus
-              autoComplete="one-time-code"
-              inputMode={useRecoveryCode ? "text" : "numeric"}
-              pattern={useRecoveryCode ? undefined : "[0-9 ]{6,7}"}
-              maxLength={useRecoveryCode ? 32 : 7}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder={useRecoveryCode ? "xxxxx-xxxxx" : "123456"}
-              className="text-center font-mono text-lg! tracking-widest"
-            />
-          </Field>
+        <form key="code" method="post" className="space-y-5" onSubmit={handleCode}>
+          <CodeInput isRecoveryCode={useRecoveryCode} value={code} onChange={setCode} />
           <SubmitButton pending={isSubmitting} pendingLabel={t.auth.verifying}>
             {t.auth.verify}
           </SubmitButton>
@@ -154,7 +136,8 @@ export default function LoginPage() {
         </>
       }
     >
-      <form className="space-y-5" onSubmit={handleSubmit}>
+      {/* "post" keeps what is typed out of the address, whatever sends the form */}
+      <form method="post" className="space-y-5" onSubmit={handleSubmit}>
         <Field label={t.common.email} htmlFor="email">
           <TextInput
             id="email"

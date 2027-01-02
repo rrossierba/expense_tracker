@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import NotFoundException
 from src.modules.exchange_rates.models import ExchangeRate, RateSource
-from src.modules.exchange_rates.schemas import ManualRateCreate
+from src.modules.exchange_rates.schemas import ManualRateCreate, PairRateResponse
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ ECB_RECENT_DAYS = 80  # days surely covered by the recent file, with some margin
 ECB_HISTORY_STORED_BEFORE = date(2000, 1, 1)
 ECB_UPDATE_INTERVAL_SECONDS = 6 * 60 * 60  # the ECB publishes once a day, ~16:00 CET
 CENT = Decimal("0.01")
+RATE_STEP = Decimal("0.0000000001")  # decimals of the rates stored and accepted
 
 
 @dataclass(frozen=True)
@@ -388,6 +389,31 @@ class ExchangeRateService:
             raise NotFoundException("Exchange rate not found")
         await db.delete(rate)
         await db.commit()
+
+
+    @staticmethod
+    async def get_pair_rate(
+        db: AsyncSession, user_id: uuid.UUID, base: str, quote: str, on: date
+    ) -> PairRateResponse:
+        """The rate that converts `base` into `quote` on the day `on`, for `user_id`.
+
+        It has the decimals accepted for a transfer; rate, date and source are
+        null when no rate is known.
+        """
+        book = await load_rate_book(db, user_id, {base, quote}, since=on)
+        applied = book.rate(base, quote, on)
+        rate = applied.rate.quantize(RATE_STEP) if applied else None
+        if applied is None or not rate:  # unknown, or too small to be used
+            return PairRateResponse(
+                base_currency=base, quote_currency=quote, rate=None, rate_date=None, source=None
+            )
+        return PairRateResponse(
+            base_currency=base,
+            quote_currency=quote,
+            rate=rate,
+            rate_date=applied.rate_date,
+            source=applied.source,
+        )
 
 
 exchange_rate_service = ExchangeRateService()

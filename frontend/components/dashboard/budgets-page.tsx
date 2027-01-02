@@ -4,12 +4,13 @@ import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleDollarSign, Plus, Target } from "lucide-react";
 import { api } from "../../lib/api-client";
+import { allCategoriesQuery } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { cn, todayIn } from "../../lib/utils";
 import type { Budget, BudgetPeriod, SavingsGoal } from "../../types/budget";
-import type { Category } from "../../types/category";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -49,6 +50,7 @@ export default function BudgetsPage() {
   const currency = user?.base_currency ?? "EUR";
   const today = todayIn(user?.timezone);
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setDialog(null);
@@ -61,26 +63,25 @@ export default function BudgetsPage() {
     queryKey: ["savings-goals"],
     queryFn: () => api.get<SavingsGoal[]>("/savings-goals"),
   });
-  const categoriesQuery = useQuery<Category[]>({
-    queryKey: ["categories"],
-    queryFn: () => api.get<Category[]>("/categories"),
-  });
+  const categoriesQuery = useQuery(allCategoriesQuery);
   const categoriesById = new Map(
     (categoriesQuery.data ?? []).map((category) => [category.id, category])
   );
 
   const deleteBudget = useMutation({
     mutationFn: (id: string) => api.delete(`/budgets/${id}`),
-    onSuccess: () => {
+    onSuccess: async () => {
       closeDialog();
-      return queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      await queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      notify(t.notices.budgetDeleted);
     },
   });
   const deleteGoal = useMutation({
     mutationFn: (id: string) => api.delete(`/savings-goals/${id}`),
-    onSuccess: () => {
+    onSuccess: async () => {
       closeDialog();
-      return queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+      await queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+      notify(t.notices.goalDeleted);
     },
   });
 

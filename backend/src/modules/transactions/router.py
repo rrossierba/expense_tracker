@@ -4,22 +4,27 @@ transactions (`/recurring-transactions`).
 
 import uuid
 from collections.abc import Sequence
+from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from src.core.dependencies import CurrentUser, DBSession
 from src.core.periods import InputDateTime
 from src.core.schemas import QueryText
 from src.modules.transactions.models import RecurringTransaction, Transaction, TransactionType
 from src.modules.transactions.schemas import (
+    OccurrenceAction,
+    OccurrenceConfirm,
     RecurringTransactionCreate,
     RecurringTransactionResponse,
     RecurringTransactionUpdate,
     TransactionCreate,
     TransactionResponse,
+    TransactionTotalsResponse,
     TransactionUpdate,
 )
 from src.modules.transactions.service import (
+    TransactionFilters,
     recurring_service,
     transaction_service,
 )
@@ -55,6 +60,36 @@ async def create_transaction(
     )
 
 
+def _transaction_filters(
+    start_date: InputDateTime | None = Query(default=None),
+    end_date: InputDateTime | None = Query(default=None),
+    account_id: uuid.UUID | None = Query(default=None),
+    category_id: uuid.UUID | None = Query(default=None),
+    uncategorized: bool = Query(
+        default=False, description="Only income and expenses without a category"
+    ),
+    tag_id: uuid.UUID | None = Query(default=None),
+    tx_type: TransactionType | None = Query(default=None),
+    search: QueryText | None = Query(
+        default=None, description="Search by payee or description"
+    ),
+) -> TransactionFilters:
+    """Filters in the query string, the same for the list and for its totals."""
+    return TransactionFilters(
+        start_date=start_date,
+        end_date=end_date,
+        account_id=account_id,
+        category_id=category_id,
+        uncategorized=uncategorized,
+        tag_id=tag_id,
+        tx_type=tx_type,
+        search=search,
+    )
+
+
+Filters = Annotated[TransactionFilters, Depends(_transaction_filters)]
+
+
 @router.get(
     "/transactions",
     response_model=list[TransactionResponse],
@@ -63,14 +98,7 @@ async def create_transaction(
 async def list_transactions(
     current_user: CurrentUser,
     db: DBSession,
-    start_date: InputDateTime | None = Query(default=None),
-    end_date: InputDateTime | None = Query(default=None),
-    account_id: uuid.UUID | None = Query(default=None),
-    category_id: uuid.UUID | None = Query(default=None),
-    tx_type: TransactionType | None = Query(default=None),
-    search: QueryText | None = Query(
-        default=None, description="Search by payee or description"
-    ),
+    filters: Filters,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=2**31 - 1),
 ) -> Sequence[Transaction]:
@@ -80,17 +108,23 @@ async def list_transactions(
     `category_id` also matches its subcategories.
     """
     return await transaction_service.get_transactions(
-        db=db,
-        user_id=current_user.id,
-        start_date=start_date,
-        end_date=end_date,
-        account_id=account_id,
-        category_id=category_id,
-        tx_type=tx_type,
-        search=search,
-        limit=limit,
-        offset=offset,
+        db=db, user_id=current_user.id, filters=filters, limit=limit, offset=offset
     )
+
+
+# Before /transactions/{tx_id}, or "totals" would be read as an id
+@router.get(
+    "/transactions/totals",
+    response_model=TransactionTotalsResponse,
+    summary="Count and totals of the transactions that match the filters",
+)
+async def get_transaction_totals(
+    current_user: CurrentUser, db: DBSession, filters: Filters
+) -> TransactionTotalsResponse:
+    """Income and expenses of all the transactions that `GET /transactions`
+    lists with the same filters, not only of a page, in the base currency.
+    """
+    return await transaction_service.get_totals(db=db, user=current_user, filters=filters)
 
 
 @router.get(
@@ -264,14 +298,21 @@ async def delete_recurring_transaction(
 )
 async def confirm_recurring_occurrence(
     recurring_id: uuid.UUID,
+    action: OccurrenceConfirm,
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
     """Create the transaction of the due occurrence and return it.
 
-    The occurrence must be active and due in the user's time zone.
+    Its amount and day can differ from the usual ones: the recurring
+    transaction and the next occurrences do not change.
+
+    The occurrence must be active and due in the user's time zone, and still
+    the next one: 409 if it was already confirmed, skipped or moved.
     """
-    return await recurring_service.confirm_occurrence(db, recurring_id, current_user)
+    return await recurring_service.confirm_occurrence(
+        db, recurring_id, current_user, action
+    )
 
 
 @router.post(
@@ -281,10 +322,13 @@ async def confirm_recurring_occurrence(
 )
 async def skip_recurring_occurrence(
     recurring_id: uuid.UUID,
+    action: OccurrenceAction,
     current_user: CurrentUser,
     db: DBSession,
 ) -> RecurringTransaction:
     """Move a due recurring transaction to its next occurrence without
-    creating a transaction.
+    creating a transaction; 409 if the occurrence was already handled or moved.
     """
-    return await recurring_service.skip_occurrence(db, recurring_id, current_user)
+    return await recurring_service.skip_occurrence(
+        db, recurring_id, current_user, action.due_date
+    )

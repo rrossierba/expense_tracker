@@ -5,12 +5,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Trash2 } from "lucide-react";
 import { api } from "../../lib/api-client";
 import { CURRENCIES, timeZones } from "../../lib/currencies";
+import { cn, todayIn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
 import { SettingsSection } from "../shared/settings-section";
+import { DeleteUserSettings } from "./delete-user-settings";
 import { PasswordSettings } from "./password-settings";
 import { ThemeSettings } from "./theme-settings";
 import { TwoFactorSettings } from "./two-factor-settings";
@@ -22,14 +25,8 @@ import {
   SelectInput,
   TextInput,
   primaryButtonClass,
+  sectionButtonClass,
 } from "../shared/form-controls";
-
-/** Today's local date as `YYYY-MM-DD`, for date inputs. */
-function todayValue() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-}
 
 /** Queries whose amounts depend on the base currency or the exchange rates. */
 const ANALYTICS_KEYS = [
@@ -38,25 +35,26 @@ const ANALYTICS_KEYS = [
   ["dashboard-categories"],
   ["analytics-trends"],
   ["budgets"],
+  ["savings-goals"],
   ["exchange-rates-current"],
+  ["exchange-rates-pair"],
 ];
 
 /**
  * User settings: preferences (base currency, time zone),
- * password, two-factor authentication and exchange rates.
+ * password, two-factor authentication, exchange rates and deletion of the user.
  */
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
-  const { t, errorMessage, formatDate, formatNumber } = useI18n();
+  const { t, errorMessage, formatDate, formatNumber, currencyLabel } = useI18n();
+  const notify = useNotify();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
 
-  // Kept here: the preferences form remounts after a change is saved
-  const [profileSaved, setProfileSaved] = useState(false);
-  const [rateBase, setRateBase] = useState("USD");
+  const [rateBase, setRateBase] = useState(user?.base_currency === "USD" ? "EUR" : "USD");
   const [rateQuote, setRateQuote] = useState(user?.base_currency ?? "EUR");
   const [rateValue, setRateValue] = useState("");
-  const [rateDate, setRateDate] = useState(todayValue);
+  const [rateDate, setRateDate] = useState(() => todayIn(user?.timezone));
 
   /** Rate value with all its decimals. */
   const formatRate = (rate: number | string) => formatNumber(rate, 10);
@@ -84,6 +82,7 @@ export default function SettingsPage() {
       await queryClient.invalidateQueries({ queryKey: ["exchange-rates-manual"] });
       await invalidateAnalytics();
       setRateValue("");
+      notify(t.notices.rateSaved);
     },
   });
 
@@ -92,8 +91,23 @@ export default function SettingsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["exchange-rates-manual"] });
       await invalidateAnalytics();
+      notify(t.notices.rateDeleted);
     },
   });
+
+  // Accounts and rates can have others, from before there was a list to choose from
+  const rateCurrencies = [
+    ...new Set<string>([
+      ...CURRENCIES,
+      ...(currentRates.data ?? []).map((rate) => rate.currency),
+      ...(manualRates.data ?? []).flatMap((rate) => [rate.base_currency, rate.quote_currency]),
+    ]),
+  ];
+  const currencyOptions = rateCurrencies.map((code) => (
+    <option key={code} value={code}>
+      {currencyLabel(code)}
+    </option>
+  ));
 
   const handleRate = (event: FormEvent) => {
     event.preventDefault();
@@ -150,12 +164,10 @@ export default function SettingsPage() {
           // Remount with fresh values whenever the saved profile changes
           key={`${user.base_currency}|${user.timezone}`}
           user={user}
-          saved={profileSaved}
-          onSubmit={() => setProfileSaved(false)}
           onSaved={async () => {
-            setProfileSaved(true);
             await refreshUserProfile();
             await invalidateAnalytics();
+            notify(t.notices.preferencesSaved);
           }}
         />
       )}
@@ -206,22 +218,29 @@ export default function SettingsPage() {
       <SettingsSection title={t.settings.manualRates} hint={t.settings.manualRatesHint}>
         <form onSubmit={handleRate} className="grid gap-4 sm:grid-cols-4">
           <Field label={t.settings.rateFrom} htmlFor="rate-base">
-            <TextInput
+            <SelectInput
               id="rate-base"
-              required
-              maxLength={3}
               value={rateBase}
-              onChange={(event) => setRateBase(event.target.value.toUpperCase())}
-            />
+              onChange={(event) => {
+                // Choosing the other one swaps them: they are never the same
+                if (event.target.value === rateQuote) setRateQuote(rateBase);
+                setRateBase(event.target.value);
+              }}
+            >
+              {currencyOptions}
+            </SelectInput>
           </Field>
           <Field label={t.settings.rateTo} htmlFor="rate-quote">
-            <TextInput
+            <SelectInput
               id="rate-quote"
-              required
-              maxLength={3}
               value={rateQuote}
-              onChange={(event) => setRateQuote(event.target.value.toUpperCase())}
-            />
+              onChange={(event) => {
+                if (event.target.value === rateBase) setRateBase(rateQuote);
+                setRateQuote(event.target.value);
+              }}
+            >
+              {currencyOptions}
+            </SelectInput>
           </Field>
           <Field label={t.settings.rate} htmlFor="rate-value">
             <TextInput
@@ -245,7 +264,11 @@ export default function SettingsPage() {
             />
           </Field>
           <div className="sm:col-span-4">
-            <button type="submit" className={primaryButtonClass} disabled={saveRate.isPending}>
+            <button
+              type="submit"
+              className={cn(primaryButtonClass, sectionButtonClass)}
+              disabled={saveRate.isPending}
+            >
               {t.settings.addRate}
             </button>
           </div>
@@ -284,30 +307,30 @@ export default function SettingsPage() {
         </div>
       </SettingsSection>
 
+      <DeleteUserSettings />
+
       {confirmDialog}
     </div>
   );
 }
 
 /**
- * Form for base currency and time zone. `onSubmit` runs before saving and
- * `onSaved` after the profile is updated.
+ * Form for base currency and time zone. A new base currency also converts
+ * budgets and goals, so it asks first. `onSaved` runs after the profile is
+ * updated.
  */
 function PreferencesForm({
   user,
-  saved,
-  onSubmit,
   onSaved,
 }: {
   user: User;
-  saved: boolean;
-  onSubmit: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { t, errorMessage, currencyLabel } = useI18n();
   const zones = useMemo(() => timeZones(), []);
   const [baseCurrency, setBaseCurrency] = useState(user.base_currency);
   const [timezone, setTimezone] = useState(user.timezone);
+  const { confirm, confirmDialog } = useConfirm();
 
   const updateProfile = useMutation({
     mutationFn: (payload: UserUpdatePayload) => api.patch<User>("/auth/me", payload),
@@ -316,8 +339,17 @@ function PreferencesForm({
 
   const handleProfile = (event: FormEvent) => {
     event.preventDefault();
-    onSubmit();
-    updateProfile.mutate({ base_currency: baseCurrency, timezone });
+    const payload = { base_currency: baseCurrency, timezone };
+    if (baseCurrency === user.base_currency) {
+      updateProfile.mutate(payload);
+      return;
+    }
+    confirm({
+      title: t.settings.currencyTitle(baseCurrency),
+      message: t.settings.currencyMessage(user.base_currency, baseCurrency),
+      confirmLabel: t.settings.currencyConfirm,
+      onConfirm: () => updateProfile.mutateAsync(payload),
+    });
   };
 
   return (
@@ -349,16 +381,20 @@ function PreferencesForm({
               ))}
             </SelectInput>
           </Field>
-          <div className="flex items-center gap-3 sm:col-span-2">
-            <button type="submit" className={primaryButtonClass} disabled={updateProfile.isPending}>
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              className={cn(primaryButtonClass, sectionButtonClass)}
+              disabled={updateProfile.isPending}
+            >
               {t.settings.savePreferences}
             </button>
-            {saved && <span className="text-sm font-medium text-action">{t.settings.saved}</span>}
           </div>
           <div className="sm:col-span-2">
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />
           </div>
         </form>
+        {confirmDialog}
       </SettingsSection>
   );
 }

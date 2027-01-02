@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api-client";
+import { selectableCategories } from "../../lib/categories";
 import { DEFAULT_COLOR } from "../../lib/colors";
 import { cn } from "../../lib/utils";
 import type {
@@ -16,6 +17,7 @@ import type {
 } from "../../types/budget";
 import type { Category } from "../../types/category";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import {
   Field,
   FormError,
@@ -28,15 +30,22 @@ import { Modal } from "../shared/modal";
 
 /**
  * Mutation that saves a form, refreshes the queries under `queryKey` and then
- * closes the dialog.
+ * closes the dialog and shows `notice`.
  */
-function useSave(queryKey: string, request: () => Promise<unknown>, onClose: () => void) {
+function useSave(
+  queryKey: string,
+  request: () => Promise<unknown>,
+  onClose: () => void,
+  notice: string
+) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   return useMutation({
     mutationFn: request,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [queryKey] });
       onClose();
+      notify(notice);
     },
   });
 }
@@ -129,7 +138,8 @@ export function BudgetDialog({
             category_id: categoryId || null,
           } as BudgetCreatePayload);
     },
-    onClose
+    onClose,
+    t.notices.budgetSaved
   );
 
   return (
@@ -151,13 +161,11 @@ export function BudgetDialog({
             onChange={(event) => setCategoryId(event.target.value)}
           >
             <option value="">{t.common.allExpenses}</option>
-            {categories
-              .filter((category) => category.type === "EXPENSE")
-              .map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
+            {selectableCategories(categories, "EXPENSE", budget?.category_id).map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.is_archived ? t.categories.archivedName(category.name) : category.name}
+              </option>
+            ))}
           </SelectInput>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -230,7 +238,8 @@ export function GoalDialog({
             icon: "target",
           } satisfies SavingsGoalCreatePayload);
     },
-    onClose
+    onClose,
+    t.notices.goalSaved
   );
 
   return (
@@ -290,7 +299,8 @@ export function GoalMoneyDialog({
   const save = useSave(
     "savings-goals",
     () => api.post(`/savings-goals/${goal.id}/${action}`, { amount: Number(amount) }),
-    onClose
+    onClose,
+    t.notices.goalSaved
   );
 
   return (

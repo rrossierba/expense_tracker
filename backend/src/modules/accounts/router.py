@@ -33,7 +33,7 @@ async def create_account(
         user_id=current_user.id,
         account_in=account_in,
     )
-    return await account_service.build_response(db, account)
+    return await account_service.build_response(db, account, current_user.timezone)
 
 
 @router.get(
@@ -55,7 +55,7 @@ async def list_accounts(
         user_id=current_user.id,
         include_archived=include_archived,
     )
-    return await account_service.build_responses(db, account_response)
+    return await account_service.build_responses(db, account_response, current_user.timezone)
 
 
 @router.get(
@@ -74,7 +74,7 @@ async def get_account(
         account_id=account_id,
         user_id=current_user.id,
     )
-    return await account_service.build_response(db, account_response)
+    return await account_service.build_response(db, account_response, current_user.timezone)
 
 
 @router.patch(
@@ -95,7 +95,7 @@ async def update_account(
         user_id=current_user.id,
         account_in=account_in,
     )
-    return await account_service.build_response(db, account_response)
+    return await account_service.build_response(db, account_response, current_user.timezone)
 
 
 @router.delete(
@@ -114,5 +114,5 @@ async def delete_account(
         account_id=account_id,
         user_id=current_user.id,
     )
-    return await account_service.build_response(db, account_response)
+    return await account_service.build_response(db, account_response, current_user.timezone)
 
