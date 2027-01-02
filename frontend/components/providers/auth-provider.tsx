@@ -22,6 +22,8 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** The user has just signed out or deleted the account; not an expired session. */
+  hasLeft: boolean;
   /** Why the session is still unknown, or null: the server could not answer. */
   sessionError: unknown;
   /** Asks for the session again, after a `sessionError`. */
@@ -52,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [sessionError, setSessionError] = useState<unknown>(null);
+  const [hasLeft, setHasLeft] = useState(false);
   const router = useRouter();
   const { t, setLocale } = useI18n();
   const notify = useNotify();
@@ -65,6 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       userId.current = userData.id;
       setUser(userData);
       setSessionError(null);
+      setHasLeft(false);
       setLocale(userData.language);
     },
     [queryClient, setLocale]
@@ -125,7 +129,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return "two_factor";
       }
       signIn(data);
-      router.push("/");
       return "signed_in";
     } finally {
       setIsLoading(false);
@@ -136,7 +139,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // The short-lived login ticket travels in an HttpOnly cookie
     const userData = await api.post<User>("/auth/login/2fa", { code }, { skipAuth: true });
     signIn(userData);
-    router.push("/");
   };
 
   const register = async (payload: RegisterPayload) => {
@@ -160,6 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // cannot do: if it fails the session is still open, and the user must know
     await api.post("/auth/logout", undefined, { skipAuth: true });
     clearCsrfToken();
+    setHasLeft(true);
     signOut();
     router.push("/login");
   };
@@ -167,6 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const deleteUser = async (payload: AccountDeletionPayload) => {
     await api.post("/auth/delete-account", payload);
     clearCsrfToken();
+    setHasLeft(true);
     signOut();
     router.push("/login");
     notify(t.notices.userDeleted);
@@ -184,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user,
+        hasLeft,
         sessionError,
         retrySession,
         login,

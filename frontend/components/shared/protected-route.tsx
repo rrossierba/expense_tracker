@@ -2,12 +2,14 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { loginPath } from "../../lib/next-page";
 import { useAuth } from "../providers/auth-provider";
 import { RetryError } from "./async-state";
 
 /**
  * Renders its children only for a signed-in user; otherwise redirects to
- * `/login`. Shows `fallback` while the session loads, and an error to retry if
+ * `/login`, which then opens the page asked for, unless the user has just
+ * signed out. Shows `fallback` while the session loads, and an error to retry if
  * the server cannot say whether there is one.
  */
 export function ProtectedRoute({
@@ -17,14 +19,16 @@ export function ProtectedRoute({
   fallback: ReactNode;
   children: ReactNode;
 }) {
-  const { isAuthenticated, isLoading, sessionError, retrySession } = useAuth();
+  const { isAuthenticated, isLoading, hasLeft, sessionError, retrySession } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !sessionError) {
-      router.push("/login");
+      router.push(
+        hasLeft ? "/login" : loginPath(window.location.pathname + window.location.search)
+      );
     }
-  }, [isAuthenticated, isLoading, sessionError, router]);
+  }, [hasLeft, isAuthenticated, isLoading, sessionError, router]);
 
   if (isLoading) return <>{fallback}</>;
   if (isAuthenticated) return <>{children}</>;

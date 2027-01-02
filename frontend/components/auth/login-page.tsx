@@ -11,9 +11,10 @@ import { AuthShell, PasswordInput, SubmitButton } from "./auth-shell";
 
 /**
  * Login form. When the account has 2FA enabled, a second step asks for the
- * authenticator code or a recovery code. Signed-in users go to the dashboard.
+ * authenticator code or a recovery code. Signed-in users go to `destination`,
+ * the page they had asked for.
  */
-export default function LoginPage() {
+export default function LoginPage({ destination }: { destination: string }) {
   const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
   const { t, errorMessage } = useI18n();
   const router = useRouter();
@@ -30,9 +31,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.push("/");
+      router.push(destination);
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [destination, isAuthenticated, isLoading, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
