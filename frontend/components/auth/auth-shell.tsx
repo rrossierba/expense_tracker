@@ -3,7 +3,14 @@
 import { ViewTransition, type ReactNode } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useI18n } from "../providers/i18n-provider";
-import { FieldError, FormError, inputClass, primaryButtonClass } from "../shared/form-controls";
+import {
+  Field,
+  FieldError,
+  FormError,
+  TextInput,
+  inputClass,
+  primaryButtonClass,
+} from "../shared/form-controls";
 import { LanguageSelect } from "../shared/language-select";
 import { Rosette } from "../shared/rosette";
 import { useHydrated } from "../shared/use-hydrated";
@@ -119,6 +126,41 @@ export function PasswordInput({
         </p>
       )}
     </div>
+  );
+}
+
+/** Second step of the login: a code from the authenticator app, or a recovery code. */
+export function CodeInput({
+  isRecoveryCode,
+  value,
+  onChange,
+}: {
+  isRecoveryCode: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Field
+      label={isRecoveryCode ? t.auth.recoveryCode : t.auth.code}
+      htmlFor="two-factor-code"
+    >
+      <TextInput
+        id="two-factor-code"
+        name="code"
+        type="text"
+        required
+        autoFocus
+        autoComplete="one-time-code"
+        inputMode={isRecoveryCode ? "text" : "numeric"}
+        pattern={isRecoveryCode ? undefined : "[0-9 ]{6,7}"}
+        maxLength={isRecoveryCode ? 32 : 7}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={isRecoveryCode ? "xxxxx-xxxxx" : "123456"}
+        className="text-center font-mono text-lg! tracking-widest"
+      />
+    </Field>
   );
 }
 

@@ -100,6 +100,12 @@ export const it = {
     useAppCode: "Usa il codice dell'app",
     useRecoveryCode: "Non hai l'app? Usa un codice di recupero",
     backToLogin: "Torna all'accesso",
+    expiredTitle: "Sessione scaduta",
+    expiredIntro: (email: string) =>
+      `Accedi di nuovo come ${email}: ritroverai ciò che stavi scrivendo.`,
+    leaveTitle: "Uscire senza salvare?",
+    leaveMessage: "Ciò che stavi scrivendo andrà perso.",
+    leaveConfirm: "Esci senza salvare",
     registerTitle: "Crea il tuo Account",
     registerIntro: "Inizia a gestire le tue finanze personali in modo intelligente",
     passwordRules: (min: number) =>
@@ -664,6 +670,7 @@ export const it = {
     twoFactorDisabled: "Verifica in due passaggi disattivata.",
     recoveryCodesReplaced: "Codici di recupero sostituiti.",
     userDeleted: "Account eliminato.",
+    sessionExpired: "Sessione scaduta: accedi di nuovo.",
   },
 
   errors: {

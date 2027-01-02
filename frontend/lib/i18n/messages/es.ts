@@ -95,6 +95,12 @@ export const es: Messages = {
     useAppCode: "Usar el código de la aplicación",
     useRecoveryCode: "¿No tienes la aplicación? Usa un código de recuperación",
     backToLogin: "Volver al inicio de sesión",
+    expiredTitle: "Sesión caducada",
+    expiredIntro: (email) =>
+      `Vuelve a iniciar sesión como ${email}: encontrarás lo que estabas escribiendo.`,
+    leaveTitle: "¿Salir sin guardar?",
+    leaveMessage: "Se perderá lo que estabas escribiendo.",
+    leaveConfirm: "Salir sin guardar",
     registerTitle: "Crea tu cuenta",
     registerIntro: "Empieza a gestionar tus finanzas personales de forma inteligente",
     passwordRules: (min) =>
@@ -657,6 +663,7 @@ export const es: Messages = {
     twoFactorDisabled: "Verificación en dos pasos desactivada.",
     recoveryCodesReplaced: "Códigos de recuperación sustituidos.",
     userDeleted: "Cuenta de usuario eliminada.",
+    sessionExpired: "Sesión caducada: vuelve a iniciar sesión.",
   },
 
   errors: {

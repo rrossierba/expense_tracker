@@ -7,7 +7,7 @@ import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
 import { Field, TextInput } from "../shared/form-controls";
 import { isLoginExpired } from "../../lib/two-factor";
-import { AuthShell, PasswordInput, SubmitButton } from "./auth-shell";
+import { AuthShell, CodeInput, PasswordInput, SubmitButton } from "./auth-shell";
 
 /**
  * Login form. When the account has 2FA enabled, a second step asks for the
@@ -110,26 +110,7 @@ export default function LoginPage({ destination }: { destination: string }) {
       >
         {/* The key makes a new form, or the email field would be reused and autoFocus ignored */}
         <form key="code" method="post" className="space-y-5" onSubmit={handleCode}>
-          <Field
-            label={useRecoveryCode ? t.auth.recoveryCode : t.auth.code}
-            htmlFor="two-factor-code"
-          >
-            <TextInput
-              id="two-factor-code"
-              name="code"
-              type="text"
-              required
-              autoFocus
-              autoComplete="one-time-code"
-              inputMode={useRecoveryCode ? "text" : "numeric"}
-              pattern={useRecoveryCode ? undefined : "[0-9 ]{6,7}"}
-              maxLength={useRecoveryCode ? 32 : 7}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder={useRecoveryCode ? "xxxxx-xxxxx" : "123456"}
-              className="text-center font-mono text-lg! tracking-widest"
-            />
-          </Field>
+          <CodeInput isRecoveryCode={useRecoveryCode} value={code} onChange={setCode} />
           <SubmitButton pending={isSubmitting} pendingLabel={t.auth.verifying}>
             {t.auth.verify}
           </SubmitButton>

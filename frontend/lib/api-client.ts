@@ -141,6 +141,15 @@ function ensureCsrfToken(): Promise<string | null> {
 }
 
 // --- Session refresh -------------------------------------------------------------
+/** Detail of the `auth:expired` window event. */
+export interface SessionExpiredDetail {
+  /**
+   * Set by a listener that asks the user to sign in again on the spot: the
+   * requests wait, and go on if it gives true.
+   */
+  resumed?: Promise<boolean>;
+}
+
 // One refresh at a time: concurrent 401s wait for the same request.
 let refreshPromise: Promise<void> | null = null;
 
@@ -148,8 +157,9 @@ let refreshPromise: Promise<void> | null = null;
  * Rotate the session cookies with the refresh cookie.
  *
  * If the session is refused the CSRF token is cleared and an `auth:expired`
- * window event is dispatched, so the app returns to the login page. A server
- * that cannot answer leaves the session as it is.
+ * window event is dispatched, so the app returns to the login page, or asks to
+ * sign in again without leaving the page (see {@link SessionExpiredDetail}). A
+ * server that cannot answer leaves the session as it is.
  *
  * @throws {ApiClientError} If the session cannot be refreshed.
  */
@@ -167,7 +177,9 @@ async function refreshSession(): Promise<void> {
     if (isTemporaryError(error)) throw error;
     clearCsrfToken();
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("auth:expired"));
+      const detail: SessionExpiredDetail = {};
+      window.dispatchEvent(new CustomEvent("auth:expired", { detail }));
+      if (await detail.resumed) return;
     }
     throw new ApiClientError(response.status, "Session expired, please login again");
   }

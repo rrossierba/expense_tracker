@@ -94,6 +94,11 @@ export const en: Messages = {
     useAppCode: "Use the code from the app",
     useRecoveryCode: "Don't have the app? Use a recovery code",
     backToLogin: "Back to sign in",
+    expiredTitle: "Session expired",
+    expiredIntro: (email) => `Sign in again as ${email}: what you were writing is still here.`,
+    leaveTitle: "Leave without saving?",
+    leaveMessage: "What you were writing will be lost.",
+    leaveConfirm: "Leave without saving",
     registerTitle: "Create your account",
     registerIntro: "Start managing your personal finances the smart way",
     passwordRules: (min) =>
@@ -649,6 +654,7 @@ export const en: Messages = {
     twoFactorDisabled: "Two-step verification is off.",
     recoveryCodesReplaced: "Recovery codes replaced.",
     userDeleted: "Account deleted.",
+    sessionExpired: "Session expired: sign in again.",
   },
 
   errors: {

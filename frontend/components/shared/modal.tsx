@@ -3,8 +3,12 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { X } from "lucide-react";
+import { cn } from "../../lib/utils";
 import { useI18n } from "../providers/i18n-provider";
 import { FormError, dangerButtonClass, primaryButtonClass, secondaryButtonClass } from "./form-controls";
+
+/** Selector of an open dialog whose fields were edited. */
+export const UNSAVED_DIALOG = "dialog[open][data-edited]";
 
 interface ModalProps {
   open: boolean;
@@ -15,6 +19,8 @@ interface ModalProps {
    * on the backdrop, also without edits: for something shown only once.
    */
   closeWarning?: Pick<ConfirmOptions, "title" | "message" | "confirmLabel" | "cancelLabel">;
+  /** Hide the page completely, not only dim it. */
+  hidePage?: boolean;
   children: ReactNode;
   onClose: () => void;
 }
@@ -55,6 +61,7 @@ function ModalPanel({
   title,
   description,
   closeWarning,
+  hidePage = false,
   children,
   onClose,
 }: Omit<ModalProps, "open">) {
@@ -100,6 +107,7 @@ function ModalPanel({
       <dialog
         ref={dialogRef}
         aria-labelledby={id}
+        data-edited={edited || undefined}
         onKeyDown={(event) => {
           // With a select open the focus is on its options: Escape closes only that
           if (event.key !== "Escape" || event.target instanceof HTMLOptionElement) return;
@@ -127,7 +135,10 @@ function ModalPanel({
         onClick={(event) => {
           if (pressedBackdrop.current && event.target === event.currentTarget) requestClose();
         }}
-        className="mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface text-ink shadow-2xl backdrop:bg-[#0b1122]/55 sm:my-auto sm:max-w-xl sm:rounded-xl"
+        className={cn(
+          "mx-auto mb-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface text-ink shadow-2xl sm:my-auto sm:max-w-xl sm:rounded-xl",
+          hidePage ? "backdrop:bg-panel" : "backdrop:bg-[#0b1122]/55"
+        )}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-surface px-6 pb-4 pt-5">
           <div>
