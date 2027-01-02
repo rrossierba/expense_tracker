@@ -3,9 +3,10 @@
 import { ViewTransition, type ReactNode } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useI18n } from "../providers/i18n-provider";
-import { FormError, inputClass, primaryButtonClass } from "../shared/form-controls";
+import { FieldError, FormError, inputClass, primaryButtonClass } from "../shared/form-controls";
 import { LanguageSelect } from "../shared/language-select";
 import { Rosette } from "../shared/rosette";
+import { useHydrated } from "../shared/use-hydrated";
 
 /**
  * Frame of the pages before the login: the blue sheet with the title, beside
@@ -63,6 +64,8 @@ export function PasswordInput({
   value,
   autoComplete,
   visible,
+  hint,
+  error,
   onChange,
   onToggle,
 }: {
@@ -71,11 +74,15 @@ export function PasswordInput({
   value: string;
   autoComplete: "current-password" | "new-password";
   visible: boolean;
+  /** Rules of the password, shown below the field. */
+  hint?: string;
+  error?: string;
   onChange: (value: string) => void;
   /** Without it the field has no button. */
   onToggle?: () => void;
 }) {
   const { t } = useI18n();
+  const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-semibold">
@@ -88,6 +95,8 @@ export function PasswordInput({
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
           required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className={`${inputClass} ${onToggle ? "pr-12" : ""}`}
@@ -103,11 +112,21 @@ export function PasswordInput({
           </button>
         )}
       </div>
+      <FieldError id={`${id}-error`} message={error} />
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-[13px] text-muted">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
 
-/** Button that sends the form; while `pending` it is disabled and says so. */
+/**
+ * Button that sends the form; while `pending` it is disabled and says so. It is
+ * also disabled until the page is ready: the browser would send the form by
+ * itself, not through the API. Enter does nothing either while it is disabled.
+ */
 export function SubmitButton({
   pending,
   pendingLabel,
@@ -117,8 +136,9 @@ export function SubmitButton({
   pendingLabel: string;
   children: ReactNode;
 }) {
+  const isReady = useHydrated();
   return (
-    <button type="submit" disabled={pending} className={`${primaryButtonClass} w-full`}>
+    <button type="submit" disabled={pending || !isReady} className={`${primaryButtonClass} w-full`}>
       {pending ? (
         <>
           <Loader2 className="h-4 w-4 animate-spin" /> {pendingLabel}

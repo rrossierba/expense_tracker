@@ -97,7 +97,8 @@ export const es: Messages = {
     backToLogin: "Volver al inicio de sesión",
     registerTitle: "Crea tu cuenta",
     registerIntro: "Empieza a gestionar tus finanzas personales de forma inteligente",
-    passwordWithMin: (min) => `Contraseña (mín. ${min} caracteres)`,
+    passwordRules: (min) =>
+      `Al menos ${min} caracteres. No se admiten las contraseñas más comunes ni tu correo electrónico.`,
     confirmPassword: "Confirma la contraseña",
     passwordTooShort: (min) => `La contraseña debe tener al menos ${min} caracteres`,
     passwordMismatch: "Las contraseñas no coinciden",

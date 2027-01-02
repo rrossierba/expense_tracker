@@ -2,7 +2,20 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react
 
 /** Tailwind classes shared by the text inputs and selects. */
 export const inputClass =
-  "mt-1.5 block min-h-11 w-full rounded-md border border-control bg-surface px-3 py-2 text-base font-normal text-ink placeholder:text-muted disabled:bg-panel sm:text-[15px]";
+  "mt-1.5 block min-h-11 w-full rounded-md border border-control bg-surface px-3 py-2 text-base font-normal text-ink placeholder:text-muted aria-invalid:border-danger disabled:bg-panel sm:text-[15px]";
+
+/**
+ * Error of one field, shown below it. The control refers to it with
+ * `aria-describedby` and takes the focus, so it is read from there.
+ */
+export function FieldError({ id, message }: { id: string; message: string | undefined }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-1 text-[13px] font-medium text-danger">
+      {message}
+    </p>
+  );
+}
 
 /** Form field: a label wrapping its control, with an optional hint below. */
 export function Field({

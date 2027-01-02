@@ -102,7 +102,8 @@ export const it = {
     backToLogin: "Torna all'accesso",
     registerTitle: "Crea il tuo Account",
     registerIntro: "Inizia a gestire le tue finanze personali in modo intelligente",
-    passwordWithMin: (min: number) => `Password (min. ${min} caratteri)`,
+    passwordRules: (min: number) =>
+      `Almeno ${min} caratteri. Non sono ammesse le password più comuni né la tua email.`,
     confirmPassword: "Conferma Password",
     passwordTooShort: (min: number) => `La password deve contenere almeno ${min} caratteri`,
     passwordMismatch: "Le password non coincidono",

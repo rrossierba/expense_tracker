@@ -4,11 +4,14 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CURRENCIES } from "../../lib/currencies";
-import { MIN_PASSWORD_LENGTH } from "../../lib/password";
+import { MIN_PASSWORD_LENGTH, refusedField } from "../../lib/password";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
-import { Field, SelectInput, TextInput } from "../shared/form-controls";
+import { Field, FieldError, SelectInput, TextInput } from "../shared/form-controls";
 import { AuthShell, PasswordInput, SubmitButton } from "./auth-shell";
+
+/** Fields that can be refused; the names are also their ids. */
+type FieldName = "email" | "password" | "confirmPassword";
 
 /**
  * Registration form with password confirmation and base currency; on success
@@ -25,6 +28,7 @@ export default function RegisterPage() {
   const [baseCurrency, setBaseCurrency] = useState("EUR");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: FieldName; message: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -33,19 +37,28 @@ export default function RegisterPage() {
     }
   }, [isAuthenticated, isLoading, router]);
 
+  /** Show the error below its field and go back to it. */
+  const refuse = (field: FieldName, message: string) => {
+    setFieldError({ field, message });
+    document.getElementById(field)?.focus();
+  };
+  const errorOf = (field: FieldName) =>
+    fieldError?.field === field ? fieldError.message : undefined;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFieldError(null);
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(t.auth.passwordTooShort(MIN_PASSWORD_LENGTH));
+      refuse("password", t.auth.passwordTooShort(MIN_PASSWORD_LENGTH));
       return;
     }
 
     // Client-side check of two form fields, not a secret comparison.
     // eslint-disable-next-line security/detect-possible-timing-attacks
     if (password !== confirmPassword) {
-      setError(t.auth.passwordMismatch);
+      refuse("confirmPassword", t.auth.passwordMismatch);
       return;
     }
 
@@ -64,7 +77,9 @@ export default function RegisterPage() {
         language: locale,
       });
     } catch (err: unknown) {
-      setError(errorMessage(err));
+      const field = refusedField(err);
+      if (field) refuse(field, errorMessage(err));
+      else setError(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -87,19 +102,25 @@ export default function RegisterPage() {
         </>
       }
     >
-      <form className="space-y-5" onSubmit={handleSubmit}>
-        <Field label={t.common.email} htmlFor="email">
-          <TextInput
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t.auth.emailPlaceholder}
-          />
-        </Field>
+      {/* "post" keeps what is typed out of the address, whatever sends the form */}
+      <form method="post" className="space-y-5" onSubmit={handleSubmit}>
+        <div>
+          <Field label={t.common.email} htmlFor="email">
+            <TextInput
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              aria-invalid={errorOf("email") ? true : undefined}
+              aria-describedby={errorOf("email") ? "email-error" : undefined}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t.auth.emailPlaceholder}
+            />
+          </Field>
+          <FieldError id="email-error" message={errorOf("email")} />
+        </div>
         <Field label={t.common.baseCurrency} htmlFor="baseCurrency">
           <SelectInput
             id="baseCurrency"
@@ -115,7 +136,9 @@ export default function RegisterPage() {
         </Field>
         <PasswordInput
           id="password"
-          label={t.auth.passwordWithMin(MIN_PASSWORD_LENGTH)}
+          label={t.common.password}
+          hint={t.auth.passwordRules(MIN_PASSWORD_LENGTH)}
+          error={errorOf("password")}
           value={password}
           autoComplete="new-password"
           visible={showPassword}
@@ -125,6 +148,7 @@ export default function RegisterPage() {
         <PasswordInput
           id="confirmPassword"
           label={t.auth.confirmPassword}
+          error={errorOf("confirmPassword")}
           value={confirmPassword}
           autoComplete="new-password"
           visible={showPassword}

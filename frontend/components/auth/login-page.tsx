@@ -108,7 +108,7 @@ export default function LoginPage() {
         }
       >
         {/* The key makes a new form, or the email field would be reused and autoFocus ignored */}
-        <form key="code" className="space-y-5" onSubmit={handleCode}>
+        <form key="code" method="post" className="space-y-5" onSubmit={handleCode}>
           <Field
             label={useRecoveryCode ? t.auth.recoveryCode : t.auth.code}
             htmlFor="two-factor-code"
@@ -154,7 +154,8 @@ export default function LoginPage() {
         </>
       }
     >
-      <form className="space-y-5" onSubmit={handleSubmit}>
+      {/* "post" keeps what is typed out of the address, whatever sends the form */}
+      <form method="post" className="space-y-5" onSubmit={handleSubmit}>
         <Field label={t.common.email} htmlFor="email">
           <TextInput
             id="email"
