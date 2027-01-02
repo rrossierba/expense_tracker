@@ -22,6 +22,7 @@ import type { Category } from "../../types/category";
 import type { Transaction } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -75,6 +76,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
   const { user } = useAuth();
   const { t, errorMessage, formatCurrency, formatDate, formatDay, formatSigned } = useI18n();
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
   // Transaction in the form: null for a new one, undefined while it is closed
   const [editing, setEditing] = useState<Transaction | null | undefined>(undefined);
@@ -103,6 +105,7 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
       await Promise.all(
         MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       );
+      notify(t.notices.transactionDeleted);
     },
   });
 
@@ -259,7 +262,10 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
           defaultAccountId={account.id}
           categories={categoriesQuery.data ?? []}
           onClose={() => setEditing(undefined)}
-          onSaved={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            notify(t.notices.transactionSaved);
+          }}
           onDelete={askDelete}
         />
       )}

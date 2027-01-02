@@ -511,7 +511,6 @@ export const es: Messages = {
     currencyMessage: (from: string, to: string) =>
       `Los importes de presupuestos y objetivos se convertirán de ${from} a ${to} al cambio de hoy. Si vuelves atrás, podrían variar ligeramente.`,
     currencyConfirm: "Cambiar moneda",
-    saved: "Guardadas",
     theme: "Apariencia",
     themeHint:
       "Se aplica a este navegador. «Dispositivo» sigue el tema del teléfono o del ordenador.",
@@ -555,7 +554,6 @@ export const es: Messages = {
       "Para cambiarla necesitas la contraseña actual y un código de la verificación en dos pasos.",
     hint: "Para cambiarla necesitas la contraseña actual. Si activas la verificación en dos pasos, también necesitarás un código.",
     change: "Cambiar contraseña",
-    changed: "Contraseña cambiada. Se han cerrado las demás sesiones.",
     description: (min) =>
       `Al menos ${min} caracteres; no se aceptan las contraseñas más comunes. Tras el cambio, se cierran las demás sesiones abiertas.`,
     current: "Contraseña actual",
@@ -594,6 +592,37 @@ export const es: Messages = {
     copied: "Copiados",
     download: "Descargar",
     codesSaved: "He guardado los códigos",
+  },
+
+  /** Shown for a moment after an action. */
+  notices: {
+    transactionSaved: "Movimiento guardado.",
+    transactionMoved: "Movimiento guardado: ahora está en otro mes.",
+    goToMonth: (month) => `Ir a ${month}`,
+    transactionDeleted: "Movimiento eliminado.",
+    recurringSaved: "Movimiento recurrente guardado.",
+    occurrenceConfirmed: "Movimiento registrado.",
+    occurrenceSkipped: "Vencimiento omitido.",
+    recurringPaused: "Movimiento recurrente en pausa.",
+    recurringResumed: "Movimiento recurrente reactivado.",
+    recurringDeleted: "Movimiento recurrente eliminado.",
+    accountSaved: "Cuenta guardada.",
+    accountArchived: "Cuenta archivada.",
+    accountRestored: "Cuenta restaurada.",
+    categorySaved: "Categoría guardada.",
+    categoriesCreated: "Categorías creadas.",
+    categoryArchived: "Categoría archivada.",
+    categoryRestored: "Categoría restaurada.",
+    tagSaved: "Etiqueta guardada.",
+    tagDeleted: "Etiqueta eliminada.",
+    budgetSaved: "Presupuesto guardado.",
+    budgetDeleted: "Presupuesto eliminado.",
+    goalSaved: "Objetivo guardado.",
+    goalDeleted: "Objetivo eliminado.",
+    preferencesSaved: "Preferencias guardadas.",
+    rateSaved: "Tipo de cambio guardado.",
+    rateDeleted: "Tipo de cambio eliminado.",
+    passwordChanged: "Contraseña cambiada. Se han cerrado las demás sesiones.",
   },
 
   errors: {

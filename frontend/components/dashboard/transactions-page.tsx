@@ -22,6 +22,7 @@ import type { Category } from "../../types/category";
 import type { Transaction, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { EmptyState, ErrorState, LoadingState, RetryError } from "../shared/async-state";
 import { SelectInput, TextInput, primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -55,6 +56,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
   const { t, errorMessage, formatCurrency, formatDate, formatDay, formatSigned, monthName } =
     useI18n();
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
@@ -111,6 +113,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       await Promise.all(
         MOVEMENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
       );
+      notify(t.notices.transactionDeleted);
     },
   });
 
@@ -397,10 +400,24 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
           categories={categoriesQuery.data ?? []}
           onClose={() => setEditing(undefined)}
           onSaved={(saved) => {
+            const savedMonth = monthIn(timeZone, new Date(saved.date));
             // Show a new transaction where it ended up
             if (!editing) {
-              selectMonth(monthIn(timeZone, new Date(saved.date)));
+              selectMonth(savedMonth);
               setFilters(NO_FILTERS);
+            }
+            if (editing && !search && savedMonth !== month) {
+              // It is no longer in this list: say where it went
+              const name = `${monthName(`${savedMonth}-01`)} ${savedMonth.slice(0, 4)}`;
+              notify(t.notices.transactionMoved, {
+                label: t.notices.goToMonth(name),
+                onClick: () => {
+                  selectMonth(savedMonth);
+                  setFilters(NO_FILTERS);
+                },
+              });
+            } else {
+              notify(t.notices.transactionSaved);
             }
             setEditing(undefined);
           }}

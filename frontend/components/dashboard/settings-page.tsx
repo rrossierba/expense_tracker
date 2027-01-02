@@ -8,6 +8,7 @@ import { CURRENCIES, timeZones } from "../../lib/currencies";
 import { todayIn } from "../../lib/utils";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import type { User, UserUpdatePayload } from "../../types/auth";
 import type { ConversionRate, ExchangeRate, ManualRatePayload } from "../../types/exchange-rate";
 import { PageHeader } from "../shared/page-header";
@@ -44,11 +45,10 @@ const ANALYTICS_KEYS = [
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
   const { t, errorMessage, formatDate, formatNumber } = useI18n();
+  const notify = useNotify();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
 
-  // Kept here: the preferences form remounts after a change is saved
-  const [profileSaved, setProfileSaved] = useState(false);
   const [rateBase, setRateBase] = useState("USD");
   const [rateQuote, setRateQuote] = useState(user?.base_currency ?? "EUR");
   const [rateValue, setRateValue] = useState("");
@@ -80,6 +80,7 @@ export default function SettingsPage() {
       await queryClient.invalidateQueries({ queryKey: ["exchange-rates-manual"] });
       await invalidateAnalytics();
       setRateValue("");
+      notify(t.notices.rateSaved);
     },
   });
 
@@ -88,6 +89,7 @@ export default function SettingsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["exchange-rates-manual"] });
       await invalidateAnalytics();
+      notify(t.notices.rateDeleted);
     },
   });
 
@@ -146,12 +148,10 @@ export default function SettingsPage() {
           // Remount with fresh values whenever the saved profile changes
           key={`${user.base_currency}|${user.timezone}`}
           user={user}
-          saved={profileSaved}
-          onSubmit={() => setProfileSaved(false)}
           onSaved={async () => {
-            setProfileSaved(true);
             await refreshUserProfile();
             await invalidateAnalytics();
+            notify(t.notices.preferencesSaved);
           }}
         />
       )}
@@ -287,18 +287,14 @@ export default function SettingsPage() {
 
 /**
  * Form for base currency and time zone. A new base currency also converts
- * budgets and goals, so it asks first. `onSubmit` runs before saving and
- * `onSaved` after the profile is updated.
+ * budgets and goals, so it asks first. `onSaved` runs after the profile is
+ * updated.
  */
 function PreferencesForm({
   user,
-  saved,
-  onSubmit,
   onSaved,
 }: {
   user: User;
-  saved: boolean;
-  onSubmit: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { t, errorMessage, currencyLabel } = useI18n();
@@ -314,8 +310,6 @@ function PreferencesForm({
 
   const handleProfile = (event: FormEvent) => {
     event.preventDefault();
-    onSubmit();
-    updateProfile.reset();
     const payload = { base_currency: baseCurrency, timezone };
     if (baseCurrency === user.base_currency) {
       updateProfile.mutate(payload);
@@ -362,7 +356,6 @@ function PreferencesForm({
             <button type="submit" className={primaryButtonClass} disabled={updateProfile.isPending}>
               {t.settings.savePreferences}
             </button>
-            {saved && <span className="text-sm font-medium text-action">{t.settings.saved}</span>}
           </div>
           <div className="sm:col-span-2">
             <FormError message={updateProfile.error ? errorMessage(updateProfile.error) : null} />

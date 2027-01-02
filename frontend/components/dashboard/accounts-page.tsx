@@ -19,6 +19,7 @@ import type {
 import type { DashboardSummary } from "../../types/analytics";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -54,6 +55,7 @@ export default function AccountsPage() {
   const { user } = useAuth();
   const { t, errorMessage, formatCurrency, currencyLabel } = useI18n();
   const { confirm, confirmDialog } = useConfirm();
+  const notify = useNotify();
   const baseCurrency = user?.base_currency ?? "EUR";
   const [open, setOpen] = useState(false);
   // Account in the form, or null for a new one
@@ -82,6 +84,7 @@ export default function AccountsPage() {
   const closeForm = async () => {
     await refresh();
     setOpen(false);
+    notify(t.notices.accountSaved);
   };
   const createAccount = useMutation({
     mutationFn: (payload: AccountCreatePayload) =>
@@ -97,11 +100,17 @@ export default function AccountsPage() {
 
   const archiveAccount = useMutation({
     mutationFn: (id: string) => api.delete<Account>(`/accounts/${id}`),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify(t.notices.accountArchived);
+    },
   });
   const restoreAccount = useMutation({
     mutationFn: (id: string) => api.patch<Account>(`/accounts/${id}`, { is_archived: false }),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      notify(t.notices.accountRestored);
+    },
   });
 
   const openForm = (account: Account | null) => {

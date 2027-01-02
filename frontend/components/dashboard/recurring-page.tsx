@@ -20,6 +20,7 @@ import type {
 } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -54,6 +55,7 @@ export default function RecurringPage() {
     EXPENSE: t.recurring.expense,
   };
   const { confirm, confirmDialog } = useConfirm();
+  const notify = useNotify();
   const today = todayIn(user?.timezone);
 
   const [open, setOpen] = useState(false);
@@ -90,12 +92,18 @@ export default function RecurringPage() {
     [categoriesQuery.data]
   );
 
+  /** Refresh the lists, then say what was done. */
+  const refreshAndNotify = (notice: string) => async () => {
+    await refresh();
+    notify(notice);
+  };
   const refresh = () =>
     Promise.all(CHANGED_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
   const closeForm = async () => {
     await refresh();
     setOpen(false);
+    notify(t.notices.recurringSaved);
   };
   const createItem = useMutation({
     mutationFn: (payload: RecurringTransactionCreatePayload) =>
@@ -119,24 +127,27 @@ export default function RecurringPage() {
   const confirmItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.post(`/recurring-transactions/${item.id}/confirm`, occurrence(item)),
-    onSuccess: refresh,
+    onSuccess: refreshAndNotify(t.notices.occurrenceConfirmed),
     onError: refreshIfChanged,
   });
   const skipItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.post(`/recurring-transactions/${item.id}/skip`, occurrence(item)),
-    onSuccess: refresh,
+    onSuccess: refreshAndNotify(t.notices.occurrenceSkipped),
     onError: refreshIfChanged,
   });
   const isHandling = confirmItem.isPending || skipItem.isPending;
   const toggleItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.patch(`/recurring-transactions/${item.id}`, { is_active: !item.is_active }),
-    onSuccess: refresh,
+    onSuccess: async (_, item) => {
+      await refresh();
+      notify(item.is_active ? t.notices.recurringPaused : t.notices.recurringResumed);
+    },
   });
   const deleteItem = useMutation({
     mutationFn: (id: string) => api.delete(`/recurring-transactions/${id}`),
-    onSuccess: refresh,
+    onSuccess: refreshAndNotify(t.notices.recurringDeleted),
   });
 
   const sourceCurrency = accountsById.get(accountId)?.currency;

@@ -518,7 +518,6 @@ export const it = {
     currencyMessage: (from: string, to: string) =>
       `Gli importi di budget e obiettivi saranno convertiti da ${from} a ${to} al cambio di oggi. Tornando indietro potrebbero cambiare leggermente.`,
     currencyConfirm: "Cambia valuta",
-    saved: "Salvate",
     theme: "Aspetto",
     themeHint:
       "Vale per questo browser. “Dispositivo” segue il tema del telefono o del computer.",
@@ -562,7 +561,6 @@ export const it = {
       "Per cambiarla servono la password attuale e un codice della verifica in due passaggi.",
     hint: "Per cambiarla serve la password attuale. Se attivi la verifica in due passaggi, servirà anche un codice.",
     change: "Cambia password",
-    changed: "Password cambiata. Le altre sessioni sono state chiuse.",
     description: (min: number) =>
       `Almeno ${min} caratteri; le password più comuni non sono accettate. Dopo il cambio, le altre sessioni aperte vengono chiuse.`,
     current: "Password attuale",
@@ -601,6 +599,37 @@ export const it = {
     copied: "Copiati",
     download: "Scarica",
     codesSaved: "Ho salvato i codici",
+  },
+
+  /** Shown for a moment after an action. */
+  notices: {
+    transactionSaved: "Movimento salvato.",
+    transactionMoved: "Movimento salvato: ora è in un altro mese.",
+    goToMonth: (month: string) => `Vai a ${month}`,
+    transactionDeleted: "Movimento eliminato.",
+    recurringSaved: "Ricorrenza salvata.",
+    occurrenceConfirmed: "Movimento registrato.",
+    occurrenceSkipped: "Scadenza saltata.",
+    recurringPaused: "Ricorrenza messa in pausa.",
+    recurringResumed: "Ricorrenza riattivata.",
+    recurringDeleted: "Ricorrenza eliminata.",
+    accountSaved: "Conto salvato.",
+    accountArchived: "Conto archiviato.",
+    accountRestored: "Conto ripristinato.",
+    categorySaved: "Categoria salvata.",
+    categoriesCreated: "Categorie create.",
+    categoryArchived: "Categoria archiviata.",
+    categoryRestored: "Categoria ripristinata.",
+    tagSaved: "Tag salvato.",
+    tagDeleted: "Tag eliminato.",
+    budgetSaved: "Budget salvato.",
+    budgetDeleted: "Budget eliminato.",
+    goalSaved: "Obiettivo salvato.",
+    goalDeleted: "Obiettivo eliminato.",
+    preferencesSaved: "Preferenze salvate.",
+    rateSaved: "Tasso salvato.",
+    rateDeleted: "Tasso eliminato.",
+    passwordChanged: "Password cambiata. Le altre sessioni sono state chiuse.",
   },
 
   errors: {

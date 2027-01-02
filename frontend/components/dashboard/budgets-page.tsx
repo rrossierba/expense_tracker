@@ -10,6 +10,7 @@ import { cn, todayIn } from "../../lib/utils";
 import type { Budget, BudgetPeriod, SavingsGoal } from "../../types/budget";
 import { useAuth } from "../providers/auth-provider";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { EmptyState, ErrorState, LoadingState } from "../shared/async-state";
 import { primaryButtonClass, secondaryButtonClass } from "../shared/form-controls";
 import { PageHeader } from "../shared/page-header";
@@ -49,6 +50,7 @@ export default function BudgetsPage() {
   const currency = user?.base_currency ?? "EUR";
   const today = todayIn(user?.timezone);
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const { confirm, confirmDialog } = useConfirm();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const closeDialog = () => setDialog(null);
@@ -68,16 +70,18 @@ export default function BudgetsPage() {
 
   const deleteBudget = useMutation({
     mutationFn: (id: string) => api.delete(`/budgets/${id}`),
-    onSuccess: () => {
+    onSuccess: async () => {
       closeDialog();
-      return queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      await queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      notify(t.notices.budgetDeleted);
     },
   });
   const deleteGoal = useMutation({
     mutationFn: (id: string) => api.delete(`/savings-goals/${id}`),
-    onSuccess: () => {
+    onSuccess: async () => {
       closeDialog();
-      return queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+      await queryClient.invalidateQueries({ queryKey: ["savings-goals"] });
+      notify(t.notices.goalDeleted);
     },
   });
 

@@ -5,6 +5,7 @@ import "./globals.css";
 import { QueryProvider } from "../components/providers/query-provider";
 import { AuthProvider } from "../components/providers/auth-provider";
 import { I18nProvider } from "../components/providers/i18n-provider";
+import { NoticeProvider } from "../components/providers/notice-provider";
 import { getMessages } from "../lib/i18n/messages";
 import { getLocale } from "../lib/i18n/server";
 import { THEME_COOKIE, parseTheme } from "../lib/theme";
@@ -29,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { default: title, template: "%s | Expense Tracker" }, description };
 }
 
-/** Root layout: font, theme, global styles and the language, query and auth providers. */
+/** Root layout: font, theme, global styles and the language, notice, query and auth providers. */
 export default async function RootLayout({
   children,
 }: {
@@ -46,9 +47,11 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex flex-col font-sans bg-surface text-ink">
         <I18nProvider initialLocale={locale}>
-          <QueryProvider>
-            <AuthProvider>{children}</AuthProvider>
-          </QueryProvider>
+          <NoticeProvider>
+            <QueryProvider>
+              <AuthProvider>{children}</AuthProvider>
+            </QueryProvider>
+          </NoticeProvider>
         </I18nProvider>
       </body>
     </html>

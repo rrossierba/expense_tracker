@@ -504,7 +504,6 @@ export const en: Messages = {
     currencyMessage: (from: string, to: string) =>
       `The amounts of budgets and goals will be converted from ${from} to ${to} at today's rate. If you switch back they may change slightly.`,
     currencyConfirm: "Change currency",
-    saved: "Saved",
     theme: "Appearance",
     themeHint:
       "It applies to this browser. “Device” follows the theme of your phone or computer.",
@@ -547,7 +546,6 @@ export const en: Messages = {
     hintWithCode: "To change it you need the current password and a two-step verification code.",
     hint: "To change it you need the current password. If you turn on two-step verification, you will also need a code.",
     change: "Change password",
-    changed: "Password changed. The other sessions have been closed.",
     description: (min) =>
       `At least ${min} characters; the most common passwords are not accepted. After the change, the other open sessions are closed.`,
     current: "Current password",
@@ -586,6 +584,37 @@ export const en: Messages = {
     copied: "Copied",
     download: "Download",
     codesSaved: "I have saved the codes",
+  },
+
+  /** Shown for a moment after an action. */
+  notices: {
+    transactionSaved: "Transaction saved.",
+    transactionMoved: "Transaction saved: it is now in another month.",
+    goToMonth: (month) => `Go to ${month}`,
+    transactionDeleted: "Transaction deleted.",
+    recurringSaved: "Recurring transaction saved.",
+    occurrenceConfirmed: "Transaction recorded.",
+    occurrenceSkipped: "Occurrence skipped.",
+    recurringPaused: "Recurring transaction paused.",
+    recurringResumed: "Recurring transaction resumed.",
+    recurringDeleted: "Recurring transaction deleted.",
+    accountSaved: "Account saved.",
+    accountArchived: "Account archived.",
+    accountRestored: "Account restored.",
+    categorySaved: "Category saved.",
+    categoriesCreated: "Categories created.",
+    categoryArchived: "Category archived.",
+    categoryRestored: "Category restored.",
+    tagSaved: "Tag saved.",
+    tagDeleted: "Tag deleted.",
+    budgetSaved: "Budget saved.",
+    budgetDeleted: "Budget deleted.",
+    goalSaved: "Goal saved.",
+    goalDeleted: "Goal deleted.",
+    preferencesSaved: "Preferences saved.",
+    rateSaved: "Rate saved.",
+    rateDeleted: "Rate deleted.",
+    passwordChanged: "Password changed. The other sessions have been closed.",
   },
 
   errors: {

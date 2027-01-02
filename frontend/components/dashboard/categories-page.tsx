@@ -24,6 +24,7 @@ import type {
   TagCreatePayload,
 } from "../../types/category";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import { PageHeader } from "../shared/page-header";
 import { Modal } from "../shared/modal";
 import { useConfirm } from "../shared/use-confirm";
@@ -42,6 +43,7 @@ export default function CategoriesPage() {
   const queryClient = useQueryClient();
   const { t, errorMessage } = useI18n();
   const { confirm, confirmDialog } = useConfirm();
+  const notify = useNotify();
   const [categoryModal, setCategoryModal] = useState(false);
   // Category in the form, or null for a new one
   const [editing, setEditing] = useState<Category | null>(null);
@@ -64,6 +66,7 @@ export default function CategoriesPage() {
   const closeCategoryForm = async () => {
     await refreshCategories();
     setCategoryModal(false);
+    notify(t.notices.categorySaved);
   };
   const createCategory = useMutation({
     mutationFn: (payload: CategoryCreatePayload) =>
@@ -87,33 +90,45 @@ export default function CategoriesPage() {
         if (!names.has(category.name)) await api.post<Category>("/categories", category);
       }
     },
+    onSuccess: () => notify(t.notices.categoriesCreated),
     onSettled: refreshCategories,
   });
   const restoreCategory = useMutation({
     mutationFn: (id: string) => api.patch<Category>(`/categories/${id}`, { is_archived: false }),
-    onSuccess: refreshCategories,
+    onSuccess: async () => {
+      await refreshCategories();
+      notify(t.notices.categoryRestored);
+    },
   });
   const archiveCategory = useMutation({
     mutationFn: (id: string) => api.delete<Category>(`/categories/${id}`),
-    onSuccess: refreshCategories,
+    onSuccess: async () => {
+      await refreshCategories();
+      notify(t.notices.categoryArchived);
+    },
   });
+  // The lists of transactions show their tags
+  const refreshTags = () =>
+    Promise.all(
+      [["tags"], ["transactions"], ["recent-transactions"]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey })
+      )
+    );
+  const closeTagForm = async () => {
+    await refreshTags();
+    setTagModal(false);
+    notify(t.notices.tagSaved);
+  };
   const createTag = useMutation({
     mutationFn: (payload: TagCreatePayload) => api.post<Tag>("/tags", payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["tags"] });
-      setTagModal(false);
-      setTagName("");
-    },
+    onSuccess: closeTagForm,
   });
   const deleteTag = useMutation({
     mutationFn: (id: string) => api.delete(`/tags/${id}`),
-    // The lists of transactions show their tags
-    onSuccess: () =>
-      Promise.all(
-        [["tags"], ["transactions"], ["recent-transactions"]].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey })
-        )
-      ),
+    onSuccess: async () => {
+      await refreshTags();
+      notify(t.notices.tagDeleted);
+    },
   });
 
   const openCategoryForm = (category: Category | null) => {

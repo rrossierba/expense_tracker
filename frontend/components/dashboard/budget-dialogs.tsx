@@ -17,6 +17,7 @@ import type {
 } from "../../types/budget";
 import type { Category } from "../../types/category";
 import { useI18n } from "../providers/i18n-provider";
+import { useNotify } from "../providers/notice-provider";
 import {
   Field,
   FormError,
@@ -29,15 +30,22 @@ import { Modal } from "../shared/modal";
 
 /**
  * Mutation that saves a form, refreshes the queries under `queryKey` and then
- * closes the dialog.
+ * closes the dialog and shows `notice`.
  */
-function useSave(queryKey: string, request: () => Promise<unknown>, onClose: () => void) {
+function useSave(
+  queryKey: string,
+  request: () => Promise<unknown>,
+  onClose: () => void,
+  notice: string
+) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   return useMutation({
     mutationFn: request,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [queryKey] });
       onClose();
+      notify(notice);
     },
   });
 }
@@ -130,7 +138,8 @@ export function BudgetDialog({
             category_id: categoryId || null,
           } as BudgetCreatePayload);
     },
-    onClose
+    onClose,
+    t.notices.budgetSaved
   );
 
   return (
@@ -229,7 +238,8 @@ export function GoalDialog({
             icon: "target",
           } satisfies SavingsGoalCreatePayload);
     },
-    onClose
+    onClose,
+    t.notices.goalSaved
   );
 
   return (
@@ -289,7 +299,8 @@ export function GoalMoneyDialog({
   const save = useSave(
     "savings-goals",
     () => api.post(`/savings-goals/${goal.id}/${action}`, { amount: Number(amount) }),
-    onClose
+    onClose,
+    t.notices.goalSaved
   );
 
   return (
