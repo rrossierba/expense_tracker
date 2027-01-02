@@ -70,3 +70,24 @@ async def test_deleting_a_transaction_restores_the_balance(
     response = await client.delete(f"/transactions/{tx['id']}", headers=auth_headers)
     assert response.status_code == 204
     assert await get_balance(client, auth_headers, account["id"]) == Decimal("100.00")
+
+
+async def test_correcting_the_initial_balance_moves_the_current_one(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    account = await create_account(client, auth_headers, initial_balance="1000.00")
+    await create_transaction(client, auth_headers, account["id"], "250.00")
+    url = f"/accounts/{account['id']}"
+
+    corrected = await client.patch(
+        url, json={"initial_balance": "-100.50"}, headers=auth_headers
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert Decimal(corrected.json()["initial_balance"]) == Decimal("-100.50")
+    assert Decimal(corrected.json()["current_balance"]) == Decimal("-350.50")
+
+    # Not touched by the other changes, and never empty
+    renamed = await client.patch(url, json={"name": "Altro"}, headers=auth_headers)
+    assert Decimal(renamed.json()["initial_balance"]) == Decimal("-100.50")
+    refused = await client.patch(url, json={"initial_balance": None}, headers=auth_headers)
+    assert refused.status_code == 422

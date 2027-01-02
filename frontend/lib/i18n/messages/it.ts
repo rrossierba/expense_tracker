@@ -143,7 +143,7 @@ export const it = {
     editNamed: (name: string) => `Modifica ${name}`,
     editTitle: "Modifica il conto",
     editDescription:
-      "La valuta e il saldo iniziale non si possono cambiare: ne dipendono i movimenti già registrati.",
+      "La valuta non si può cambiare: ne dipendono i movimenti già registrati.",
     archivedTitle: "Conti archiviati",
     archivedHint: "Non contano nel saldo complessivo. I loro movimenti restano negli elenchi.",
     archive: "Archivia conto",
@@ -152,6 +152,7 @@ export const it = {
     archiveMessage: (name: string) =>
       `“${name}” uscirà dall'elenco e dal saldo complessivo; i suoi movimenti restano. Potrai ripristinarlo dall'elenco dei conti archiviati. Eventuali ricorrenze collegate restano attive: se non servono più, mettile in pausa.`,
     initialBalance: "Saldo iniziale",
+    newBalance: (before: string, after: string) => `Il saldo attuale passa da ${before} a ${after}.`,
     addTitle: "Aggiungi un conto",
     addDescription:
       "Inserisci il saldo reale di partenza: i movimenti successivi lo aggiorneranno automaticamente.",

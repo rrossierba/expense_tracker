@@ -59,6 +59,12 @@ class AccountUpdate(PartialUpdate):
 
     name: str | None = Field(default=None, min_length=1, max_length=100)
     type: AccountType | None = None
+    initial_balance: Decimal | None = Field(
+        default=None,
+        max_digits=14,
+        decimal_places=2,
+        description="Changes the current balance by the same difference",
+    )
     color: str | None = Field(default=None, max_length=30)
     icon: str | None = Field(default=None, max_length=50)
     is_archived: bool | None = None

@@ -138,7 +138,7 @@ export const es: Messages = {
     editNamed: (name) => `Editar ${name}`,
     editTitle: "Editar la cuenta",
     editDescription:
-      "La moneda y el saldo inicial no se pueden cambiar: de ellos dependen los movimientos ya registrados.",
+      "La moneda no se puede cambiar: de ella dependen los movimientos ya registrados.",
     archivedTitle: "Cuentas archivadas",
     archivedHint: "No cuentan en el saldo total. Sus movimientos siguen en las listas.",
     archive: "Archivar cuenta",
@@ -147,6 +147,7 @@ export const es: Messages = {
     archiveMessage: (name) =>
       `“${name}” saldrá de la lista y del saldo total; sus movimientos se conservan. Podrás restaurarla desde la lista de cuentas archivadas. Los movimientos recurrentes vinculados siguen activos: si ya no los necesitas, ponlos en pausa.`,
     initialBalance: "Saldo inicial",
+    newBalance: (before, after) => `El saldo actual pasa de ${before} a ${after}.`,
     addTitle: "Añadir una cuenta",
     addDescription:
       "Introduce el saldo real de partida: los movimientos posteriores lo actualizarán automáticamente.",

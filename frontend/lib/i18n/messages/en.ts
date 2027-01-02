@@ -137,7 +137,7 @@ export const en: Messages = {
     editNamed: (name) => `Edit ${name}`,
     editTitle: "Edit the account",
     editDescription:
-      "The currency and the initial balance cannot be changed: the transactions already recorded depend on them.",
+      "The currency cannot be changed: the transactions already recorded depend on it.",
     archivedTitle: "Archived accounts",
     archivedHint: "They do not count towards the total balance. Their transactions stay in the lists.",
     archive: "Archive account",
@@ -146,6 +146,7 @@ export const en: Messages = {
     archiveMessage: (name) =>
       `“${name}” will leave the list and the total balance; its transactions stay. You can restore it from the list of archived accounts. Any linked recurring transactions stay active: if you no longer need them, pause them.`,
     initialBalance: "Initial balance",
+    newBalance: (before, after) => `The current balance goes from ${before} to ${after}.`,
     addTitle: "Add an account",
     addDescription:
       "Enter the actual starting balance: later transactions will update it automatically.",

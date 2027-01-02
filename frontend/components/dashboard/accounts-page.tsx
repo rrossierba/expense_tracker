@@ -118,7 +118,7 @@ export default function AccountsPage() {
     setName(account?.name ?? "");
     setType(account?.type ?? "CHECKING");
     setCurrency(account?.currency ?? baseCurrency);
-    setInitialBalance("0");
+    setInitialBalance(account ? String(account.initial_balance) : "0");
     setColor(account?.color ?? DEFAULT_COLOR);
     createAccount.reset();
     updateAccount.reset();
@@ -136,7 +136,10 @@ export default function AccountsPage() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (editing) {
-      updateAccount.mutate({ id: editing.id, changes: { name: name.trim(), type, color } });
+      updateAccount.mutate({
+        id: editing.id,
+        changes: { name: name.trim(), type, initial_balance: Number(initialBalance), color },
+      });
       return;
     }
     createAccount.mutate({
@@ -147,6 +150,9 @@ export default function AccountsPage() {
       color,
     });
   };
+
+  // What the correction of the initial balance adds to the current one
+  const balanceChange = editing ? Number(initialBalance) - Number(editing.initial_balance) : 0;
 
   const missingRates = summaryQuery.data?.unconverted_currencies ?? [];
   const total = summaryQuery.data
@@ -322,17 +328,30 @@ export default function AccountsPage() {
             </Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {!editing && (
-              <Field label={t.accounts.initialBalance} htmlFor="initial-balance">
-                <TextInput
-                  id="initial-balance"
-                  type="number"
-                  step="0.01"
-                  value={initialBalance}
-                  onChange={(event) => setInitialBalance(event.target.value)}
-                />
-              </Field>
-            )}
+            <Field
+              label={t.accounts.initialBalance}
+              htmlFor="initial-balance"
+              hint={
+                editing && balanceChange
+                  ? t.accounts.newBalance(
+                      formatCurrency(editing.current_balance, editing.currency),
+                      formatCurrency(
+                        Number(editing.current_balance) + balanceChange,
+                        editing.currency
+                      )
+                    )
+                  : undefined
+              }
+            >
+              <TextInput
+                id="initial-balance"
+                required
+                type="number"
+                step="0.01"
+                value={initialBalance}
+                onChange={(event) => setInitialBalance(event.target.value)}
+              />
+            </Field>
             <Field label={t.common.color} htmlFor="account-color">
               <TextInput
                 id="account-color"

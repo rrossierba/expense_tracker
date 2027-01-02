@@ -1248,6 +1248,11 @@ export interface components {
             /** Name */
             name?: string | null;
             type?: components["schemas"]["AccountType"] | null;
+            /**
+             * Initial Balance
+             * @description Changes the current balance by the same difference
+             */
+            initial_balance?: number | string | null;
             /** Color */
             color?: string | null;
             /** Icon */
