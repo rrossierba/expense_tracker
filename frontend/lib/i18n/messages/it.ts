@@ -197,6 +197,9 @@ export const it = {
     transfers: "Trasferimenti",
     allAccounts: "Tutti i conti",
     allCategories: "Tutte le categorie",
+    allTags: "Tutti i tag",
+    archivedAccounts: "Archiviati",
+    archivedCategories: "Archiviate",
     firstShown: (count: number) => `Mostrati i primi ${count} movimenti.`,
     found: (count: number) =>
       count === 1 ? "1 movimento trovato." : `${count} movimenti trovati.`,

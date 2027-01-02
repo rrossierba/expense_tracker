@@ -7,7 +7,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.core.periods import InputDate, InputDateTime
-from src.core.schemas import InputModel, PartialUpdate
+from src.core.schemas import ConvertedTotals, InputModel, PartialUpdate
 from src.modules.categories.schemas import TagResponse
 from src.modules.transactions.models import RecurrenceFrequency, TransactionType
 
@@ -79,6 +79,17 @@ class TransactionUpdate(PartialUpdate):
     receipt_url: str | None = Field(default=None, max_length=500)
     is_cleared: bool | None = None
     tag_ids: list[uuid.UUID] | None = None
+
+
+class TransactionTotalsResponse(ConvertedTotals):
+    """All the transactions that match some filters, whatever the page shown.
+
+    Transfers are counted, but they are neither income nor expenses.
+    """
+
+    count: int
+    total_income: Decimal
+    total_expense: Decimal
 
 
 class TransactionResponse(TransactionBase):

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { Account } from "../types/account";
+import type { Transaction } from "../types/transaction";
 import { api } from "./api-client";
 
 /**
@@ -26,4 +27,26 @@ export function selectableAccounts(
       account.id === movement?.account_id ||
       account.id === movement?.destination_account_id
   );
+}
+
+/**
+ * The most recent transaction up to now, in a list, for the account that new
+ * ones start from. Invalidated together with `["transactions"]`.
+ */
+export const latestTransactionQuery = queryOptions({
+  queryKey: ["transactions", "latest"],
+  queryFn: () =>
+    api.get<Transaction[]>("/transactions", {
+      // Planned ones, with a date in the future, do not tell what is used now
+      params: { limit: 1, end_date: new Date().toISOString() },
+    }),
+});
+
+/** Account a new transaction starts from: the last used, or the first if it is archived. */
+export function startingAccountId(
+  accounts: Account[],
+  latest: Transaction[] | undefined
+): string | undefined {
+  const active = selectableAccounts(accounts);
+  return (active.find((account) => account.id === latest?.[0]?.account_id) ?? active[0])?.id;
 }

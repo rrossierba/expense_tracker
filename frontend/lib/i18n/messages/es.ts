@@ -192,6 +192,9 @@ export const es: Messages = {
     transfers: "Transferencias",
     allAccounts: "Todas las cuentas",
     allCategories: "Todas las categorías",
+    allTags: "Todas las etiquetas",
+    archivedAccounts: "Archivadas",
+    archivedCategories: "Archivadas",
     firstShown: (count) => `Se muestran los primeros ${count} movimientos.`,
     found: (count) =>
       count === 1 ? "1 movimiento encontrado." : `${count} movimientos encontrados.`,

@@ -6,10 +6,11 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,11 +19,13 @@ from src.core.exceptions import (
     ConflictException,
     NotFoundException,
 )
-from src.core.periods import user_zone
+from src.core.periods import local_day, user_zone
+from src.modules.accounts.models import Account
 from src.modules.accounts.service import account_service
 from src.modules.auth.models import User
 from src.modules.categories.models import Category, Tag
 from src.modules.categories.service import category_service
+from src.modules.exchange_rates.service import MoneyTotal, load_rate_book, user_currencies
 from src.modules.transactions.models import (
     RecurringTransaction,
     Transaction,
@@ -33,6 +36,7 @@ from src.modules.transactions.schemas import (
     RecurringTransactionCreate,
     RecurringTransactionUpdate,
     TransactionCreate,
+    TransactionTotalsResponse,
     TransactionUpdate,
 )
 
@@ -84,6 +88,68 @@ def _rate_not_applicable() -> BadRequestException:
         "exchange_rate must be 1 unless the transaction is a transfer between "
         "accounts in different currencies"
     )
+
+
+@dataclass(frozen=True)
+class TransactionFilters:
+    """Which transactions to list or to add up; the filters set are combined.
+
+    `account_id` also matches transfer destinations, `category_id` also matches
+    subcategories and `search` looks in payee and description
+    (case-insensitive). `uncategorized` leaves out the transfers, which have
+    no category by nature.
+    """
+
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+    account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    uncategorized: bool = False
+    tag_id: uuid.UUID | None = None
+    tx_type: TransactionType | None = None
+    search: str | None = None
+
+    def conditions(self, user_id: uuid.UUID) -> list[ColumnElement[bool]]:
+        """SQL conditions of the filters, on the transactions of `user_id`."""
+        conditions: list[ColumnElement[bool]] = [Transaction.user_id == user_id]
+        if self.start_date:
+            conditions.append(Transaction.date >= self.start_date)
+        if self.end_date:
+            conditions.append(Transaction.date <= self.end_date)
+        if self.account_id:
+            conditions.append(
+                or_(
+                    Transaction.account_id == self.account_id,
+                    Transaction.destination_account_id == self.account_id,
+                )
+            )
+        if self.category_id:
+            conditions.append(
+                Transaction.category_id.in_(
+                    select(Category.id).where(
+                        or_(
+                            Category.id == self.category_id,
+                            Category.parent_id == self.category_id,
+                        )
+                    )
+                )
+            )
+        if self.uncategorized:
+            conditions.append(Transaction.category_id.is_(None))
+            conditions.append(Transaction.type != TransactionType.TRANSFER)
+        if self.tag_id:
+            conditions.append(Transaction.tags.any(Tag.id == self.tag_id))
+        if self.tx_type:
+            conditions.append(Transaction.type == self.tx_type)
+        if self.search:
+            pattern = f"%{self.search}%"
+            conditions.append(
+                or_(
+                    Transaction.description.ilike(pattern),
+                    Transaction.payee.ilike(pattern),
+                )
+            )
+        return conditions
 
 
 class TransactionService:
@@ -162,65 +228,67 @@ class TransactionService:
     async def get_transactions(
         db: AsyncSession,
         user_id: uuid.UUID,
-        start_date: datetime | None = None,
-        end_date: datetime | None = None,
-        account_id: uuid.UUID | None = None,
-        category_id: uuid.UUID | None = None,
-        tx_type: TransactionType | None = None,
-        search: str | None = None,
+        filters: TransactionFilters,
         limit: int = 50,
         offset: int = 0,
     ) -> Sequence[Transaction]:
-        """List the transactions of `user_id`, newest first, with their tags.
-
-        Filters are combined; `account_id` also matches transfer destinations,
-        `category_id` also matches subcategories and `search` looks in payee
-        and description (case-insensitive).
-        """
+        """List the transactions of `user_id`, newest first, with their tags."""
         stmt = (
             select(Transaction)
             .options(selectinload(Transaction.tags))
-            .where(Transaction.user_id == user_id)
-        )
-
-        if start_date:
-            stmt = stmt.where(Transaction.date >= start_date)
-        if end_date:
-            stmt = stmt.where(Transaction.date <= end_date)
-        if account_id:
-            stmt = stmt.where(
-                or_(
-                    Transaction.account_id == account_id,
-                    Transaction.destination_account_id == account_id,
-                )
-            )
-        if category_id:
-            # A category also matches its subcategories
-            stmt = stmt.where(
-                Transaction.category_id.in_(
-                    select(Category.id).where(
-                        or_(Category.id == category_id, Category.parent_id == category_id)
-                    )
-                )
-            )
-        if tx_type:
-            stmt = stmt.where(Transaction.type == tx_type)
-        if search:
-            pattern = f"%{search}%"
-            stmt = stmt.where(
-                or_(
-                    Transaction.description.ilike(pattern),
-                    Transaction.payee.ilike(pattern),
-                )
-            )
-
-        stmt = (
-            stmt.order_by(Transaction.date.desc(), Transaction.created_at.desc())
+            .where(*filters.conditions(user_id))
+            .order_by(Transaction.date.desc(), Transaction.created_at.desc())
             .limit(limit)
             .offset(offset)
         )
         result = await db.execute(stmt)
         return result.scalars().all()
+
+    @staticmethod
+    async def get_totals(
+        db: AsyncSession, user: User, filters: TransactionFilters
+    ) -> TransactionTotalsResponse:
+        """Count and totals of all the transactions of `user` that match `filters`.
+
+        Income and expenses are converted at the rate of their day, as in the
+        analytics.
+        """
+        day = local_day(Transaction.date, user_zone(user.timezone))
+        stmt = (
+            select(
+                day,
+                Transaction.type,
+                Account.currency,
+                func.count(),
+                func.sum(Transaction.amount),
+            )
+            .join(Account, Account.id == Transaction.account_id)
+            .where(*filters.conditions(user.id))
+            .group_by(day, Transaction.type, Account.currency)
+        )
+        rows = (await db.execute(stmt)).all()
+
+        base = user.base_currency
+        book = await load_rate_book(
+            db,
+            user.id,
+            await user_currencies(db, user.id) | {base},
+            min((row[0] for row in rows), default=None),
+        )
+        income = MoneyTotal(book, base)
+        expense = MoneyTotal(book, base)
+        for on, tx_type, currency, _, amount in rows:
+            if tx_type == TransactionType.INCOME:
+                income.add(Decimal(amount), currency, on)
+            elif tx_type == TransactionType.EXPENSE:
+                expense.add(Decimal(amount), currency, on)
+        return TransactionTotalsResponse(
+            base_currency=base,
+            unconverted_currencies=sorted(income.unconverted | expense.unconverted),
+            count=sum(row[3] for row in rows),
+            total_income=income.total,
+            total_expense=expense.total,
+        )
 
     @staticmethod
     async def get_transaction_by_id(

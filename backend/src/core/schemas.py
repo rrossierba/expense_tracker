@@ -48,3 +48,11 @@ class PartialUpdate(InputModel):
         if value is None and info.field_name not in cls.nullable_fields:
             raise ValueError("The field cannot be null")
         return value
+
+
+class ConvertedTotals(BaseModel):
+    """Amounts of a response are in `base_currency`. Amounts in
+    `unconverted_currencies` had no known exchange rate and are left out."""
+
+    base_currency: str
+    unconverted_currencies: list[str] = []

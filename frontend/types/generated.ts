@@ -483,6 +483,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions/totals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count and totals of the transactions that match the filters
+         * @description Income and expenses of all the transactions that `GET /transactions`
+         *     lists with the same filters, not only of a page, in the base currency.
+         */
+        get: operations["get_transaction_totals_api_v1_transactions_totals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions/{tx_id}": {
         parameters: {
             query?: never;
@@ -2249,6 +2270,27 @@ export interface components {
             tags: components["schemas"]["TagResponse"][];
         };
         /**
+         * TransactionTotalsResponse
+         * @description All the transactions that match some filters, whatever the page shown.
+         *
+         *     Transfers are counted, but they are neither income nor expenses.
+         */
+        TransactionTotalsResponse: {
+            /** Base Currency */
+            base_currency: string;
+            /**
+             * Unconverted Currencies
+             * @default []
+             */
+            unconverted_currencies: string[];
+            /** Count */
+            count: number;
+            /** Total Income */
+            total_income: string;
+            /** Total Expense */
+            total_expense: string;
+        };
+        /**
          * TransactionType
          * @description Kind of movement: money in, money out, or between two of the user's accounts.
          * @enum {string}
@@ -3506,15 +3548,18 @@ export interface operations {
     list_transactions_api_v1_transactions_get: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
                 start_date?: string | null;
                 end_date?: string | null;
                 account_id?: string | null;
                 category_id?: string | null;
+                /** @description Only income and expenses without a category */
+                uncategorized?: boolean;
+                tag_id?: string | null;
                 tx_type?: components["schemas"]["TransactionType"] | null;
                 /** @description Search by payee or description */
                 search?: string | null;
-                limit?: number;
-                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3562,6 +3607,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transaction_totals_api_v1_transactions_totals_get: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                account_id?: string | null;
+                category_id?: string | null;
+                /** @description Only income and expenses without a category */
+                uncategorized?: boolean;
+                tag_id?: string | null;
+                tx_type?: components["schemas"]["TransactionType"] | null;
+                /** @description Search by payee or description */
+                search?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionTotalsResponse"];
                 };
             };
             /** @description Validation Error */

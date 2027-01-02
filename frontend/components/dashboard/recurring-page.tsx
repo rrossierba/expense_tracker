@@ -3,7 +3,12 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2 } from "lucide-react";
-import { allAccountsQuery, selectableAccounts } from "../../lib/accounts";
+import {
+  allAccountsQuery,
+  latestTransactionQuery,
+  selectableAccounts,
+  startingAccountId,
+} from "../../lib/accounts";
 import { ApiClientError, api } from "../../lib/api-client";
 import { allCategoriesQuery, selectableCategories } from "../../lib/categories";
 import { useKnownRate } from "../../lib/exchange-rates";
@@ -81,6 +86,7 @@ export default function RecurringPage() {
     queryFn: () => api.get<RecurringTransaction[]>("/recurring-transactions"),
   });
   const accountsQuery = useQuery(allAccountsQuery);
+  const latestQuery = useQuery(latestTransactionQuery);
   const categoriesQuery = useQuery(allCategoriesQuery);
 
   const accountsById = useMemo(
@@ -173,7 +179,7 @@ export default function RecurringPage() {
   const openForm = (item: RecurringTransaction | null) => {
     setEditing(item);
     setType(item?.type ?? "EXPENSE");
-    setAccountId(item?.account_id ?? selectableAccounts(accountsQuery.data ?? [])[0]?.id ?? "");
+    setAccountId(item?.account_id ?? startingAccountId(accountsQuery.data ?? [], latestQuery.data) ?? "");
     setDestinationAccountId(item?.destination_account_id ?? "");
     setCategoryId(item?.category_id ?? "");
     setAmount(item ? String(item.amount) : "");

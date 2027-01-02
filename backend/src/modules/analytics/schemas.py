@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from src.core.schemas import ConvertedTotals
 from src.modules.transactions.models import TransactionType
 
 
@@ -43,14 +44,6 @@ class AccountBalance(BaseModel):
         default=None,
         description="current_balance in the user's base currency; null if no rate is known",
     )
-
-
-class ConvertedTotals(BaseModel):
-    """Amounts of a response are in `base_currency`. Amounts in
-    `unconverted_currencies` had no known exchange rate and are left out."""
-
-    base_currency: str
-    unconverted_currencies: list[str] = []
 
 
 class DashboardSummaryResponse(ConvertedTotals):
