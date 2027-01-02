@@ -13,7 +13,7 @@ import { ApiClientError, api } from "../../lib/api-client";
 import { allCategoriesQuery, selectableCategories } from "../../lib/categories";
 import { useKnownRate } from "../../lib/exchange-rates";
 import { MOVEMENT_KEYS } from "../../lib/transactions";
-import { dueOccurrences } from "../../lib/recurrence";
+import { dueOccurrences, toConfirm } from "../../lib/recurrence";
 import { cn, todayIn } from "../../lib/utils";
 import type {
   OccurrencePayload,
@@ -38,6 +38,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "../shared/form-controls";
+import { OccurrenceDialog } from "./occurrence-dialog";
 
 // Queries that change when a recurring item changes or creates a transaction
 const CHANGED_KEYS = [["recurring"], ...MOVEMENT_KEYS];
@@ -62,6 +63,8 @@ export default function RecurringPage() {
   const [open, setOpen] = useState(false);
   // Item in the form, or null for a new one
   const [editing, setEditing] = useState<RecurringTransaction | null>(null);
+  // Item whose due occurrence is being recorded
+  const [confirming, setConfirming] = useState<RecurringTransaction | null>(null);
   const [type, setType] = useState<TransactionType>("EXPENSE");
   const [accountId, setAccountId] = useState("");
   const [destinationAccountId, setDestinationAccountId] = useState("");
@@ -118,27 +121,19 @@ export default function RecurringPage() {
     onSuccess: closeForm,
   });
   const saveItem = editing ? updateItem : createItem;
-  // The date tells the backend which occurrence the user was looking at
-  const occurrence = (item: RecurringTransaction): OccurrencePayload => ({
-    due_date: item.next_execution_date,
-  });
   // Handled or moved elsewhere in the meantime: show the current one
   const refreshIfChanged = async (error: Error) => {
     if (error instanceof ApiClientError && error.status === 409) await refresh();
   };
-  const confirmItem = useMutation({
-    mutationFn: (item: RecurringTransaction) =>
-      api.post(`/recurring-transactions/${item.id}/confirm`, occurrence(item)),
-    onSuccess: refreshAndNotify(t.notices.occurrenceConfirmed),
-    onError: refreshIfChanged,
-  });
   const skipItem = useMutation({
-    mutationFn: (item: RecurringTransaction) =>
-      api.post(`/recurring-transactions/${item.id}/skip`, occurrence(item)),
+    mutationFn: (item: RecurringTransaction) => {
+      // The date tells the backend which occurrence the user was looking at
+      const payload: OccurrencePayload = { due_date: item.next_execution_date };
+      return api.post(`/recurring-transactions/${item.id}/skip`, payload);
+    },
     onSuccess: refreshAndNotify(t.notices.occurrenceSkipped),
     onError: refreshIfChanged,
   });
-  const isHandling = confirmItem.isPending || skipItem.isPending;
   const toggleItem = useMutation({
     mutationFn: (item: RecurringTransaction) =>
       api.patch(`/recurring-transactions/${item.id}`, { is_active: !item.is_active }),
@@ -351,17 +346,16 @@ export default function RecurringPage() {
     });
 
   /** Due, and waiting for the user to confirm or skip it. */
-  const needsConfirmation = (item: RecurringTransaction) =>
-    item.is_active && !item.auto_create && item.next_execution_date <= today;
+  const needsConfirmation = (item: RecurringTransaction) => toConfirm(item, today) > 0;
   const nextDateText = (item: RecurringTransaction) => {
     if (item.is_active) return formatDate(item.next_execution_date);
     return isFinished(item) ? t.recurring.finished : t.recurring.paused;
   };
   const amountText = (item: RecurringTransaction) =>
     formatCurrency(item.amount, accountsById.get(item.account_id)?.currency);
-  const toConfirmBadge = (
+  const toConfirmBadge = (item: RecurringTransaction) => (
     <span className="whitespace-nowrap rounded-xs bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning">
-      {t.recurring.toConfirm}
+      {t.recurring.toConfirm(toConfirm(item, today))}
     </span>
   );
   const renderActions = (item: RecurringTransaction) => (
@@ -370,15 +364,15 @@ export default function RecurringPage() {
         <>
           <button
             title={t.recurring.confirm}
-            disabled={isHandling}
-            onClick={() => confirmItem.mutate(item)}
+            disabled={skipItem.isPending}
+            onClick={() => setConfirming(item)}
             className="flex h-11 w-11 items-center justify-center rounded-md text-action transition-colors enabled:hover:bg-action/10 disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
           </button>
           <button
             title={t.recurring.skip}
-            disabled={isHandling}
+            disabled={skipItem.isPending}
             onClick={() => askSkip(item)}
             className="flex h-11 w-11 items-center justify-center rounded-md text-muted transition-colors enabled:hover:bg-panel disabled:opacity-50"
           >
@@ -413,7 +407,7 @@ export default function RecurringPage() {
   );
 
   const items = recurringQuery.data ?? [];
-  const actionError = [confirmItem, skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
+  const actionError = [skipItem, toggleItem, deleteItem].find((m) => m.error)?.error;
 
   return (
     <div className="space-y-8">
@@ -461,7 +455,7 @@ export default function RecurringPage() {
                     </p>
                     <p>
                       {needsConfirmation(item)
-                        ? toConfirmBadge
+                        ? toConfirmBadge(item)
                         : item.auto_create
                           ? t.recurring.automatic
                           : t.recurring.withConfirmation}
@@ -498,7 +492,7 @@ export default function RecurringPage() {
                       <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
                       <td className="py-3 pr-5 text-muted">
                         {nextDateText(item)}
-                        {needsConfirmation(item) && <span className="ml-2">{toConfirmBadge}</span>}
+                        {needsConfirmation(item) && <span className="ml-2">{toConfirmBadge(item)}</span>}
                       </td>
                       <td className="py-3 pr-5 text-muted">
                         {item.auto_create ? t.recurring.automatic : t.recurring.withConfirmation}
@@ -728,6 +722,21 @@ export default function RecurringPage() {
           </div>
         </form>
       </Modal>
+
+      {confirming && (
+        <OccurrenceDialog
+          item={confirming}
+          name={itemLabel(confirming)}
+          currency={accountsById.get(confirming.account_id)?.currency}
+          onClose={() => setConfirming(null)}
+          onConfirmed={async () => {
+            await refresh();
+            setConfirming(null);
+            notify(t.notices.occurrenceConfirmed);
+          }}
+          onError={refreshIfChanged}
+        />
+      )}
 
       {confirmDialog}
     </div>

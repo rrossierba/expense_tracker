@@ -20,6 +20,7 @@ from src.modules.transactions.models import (
     Transaction,
     TransactionType,
 )
+from src.modules.transactions.schemas import OccurrenceConfirm
 from src.modules.transactions.service import recurring_service
 from tests.integration.helpers import AuthHeaders, create_account, get_balance
 
@@ -203,6 +204,49 @@ async def test_an_end_date_before_the_next_occurrence_finishes_the_item(
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["is_active"] is False
+
+
+async def test_an_occurrence_is_confirmed_with_another_amount_and_day(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    account = await create_account(client, auth_headers, initial_balance="500.00")
+    due = TODAY - relativedelta(days=3)
+    item = await _create(
+        client,
+        auth_headers,
+        account_id=account["id"],
+        amount="80.00",
+        type="EXPENSE",
+        frequency="MONTHLY",
+        start_date=due.isoformat(),
+    )
+    url = f"/recurring-transactions/{item['id']}/confirm"
+    paid = due + relativedelta(days=1)
+
+    for amount in ("0", "-5", "1.234"):
+        refused = await client.post(
+            url, json={"due_date": due.isoformat(), "amount": amount}, headers=auth_headers
+        )
+        assert refused.status_code == 422
+
+    confirmed = await client.post(
+        url,
+        json={
+            "due_date": due.isoformat(),
+            "amount": "93.47",
+            "transaction_date": paid.isoformat(),
+        },
+        headers=auth_headers,
+    )
+    assert confirmed.status_code == 201, confirmed.text
+    assert Decimal(confirmed.json()["amount"]) == Decimal("93.47")
+    assert confirmed.json()["date"].startswith(paid.isoformat())
+    assert await get_balance(client, auth_headers, account["id"]) == Decimal("406.53")
+
+    # The recurring item keeps its amount and its day of the month
+    [listed] = (await client.get("/recurring-transactions", headers=auth_headers)).json()
+    assert Decimal(listed["amount"]) == Decimal("80.00")
+    assert listed["next_execution_date"] == (due + relativedelta(months=1)).isoformat()
 
 
 async def _confirm(client: AsyncClient, headers: AuthHeaders, item_id: str) -> str:
@@ -473,15 +517,16 @@ async def test_simultaneous_confirmations_create_one_transaction(
             db.add(item)
             await db.commit()
 
+        action = OccurrenceConfirm(due_date=due_date)
         async with sessions() as first, sessions() as second:
             # The first request has read the item and not committed yet
             await recurring_service._due_item(first, item.id, user, due_date)
             waiting = asyncio.create_task(
-                recurring_service.confirm_occurrence(second, item.id, user, due_date)
+                recurring_service.confirm_occurrence(second, item.id, user, action)
             )
             done, _ = await asyncio.wait({waiting}, timeout=0.5)
             assert not done
-            await recurring_service.confirm_occurrence(first, item.id, user, due_date)
+            await recurring_service.confirm_occurrence(first, item.id, user, action)
             with pytest.raises(ConflictException):
                 await waiting
 

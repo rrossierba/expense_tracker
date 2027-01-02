@@ -471,7 +471,7 @@ export const it = {
     mode: "Modalità",
     finished: "Conclusa",
     paused: "In pausa",
-    toConfirm: "Da confermare",
+    toConfirm: (count: number) => (count === 1 ? "Da confermare" : `${count} da confermare`),
     automatic: "Automatica",
     withConfirmation: "Con conferma",
     confirm: "Conferma e registra il movimento",
@@ -492,6 +492,11 @@ export const it = {
           ? "entro un'ora verrà registrato 1 movimento."
           : `entro un'ora inizierà la registrazione di ${count} movimenti.`
       }`,
+    confirmTitle: "Registra il movimento",
+    confirmDescription: (name: string, date: string) =>
+      `“${name}”, scadenza del ${date}. Le modifiche valgono solo per questa volta.`,
+    confirmDate: "Data",
+    confirmSubmit: "Registra",
     skipTitle: "Saltare la scadenza?",
     skipMessage: (name: string, date: string) =>
       `“${name}” del ${date} non verrà registrato e si passerà alla scadenza successiva. Dall'app non si può tornare indietro.`,

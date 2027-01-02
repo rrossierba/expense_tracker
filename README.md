@@ -385,7 +385,8 @@ surface as frontend type-checking errors.
 - **Recurring transactions** with `auto_create` are created by a background job
   every hour (`RECURRING_TRANSACTIONS_ENABLED`), catching up missed
   occurrences; the others wait in *Recurring* for the user to confirm or skip
-  them. Both requests carry the `due_date` of the occurrence, so repeating one
+  them. The amount and the day can be corrected while confirming, for that
+  occurrence only. Both requests carry the `due_date` of the occurrence, so repeating one
   gives a 409 instead of handling the next occurrence. Monthly items keep their
   day (31 January, 28 February, 31 March). Edits apply from the next occurrence
   on; a new next date or frequency restarts the count from that date.

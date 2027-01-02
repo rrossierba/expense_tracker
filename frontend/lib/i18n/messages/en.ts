@@ -458,7 +458,7 @@ export const en: Messages = {
     mode: "Mode",
     finished: "Finished",
     paused: "Paused",
-    toConfirm: "To confirm",
+    toConfirm: (count) => (count === 1 ? "To confirm" : `${count} to confirm`),
     automatic: "Automatic",
     withConfirmation: "With confirmation",
     confirm: "Confirm and record the transaction",
@@ -479,6 +479,11 @@ export const en: Messages = {
           ? "1 transaction will be recorded within an hour."
           : `within an hour, ${count} transactions will start being recorded.`
       }`,
+    confirmTitle: "Record the transaction",
+    confirmDescription: (name, date) =>
+      `“${name}”, due on ${date}. Changes apply only to this one.`,
+    confirmDate: "Date",
+    confirmSubmit: "Record",
     skipTitle: "Skip this occurrence?",
     skipMessage: (name, date) =>
       `“${name}” of ${date} will not be recorded and the next occurrence will follow. This cannot be undone from the app.`,

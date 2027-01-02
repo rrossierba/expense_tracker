@@ -628,6 +628,9 @@ export interface paths {
          * Create the transaction of the due occurrence and move to the next one
          * @description Create the transaction of the due occurrence and return it.
          *
+         *     Its amount and day can differ from the usual ones: the recurring
+         *     transaction and the next occurrences do not change.
+         *
          *     The occurrence must be active and due in the user's time zone, and still
          *     the next one: 409 if it was already confirmed, skipped or moved.
          */
@@ -1827,6 +1830,28 @@ export interface components {
              * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
              */
             due_date: string;
+        };
+        /**
+         * OccurrenceConfirm
+         * @description The occurrence to record, with what differs from the recurring transaction.
+         */
+        OccurrenceConfirm: {
+            /**
+             * Due Date
+             * Format: date
+             * @description next_execution_date as shown to the user: if it has changed since, the request is refused instead of acting on another occurrence
+             */
+            due_date: string;
+            /**
+             * Amount
+             * @description Amount of this occurrence only; by default the usual one
+             */
+            amount?: number | string | null;
+            /**
+             * Transaction Date
+             * @description Day of the transaction; by default due_date
+             */
+            transaction_date?: string | null;
         };
         /**
          * PairRateResponse
@@ -4009,7 +4034,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OccurrenceAction"];
+                "application/json": components["schemas"]["OccurrenceConfirm"];
             };
         };
         responses: {

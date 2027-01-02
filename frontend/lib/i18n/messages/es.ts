@@ -464,7 +464,7 @@ export const es: Messages = {
     mode: "Modo",
     finished: "Finalizado",
     paused: "En pausa",
-    toConfirm: "Por confirmar",
+    toConfirm: (count) => (count === 1 ? "Por confirmar" : `${count} por confirmar`),
     automatic: "Automático",
     withConfirmation: "Con confirmación",
     confirm: "Confirmar y registrar el movimiento",
@@ -485,6 +485,11 @@ export const es: Messages = {
           ? "en menos de una hora se registrará 1 movimiento."
           : `en menos de una hora empezarán a registrarse ${count} movimientos.`
       }`,
+    confirmTitle: "Registrar el movimiento",
+    confirmDescription: (name, date) =>
+      `“${name}”, vencimiento del ${date}. Los cambios valen solo para esta vez.`,
+    confirmDate: "Fecha",
+    confirmSubmit: "Registrar",
     skipTitle: "¿Omitir el vencimiento?",
     skipMessage: (name, date) =>
       `“${name}” del ${date} no se registrará y se pasará al siguiente vencimiento. No se puede deshacer desde la aplicación.`,

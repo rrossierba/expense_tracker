@@ -8,6 +8,7 @@ import { allAccountsQuery } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { allCategoriesQuery } from "../../lib/categories";
 import { dayEnd } from "../../lib/months";
+import { toConfirm } from "../../lib/recurrence";
 import { describeTransaction } from "../../lib/transactions";
 import { categoryExpensesPath } from "../../lib/transactions-view";
 import { cn, fitAmount, todayIn } from "../../lib/utils";
@@ -73,9 +74,10 @@ export default function DashboardPage() {
     }));
 
   const today = dailyQuery.data?.today ?? todayIn(user?.timezone);
-  const dueRecurring = (recurringItems ?? []).filter(
-    (item) => item.is_active && !item.auto_create && item.next_execution_date <= today
-  ).length;
+  const dueRecurring = (recurringItems ?? []).reduce(
+    (count, item) => count + toConfirm(item, today),
+    0
+  );
   const unconvertedCurrencies = [
     ...new Set([
       ...(summaryQuery.data?.unconverted_currencies ?? []),

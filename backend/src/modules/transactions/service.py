@@ -33,6 +33,7 @@ from src.modules.transactions.models import (
 )
 from src.modules.transactions.recurrence import next_occurrence
 from src.modules.transactions.schemas import (
+    OccurrenceConfirm,
     RecurringTransactionCreate,
     RecurringTransactionUpdate,
     TransactionCreate,
@@ -661,11 +662,21 @@ class RecurringTransactionService:
 
     @classmethod
     async def confirm_occurrence(
-        cls, db: AsyncSession, recurring_id: uuid.UUID, user: User, due_date: date
+        cls,
+        db: AsyncSession,
+        recurring_id: uuid.UUID,
+        user: User,
+        confirm_in: OccurrenceConfirm,
     ) -> Transaction:
-        """Create the transaction of the occurrence of `due_date` and move to the next."""
-        item = await cls._due_item(db, recurring_id, user, due_date)
-        tx = _transaction_for(item, item.next_execution_date, user.timezone)
+        """Create the transaction of the occurrence and move to the next.
+
+        The amount and the day in `confirm_in` are only for this transaction.
+        """
+        item = await cls._due_item(db, recurring_id, user, confirm_in.due_date)
+        day = confirm_in.transaction_date or item.next_execution_date
+        tx = _transaction_for(item, day, user.timezone)
+        if confirm_in.amount is not None:
+            tx.amount = confirm_in.amount
         db.add(tx)
         _advance(item)
         await db.commit()

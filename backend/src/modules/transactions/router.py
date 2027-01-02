@@ -14,6 +14,7 @@ from src.core.schemas import QueryText
 from src.modules.transactions.models import RecurringTransaction, Transaction, TransactionType
 from src.modules.transactions.schemas import (
     OccurrenceAction,
+    OccurrenceConfirm,
     RecurringTransactionCreate,
     RecurringTransactionResponse,
     RecurringTransactionUpdate,
@@ -297,17 +298,20 @@ async def delete_recurring_transaction(
 )
 async def confirm_recurring_occurrence(
     recurring_id: uuid.UUID,
-    action: OccurrenceAction,
+    action: OccurrenceConfirm,
     current_user: CurrentUser,
     db: DBSession,
 ) -> Transaction:
     """Create the transaction of the due occurrence and return it.
 
+    Its amount and day can differ from the usual ones: the recurring
+    transaction and the next occurrences do not change.
+
     The occurrence must be active and due in the user's time zone, and still
     the next one: 409 if it was already confirmed, skipped or moved.
     """
     return await recurring_service.confirm_occurrence(
-        db, recurring_id, current_user, action.due_date
+        db, recurring_id, current_user, action
     )
 
 

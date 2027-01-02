@@ -202,6 +202,21 @@ class OccurrenceAction(BaseModel):
     )
 
 
+class OccurrenceConfirm(OccurrenceAction):
+    """The occurrence to record, with what differs from the recurring transaction."""
+
+    amount: Decimal | None = Field(
+        default=None,
+        gt=0,
+        max_digits=14,
+        decimal_places=2,
+        description="Amount of this occurrence only; by default the usual one",
+    )
+    transaction_date: InputDate | None = Field(
+        default=None, description="Day of the transaction; by default due_date"
+    )
+
+
 class RecurringTransactionResponse(RecurringTransactionBase):
     """A recurring transaction with its next due date."""
 
