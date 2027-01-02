@@ -121,7 +121,7 @@ export const it = {
   },
 
   transactionTypes: {
-    EXPENSE: "Uscita",
+    EXPENSE: "Spesa",
     INCOME: "Entrata",
     TRANSFER: "Trasferimento",
   },
@@ -193,7 +193,7 @@ export const it = {
     search: "Cerca in tutti i mesi",
     filters: (active: number) => (active ? `Filtri (${active})` : "Filtri"),
     allTypes: "Tutti i tipi",
-    expenses: "Uscite",
+    expenses: "Spese",
     transfers: "Trasferimenti",
     allAccounts: "Tutti i conti",
     allCategories: "Tutte le categorie",
@@ -324,16 +324,16 @@ export const it = {
     trend: "Andamento ultimi 12 mesi",
     noDataTitle: "Dati insufficienti",
     noDataDescription: "Lo storico comparirà dopo aver registrato i primi movimenti.",
-    expenses: "Uscite",
+    expenses: "Spese",
     noExpensesTitle: "Nessuna spesa",
-    noExpensesDescription: "Registra qualche uscita per vedere la distribuzione.",
+    noExpensesDescription: "Registra qualche spesa per vedere la distribuzione.",
     byCategory: "Dettaglio per categoria",
     byCategoryHint: "Categorie ordinate per incidenza sulla spesa del mese.",
     month: "Mese",
     saved: "Risparmio",
     months: "Mesi, si scorrono con le frecce",
     monthSummary: (month: string, income: string, expenses: string, saved: string) =>
-      `${month}: entrate ${income}, uscite ${expenses}, risparmio ${saved}`,
+      `${month}: entrate ${income}, spese ${expenses}, risparmio ${saved}`,
   },
 
   budgets: {
@@ -395,7 +395,7 @@ export const it = {
     description:
       "Dai una struttura ai movimenti per ottenere analisi più leggibili e ricerche immediate.",
     categories: "Categorie",
-    categoriesHint: "Classifica entrate e uscite.",
+    categoriesHint: "Classifica entrate e spese.",
     addCategory: "Categoria",
     emptyTitle: "Nessuna categoria",
     emptyDescription: "Crea categorie personali per organizzare i movimenti.",
@@ -434,11 +434,13 @@ export const it = {
     noTagsTitle: "Nessun tag",
     noTagsDescription: "Aggiungi un tag come Viaggio, Lavoro o Famiglia.",
     deleteTagNamed: (name: string) => `Elimina tag ${name}`,
+    editTagNamed: (name: string) => `Modifica tag ${name}`,
     deleteTagTitle: "Eliminare il tag?",
     deleteTagMessage: (name: string) =>
       `“${name}” verrà eliminato definitivamente e tolto da tutti i movimenti che lo usano.`,
     deleteTagConfirm: "Elimina tag",
     newTag: "Nuovo tag",
+    editTag: "Modifica il tag",
     tagPlaceholder: "Es. Viaggio",
     createTag: "Crea tag",
   },
@@ -448,7 +450,6 @@ export const it = {
     description:
       "Stipendio, affitto, abbonamenti: alla scadenza il movimento viene creato in automatico oppure aspetta la tua conferma.",
     newItem: "Nuova ricorrenza",
-    expense: "Spesa",
     frequencies: {
       DAILY: "Ogni giorno",
       WEEKLY: "Ogni settimana",

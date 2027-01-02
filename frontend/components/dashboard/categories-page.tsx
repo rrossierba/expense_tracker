@@ -22,6 +22,7 @@ import type {
   CategoryUpdatePayload,
   Tag,
   TagCreatePayload,
+  TagUpdatePayload,
 } from "../../types/category";
 import { useI18n } from "../providers/i18n-provider";
 import { useNotify } from "../providers/notice-provider";
@@ -38,7 +39,10 @@ import {
   secondaryButtonClass,
 } from "../shared/form-controls";
 
-/** The user's categories, to add, edit, archive and restore, and their tags. */
+const DEFAULT_TAG_COLOR = "#6366f1";
+
+/** The user's categories, to add, edit, archive and restore, and their tags, to
+ * add, edit and delete. */
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
   const { t, errorMessage } = useI18n();
@@ -48,11 +52,13 @@ export default function CategoriesPage() {
   // Category in the form, or null for a new one
   const [editing, setEditing] = useState<Category | null>(null);
   const [tagModal, setTagModal] = useState(false);
+  // Tag in the form, or null for a new one
+  const [editingTag, setEditingTag] = useState<Tag | null>(null);
   const [categoryName, setCategoryName] = useState("");
   const [categoryType, setCategoryType] = useState<CategoryType>("EXPENSE");
   const [categoryColor, setCategoryColor] = useState(DEFAULT_COLOR);
   const [tagName, setTagName] = useState("");
-  const [tagColor, setTagColor] = useState("#6366f1");
+  const [tagColor, setTagColor] = useState(DEFAULT_TAG_COLOR);
 
   const categoriesQuery = useQuery(allCategoriesQuery);
   const categories = categoriesQuery.data?.filter((category) => !category.is_archived) ?? [];
@@ -123,6 +129,12 @@ export default function CategoriesPage() {
     mutationFn: (payload: TagCreatePayload) => api.post<Tag>("/tags", payload),
     onSuccess: closeTagForm,
   });
+  const updateTag = useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: TagUpdatePayload }) =>
+      api.patch<Tag>(`/tags/${id}`, changes),
+    onSuccess: closeTagForm,
+  });
+  const saveTag = editingTag ? updateTag : createTag;
   const deleteTag = useMutation({
     mutationFn: (id: string) => api.delete(`/tags/${id}`),
     onSuccess: async () => {
@@ -140,10 +152,12 @@ export default function CategoriesPage() {
     updateCategory.reset();
     setCategoryModal(true);
   };
-  const openTagForm = () => {
-    setTagName("");
-    setTagColor("#6366f1");
+  const openTagForm = (tag: Tag | null) => {
+    setEditingTag(tag);
+    setTagName(tag?.name ?? "");
+    setTagColor(tag?.color ?? DEFAULT_TAG_COLOR);
     createTag.reset();
+    updateTag.reset();
     setTagModal(true);
   };
 
@@ -162,7 +176,9 @@ export default function CategoriesPage() {
   };
   const submitTag = (event: FormEvent) => {
     event.preventDefault();
-    createTag.mutate({ name: tagName.trim(), color: tagColor });
+    const values = { name: tagName.trim(), color: tagColor };
+    if (editingTag) updateTag.mutate({ id: editingTag.id, changes: values });
+    else createTag.mutate(values);
   };
 
   const askArchiveCategory = (category: Category) =>
@@ -313,7 +329,7 @@ export default function CategoriesPage() {
               <h2 className="text-2xl font-bold tracking-tight">{t.categories.tags}</h2>
               <p className="mt-1 text-[15px] text-muted">{t.categories.tagsHint}</p>
             </div>
-            <button className={secondaryButtonClass} onClick={openTagForm}>
+            <button className={secondaryButtonClass} onClick={() => openTagForm(null)}>
               <Plus className="h-4 w-4" /> {t.categories.addTag}
             </button>
           </div>
@@ -332,14 +348,26 @@ export default function CategoriesPage() {
                 >
                   <Hash className="h-3.5 w-3.5" style={{ color: tag.color || "var(--muted)" }} />
                   {tag.name}
-                  <button
-                    type="button"
-                    aria-label={t.categories.deleteTagNamed(tag.name)}
-                    onClick={() => askDeleteTag(tag)}
-                    className="flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <span className="flex">
+                    <button
+                      type="button"
+                      aria-label={t.categories.editTagNamed(tag.name)}
+                      title={t.categories.edit}
+                      onClick={() => openTagForm(tag)}
+                      className="flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors hover:text-ink"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t.categories.deleteTagNamed(tag.name)}
+                      title={t.categories.deleteTagConfirm}
+                      onClick={() => askDeleteTag(tag)}
+                      className="flex h-11 w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
                 </span>
               ))}
             </div>
@@ -375,7 +403,7 @@ export default function CategoriesPage() {
         </form>
       </Modal>
 
-      <Modal open={tagModal} onClose={() => setTagModal(false)} title={t.categories.newTag}>
+      <Modal open={tagModal} onClose={() => setTagModal(false)} title={editingTag ? t.categories.editTag : t.categories.newTag}>
         <form className="space-y-5" onSubmit={submitTag}>
           <Field label={t.common.name} htmlFor="tag-name">
             <TextInput id="tag-name" required maxLength={50} value={tagName} onChange={(event) => setTagName(event.target.value)} placeholder={t.categories.tagPlaceholder} />
@@ -383,10 +411,10 @@ export default function CategoriesPage() {
           <Field label={t.common.color} htmlFor="tag-color">
             <TextInput id="tag-color" type="color" value={tagColor} onChange={(event) => setTagColor(event.target.value)} className="h-[42px] p-1.5" />
           </Field>
-          <FormError message={createTag.isError ? errorMessage(createTag.error) : null} />
+          <FormError message={saveTag.isError ? errorMessage(saveTag.error) : null} />
           <div className="flex justify-end gap-3">
             <button type="button" className={secondaryButtonClass} onClick={() => setTagModal(false)}>{t.common.cancel}</button>
-            <button type="submit" className={primaryButtonClass} disabled={createTag.isPending}>{t.categories.createTag}</button>
+            <button type="submit" className={primaryButtonClass} disabled={saveTag.isPending}>{editingTag ? t.common.save : t.categories.createTag}</button>
           </div>
         </form>
       </Modal>

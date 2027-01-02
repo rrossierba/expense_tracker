@@ -427,11 +427,13 @@ export const es: Messages = {
     noTagsTitle: "No hay etiquetas",
     noTagsDescription: "Añade una etiqueta como Viaje, Trabajo o Familia.",
     deleteTagNamed: (name) => `Eliminar la etiqueta ${name}`,
+    editTagNamed: (name) => `Editar etiqueta ${name}`,
     deleteTagTitle: "¿Eliminar la etiqueta?",
     deleteTagMessage: (name) =>
       `“${name}” se eliminará definitivamente y se quitará de todos los movimientos que la usan.`,
     deleteTagConfirm: "Eliminar etiqueta",
     newTag: "Nueva etiqueta",
+    editTag: "Editar la etiqueta",
     tagPlaceholder: "Ej. Viaje",
     createTag: "Crear etiqueta",
   },
@@ -441,7 +443,6 @@ export const es: Messages = {
     description:
       "Nómina, alquiler, suscripciones: al vencer, el movimiento se crea automáticamente o espera tu confirmación.",
     newItem: "Nuevo recurrente",
-    expense: "Gasto",
     frequencies: {
       DAILY: "Cada día",
       WEEKLY: "Cada semana",

@@ -100,7 +100,7 @@ async def test_an_exported_file_can_be_imported_again(
     content = await _export(client, auth_headers, account["id"])
     rows = read_rows(content)
     assert [row[1] for row in rows] == [
-        "Uscita", "Entrata", "Trasferimento inviato", "Trasferimento ricevuto",
+        "Spesa", "Entrata", "Trasferimento inviato", "Trasferimento ricevuto",
     ]
     assert rows[0][4] == "=Luce"
     assert rows[0][6] == "Abitazione > Bollette test"
@@ -129,16 +129,16 @@ async def test_the_preview_records_nothing_and_reports_every_problem(
     content = make_file(
         (day, "uscita", "1.234,50", None, "Bar"),
         (None, "Boh", -3),
-        (day, "Uscita", 5, "EUR", None, None, "Inesistente"),
+        (day, "Spesa", 5, "EUR", None, None, "Inesistente"),
         (day, "Trasferimento inviato", 5),
         (day, "Trasferimento inviato", 5, None, None, None, None, "Fantasma"),
         (day, "Trasferimento inviato", 5, None, None, None, None, "Corrente"),
         (day, "Trasferimento inviato", 5, None, None, None, None, "Dollari"),
         (day, "Trasferimento ricevuto", 5, "EUR", None, None, None, "Dollari", 0.9),
-        (day, "Uscita", 5, None, None, None, None, "Dollari"),
-        (day, "Uscita", 5, "USD"),
-        (day, "Uscita", 5, None, "x" * 151),
-        (datetime(1990, 1, 1), "Uscita", 5),
+        (day, "Spesa", 5, None, None, None, None, "Dollari"),
+        (day, "Spesa", 5, "USD"),
+        (day, "Spesa", 5, None, "x" * 151),
+        (datetime(1990, 1, 1), "Spesa", 5),
     )
     rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
     assert [row["row"] for row in rows] == list(range(2, 14))
@@ -168,10 +168,10 @@ async def test_each_recorded_transaction_matches_one_row(
     )
     day = datetime(2026, 3, 5)
     content = make_file(
-        (day, "Uscita", 1.2, None, " BAR "),
-        (day, "Uscita", 1.2, None, "Bar"),
+        (day, "Spesa", 1.2, None, " BAR "),
+        (day, "Spesa", 1.2, None, "Bar"),
         (day, "Entrata", 1.2, None, "Bar"),
-        (datetime(2026, 3, 6), "Uscita", 1.2, None, "Bar"),
+        (datetime(2026, 3, 6), "Spesa", 1.2, None, "Bar"),
     )
     rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
     assert [row["status"] for row in rows] == ["DUPLICATE", "NEW", "NEW", "NEW"]
@@ -194,7 +194,7 @@ async def test_dates_are_in_the_time_zone_of_the_user(
 
     rows = (
         await _preview(
-            client, auth_headers, account["id"], make_file((datetime(2026, 3, 6), "Uscita", 7))
+            client, auth_headers, account["id"], make_file((datetime(2026, 3, 6), "Spesa", 7))
         )
     )["rows"]
     assert rows[0]["status"] == "DUPLICATE"
@@ -207,7 +207,7 @@ async def test_imported_rows_keep_a_stable_order(
 ) -> None:
     account = await create_account(client, auth_headers)
     content = make_file(
-        *[(datetime(2026, 3, 5), "Uscita", 1, None, f"n{index}") for index in range(60)]
+        *[(datetime(2026, 3, 5), "Spesa", 1, None, f"n{index}") for index in range(60)]
     )
     rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
     response = await _import(
@@ -271,7 +271,7 @@ async def test_files_of_other_users_accounts_are_not_found(
     owner, intruder = await create_user(), await create_user()
     account = await create_account(client, owner, "Segreto")
     base = f"/accounts/{account['id']}/transactions"
-    content = make_file((datetime(2026, 3, 5), "Uscita", 1))
+    content = make_file((datetime(2026, 3, 5), "Spesa", 1))
     responses = [
         await client.get(f"{base}/export", headers=intruder),
         await client.get(f"{base}/import-template", headers=intruder),
@@ -299,7 +299,7 @@ async def test_the_template_offers_the_users_choices(
     book = load_workbook(io.BytesIO(response.content))
     assert tuple(cell.value for cell in book.worksheets[0][1]) == HEADER
     choices = {cell.value for row in book["Valori"].iter_rows() for cell in row}
-    assert {"Uscita", "Categoria di prova", "Risparmi"} <= choices
+    assert {"Spesa", "Categoria di prova", "Risparmi"} <= choices
     assert "Corrente" not in choices
 
 
@@ -316,6 +316,15 @@ async def test_unreadable_files_are_refused(
         headers=auth_headers,
     )
     assert response.status_code == status
+
+
+async def test_the_earlier_name_of_an_expense_is_still_read(
+    client: AsyncClient, auth_headers: AuthHeaders
+) -> None:
+    account = await create_account(client, auth_headers)
+    content = make_file((datetime(2026, 3, 5), "Uscita", 5))
+    rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
+    assert [(row["status"], row["transaction"]["type"]) for row in rows] == [("NEW", "EXPENSE")]
 
 
 async def test_files_are_in_the_language_of_the_user(
@@ -337,6 +346,6 @@ async def test_files_are_in_the_language_of_the_user(
     for content in (italian, english):
         rows = (await _preview(client, auth_headers, account["id"], content))["rows"]
         assert [row["status"] for row in rows] == ["DUPLICATE"]
-    wrong = make_file((None, "Uscita", 1))
+    wrong = make_file((None, "Spesa", 1))
     rows = (await _preview(client, auth_headers, account["id"], wrong))["rows"]
     assert rows[0]["errors"] == ["Date is missing"]

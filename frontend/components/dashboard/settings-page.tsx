@@ -44,12 +44,12 @@ const ANALYTICS_KEYS = [
  */
 export default function SettingsPage() {
   const { user, refreshUserProfile } = useAuth();
-  const { t, errorMessage, formatDate, formatNumber } = useI18n();
+  const { t, errorMessage, formatDate, formatNumber, currencyLabel } = useI18n();
   const notify = useNotify();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirm();
 
-  const [rateBase, setRateBase] = useState("USD");
+  const [rateBase, setRateBase] = useState(user?.base_currency === "USD" ? "EUR" : "USD");
   const [rateQuote, setRateQuote] = useState(user?.base_currency ?? "EUR");
   const [rateValue, setRateValue] = useState("");
   const [rateDate, setRateDate] = useState(() => todayIn(user?.timezone));
@@ -92,6 +92,20 @@ export default function SettingsPage() {
       notify(t.notices.rateDeleted);
     },
   });
+
+  // Accounts and rates can have others, from before there was a list to choose from
+  const rateCurrencies = [
+    ...new Set<string>([
+      ...CURRENCIES,
+      ...(currentRates.data ?? []).map((rate) => rate.currency),
+      ...(manualRates.data ?? []).flatMap((rate) => [rate.base_currency, rate.quote_currency]),
+    ]),
+  ];
+  const currencyOptions = rateCurrencies.map((code) => (
+    <option key={code} value={code}>
+      {currencyLabel(code)}
+    </option>
+  ));
 
   const handleRate = (event: FormEvent) => {
     event.preventDefault();
@@ -202,22 +216,29 @@ export default function SettingsPage() {
       <SettingsSection title={t.settings.manualRates} hint={t.settings.manualRatesHint}>
         <form onSubmit={handleRate} className="grid gap-4 sm:grid-cols-4">
           <Field label={t.settings.rateFrom} htmlFor="rate-base">
-            <TextInput
+            <SelectInput
               id="rate-base"
-              required
-              maxLength={3}
               value={rateBase}
-              onChange={(event) => setRateBase(event.target.value.toUpperCase())}
-            />
+              onChange={(event) => {
+                // Choosing the other one swaps them: they are never the same
+                if (event.target.value === rateQuote) setRateQuote(rateBase);
+                setRateBase(event.target.value);
+              }}
+            >
+              {currencyOptions}
+            </SelectInput>
           </Field>
           <Field label={t.settings.rateTo} htmlFor="rate-quote">
-            <TextInput
+            <SelectInput
               id="rate-quote"
-              required
-              maxLength={3}
               value={rateQuote}
-              onChange={(event) => setRateQuote(event.target.value.toUpperCase())}
-            />
+              onChange={(event) => {
+                if (event.target.value === rateBase) setRateBase(rateQuote);
+                setRateQuote(event.target.value);
+              }}
+            >
+              {currencyOptions}
+            </SelectInput>
           </Field>
           <Field label={t.settings.rate} htmlFor="rate-value">
             <TextInput

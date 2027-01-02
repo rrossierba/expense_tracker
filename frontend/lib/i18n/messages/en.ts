@@ -421,11 +421,13 @@ export const en: Messages = {
     noTagsTitle: "No tags",
     noTagsDescription: "Add a tag such as Travel, Work or Family.",
     deleteTagNamed: (name) => `Delete tag ${name}`,
+    editTagNamed: (name) => `Edit tag ${name}`,
     deleteTagTitle: "Delete this tag?",
     deleteTagMessage: (name) =>
       `“${name}” will be permanently deleted and removed from all the transactions that use it.`,
     deleteTagConfirm: "Delete tag",
     newTag: "New tag",
+    editTag: "Edit tag",
     tagPlaceholder: "E.g. Travel",
     createTag: "Create tag",
   },
@@ -435,7 +437,6 @@ export const en: Messages = {
     description:
       "Salary, rent, subscriptions: on the due date the transaction is created automatically or waits for your confirmation.",
     newItem: "New recurring transaction",
-    expense: "Expense",
     frequencies: {
       DAILY: "Every day",
       WEEKLY: "Every week",

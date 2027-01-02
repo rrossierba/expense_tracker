@@ -404,7 +404,8 @@ The page of an account exports its transactions to an `.xlsx` file and imports
 them from one with the same columns (`backend/src/modules/transaction_files/`).
 Only `Date`, `Type` and `Amount` are required; the page also offers an empty
 template with drop-down lists. The names of columns and types are in the
-user's language, and a file in any of the three can be imported.
+user's language, and a file in any of the three can be imported. Italian files
+exported when expenses were called `Uscita` instead of `Spesa` are still read.
 
 - **Nothing is recorded before the confirmation.** The preview shows the rows
   with errors, which are left out, and the probable duplicates (same day, type,

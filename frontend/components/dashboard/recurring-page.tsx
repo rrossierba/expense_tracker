@@ -55,10 +55,6 @@ export default function RecurringPage() {
   const { user } = useAuth();
   const { t, errorMessage, formatCurrency, formatDate } = useI18n();
   const queryClient = useQueryClient();
-  const typeLabels: Record<TransactionType, string> = {
-    ...t.transactionTypes,
-    EXPENSE: t.recurring.expense,
-  };
   const { confirm, confirmDialog } = useConfirm();
   const notify = useNotify();
   const today = todayIn(user?.timezone);
@@ -310,7 +306,7 @@ export default function RecurringPage() {
     item.payee ||
     item.description ||
     categoriesById.get(item.category_id ?? "")?.name ||
-    typeLabels[item.type];
+    t.transactionTypes[item.type];
 
   const handleToggle = (item: RecurringTransaction) => {
     if (item.is_active || !item.auto_create || item.next_execution_date >= today) {
@@ -455,7 +451,7 @@ export default function RecurringPage() {
                   <p className="shrink-0 font-semibold tabular-nums">{amountText(item)}</p>
                 </div>
                 <p className="text-sm text-muted wrap-anywhere">
-                  {typeLabels[item.type]} ·{" "}
+                  {t.transactionTypes[item.type]} ·{" "}
                   {accountsById.get(item.account_id)?.name ?? t.common.unknownAccount}
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-x-4">
@@ -496,7 +492,7 @@ export default function RecurringPage() {
                       <td className="py-3 pr-5">
                         <p className="font-semibold">{itemLabel(item)}</p>
                         <p className="text-sm text-muted">
-                          {typeLabels[item.type]} · {account?.name ?? t.common.unknownAccount}
+                          {t.transactionTypes[item.type]} · {account?.name ?? t.common.unknownAccount}
                         </p>
                       </td>
                       <td className="py-3 pr-5 text-muted">{t.recurring.frequencies[item.frequency]}</td>
@@ -528,7 +524,7 @@ export default function RecurringPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex gap-2">
-            {(Object.entries(typeLabels) as [TransactionType, string][]).map(([value, label]) => (
+            {(Object.entries(t.transactionTypes) as [TransactionType, string][]).map(([value, label]) => (
               <button
                 key={value}
                 type="button"

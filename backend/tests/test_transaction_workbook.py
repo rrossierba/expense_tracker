@@ -93,12 +93,12 @@ def test_invalid_dates(value: Any) -> None:
 
 def test_headers_can_be_in_any_order_and_case() -> None:
     content = wb.read_workbook(
-        make_file((), ("IMPORTO", "Saldo", " data ", "tipo"), (), (5, 99, "05/03/2026", "Uscita")), IT
+        make_file((), ("IMPORTO", "Saldo", " data ", "tipo"), (), (5, 99, "05/03/2026", "Spesa")), IT
     )
     assert content.ignored_columns == ["Saldo"]
     assert len(content.rows) == 1
     assert content.rows[0].values == {
-        wb.AMOUNT: 5, wb.DATE: "05/03/2026", wb.TYPE: "Uscita",
+        wb.AMOUNT: 5, wb.DATE: "05/03/2026", wb.TYPE: "Spesa",
     }
 
 
@@ -112,7 +112,7 @@ def _bomb() -> bytes:
 
 def _with_entities() -> bytes:
     """A valid file whose sheet declares XML entities ("billion laughs")."""
-    source = make_file(("Data", "Tipo", "Importo"), ("05/03/2026", "Uscita", 1))
+    source = make_file(("Data", "Tipo", "Importo"), ("05/03/2026", "Spesa", 1))
     output = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(source)) as old, zipfile.ZipFile(output, "w") as new:
         for item in old.infolist():
@@ -152,7 +152,7 @@ def test_texts_are_never_written_as_formulas() -> None:
         [
             {
                 wb.DATE: datetime(2026, 3, 5, 12),
-                wb.TYPE: "Uscita",
+                wb.TYPE: "Spesa",
                 wb.AMOUNT: Decimal("1"),
                 wb.PAYEE: payee,
                 wb.NOTE: "a\x0bb",

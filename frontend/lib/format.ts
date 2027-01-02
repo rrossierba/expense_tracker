@@ -5,17 +5,28 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 /** Functions that write amounts and dates in the language of `t`. */
 export function createFormatters(t: Messages) {
   /**
-   * Format an amount as currency with two decimals; invalid amounts count as
-   * zero. Without a known currency it is a plain number, never a guess.
+   * Format an amount as currency; invalid amounts count as zero. Without a
+   * known currency it is a plain number, never a guess.
+   *
+   * It has two decimals, or those of the currency: none for the yen. Amounts are
+   * stored with two in every currency, so the ones there are always appear, or
+   * the sums would look wrong.
    */
-  const formatCurrency = (amount: number | string, currency: string | undefined): string =>
-    new Intl.NumberFormat(t.intl, {
-      ...(currency && { style: "currency", currency }),
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+  const formatCurrency = (amount: number | string, currency: string | undefined): string => {
+    const value = Number(amount) || 0;
+    const options = currency ? ({ style: "currency", currency } as const) : {};
+    const usual = currency
+      ? (new Intl.NumberFormat(t.intl, options).resolvedOptions().maximumFractionDigits ?? 2)
+      : 2;
+    const decimals = Number(value.toFixed(2)) === Number(value.toFixed(usual)) ? usual : 2;
+    return new Intl.NumberFormat(t.intl, {
+      ...options,
+      minimumFractionDigits: Math.min(decimals, 2),
+      maximumFractionDigits: Math.min(decimals, 2),
       // Italian and Spanish leave four-digit amounts without the thousands separator
       useGrouping: "always",
-    }).format(Number(amount) || 0);
+    }).format(value);
+  };
 
   /**
    * Like `formatCurrency`, with the sign written out: `+` and `−`, or only `−`
