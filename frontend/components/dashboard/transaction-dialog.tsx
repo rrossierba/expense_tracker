@@ -180,6 +180,7 @@ export function TransactionDialog({
                 key={item}
                 type="button"
                 onClick={() => {
+                  if (item === type) return;
                   setType(item);
                   setCategoryId("");
                 }}
@@ -217,6 +218,8 @@ export function TransactionDialog({
             <Field label={t.common.amount} htmlFor="transaction-amount">
               <TextInput
                 id="transaction-amount"
+                // Not when editing: on a phone it would open the keyboard
+                data-initial-focus={transaction ? undefined : true}
                 required
                 min="0.01"
                 step="0.01"

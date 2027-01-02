@@ -76,11 +76,14 @@ function ModalPanel({
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     dialog?.showModal();
-    // Start from the first control of the content: the browser would choose the
-    // close button, and autoFocus runs before the dialog is visible
-    bodyRef.current
-      ?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)")
-      ?.focus();
+    // Start from the control marked with data-initial-focus, or from the first of
+    // the content: the browser would choose the close button, and autoFocus runs
+    // before the dialog is visible
+    const body = bodyRef.current;
+    const first =
+      body?.querySelector<HTMLElement>("[data-initial-focus]") ??
+      body?.querySelector<HTMLElement>(":is(input, select, textarea, button):not(:disabled)");
+    first?.focus();
     return () => {
       if (!dialog) return;
       const { scrollTop } = dialog;
