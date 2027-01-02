@@ -219,6 +219,9 @@ function AccountDetail({ account, accounts }: { account: Account; accounts: Acco
             <section key={day}>
               <h3 className="border-b border-line pb-1.5 pt-5 text-[15px] font-semibold sm:px-3">
                 {formatDay(day, today)}
+                {day > today && (
+                  <span className="font-normal text-muted"> ({t.strip.upcoming})</span>
+                )}
               </h3>
               <ul>
                 {group.map((transaction) => (

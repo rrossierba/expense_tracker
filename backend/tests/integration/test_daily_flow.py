@@ -7,13 +7,19 @@ in the month do not depend on when they run.
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.analytics.schemas import DailyFlowResponse
 from src.modules.analytics.service import analytics_service
 from src.modules.auth.models import User
-from tests.integration.helpers import AuthHeaders, create_account, create_transaction
+from tests.integration.helpers import (
+    AuthHeaders,
+    create_account,
+    create_transaction,
+    set_now,
+)
 
 NOW = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
 
@@ -166,17 +172,19 @@ async def test_currencies_without_a_rate_are_reported(
 
 
 async def test_totals_are_the_same_as_in_the_summary(
-    client: AsyncClient, auth_headers: AuthHeaders
+    client: AsyncClient, auth_headers: AuthHeaders, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    set_now(monkeypatch, NOW)
     dollars = await create_account(client, auth_headers, currency="USD")
     euros = await create_account(client, auth_headers)
     await _dollar_rate(client, auth_headers)
     # 0.05 USD is 0.045 EUR: adding up the rounded days would give 0.08
-    today = datetime.now(UTC)
     for day in (10, 11):
-        when = today.replace(day=day, hour=12).isoformat()
+        when = NOW.replace(day=day).isoformat()
         await create_transaction(client, auth_headers, dollars["id"], "0.05", date=when)
-    await create_transaction(client, auth_headers, euros["id"], "20.00", "INCOME")
+    await create_transaction(
+        client, auth_headers, euros["id"], "20.00", "INCOME", date=NOW.isoformat()
+    )
 
     summary = (await client.get("/analytics/summary", headers=auth_headers)).json()
     daily = (await client.get("/analytics/daily", headers=auth_headers)).json()

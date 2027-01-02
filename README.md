@@ -377,6 +377,9 @@ surface as frontend type-checking errors.
   must be 1.
 - **Periods** (current month, budget month or year, monthly trend) start at
   midnight in the user's time zone, set in *Settings*.
+- **Planned transactions**, dated after today, do not count yet in balances,
+  totals and budgets: until their day the dashboard and the transactions show
+  them as upcoming.
 - **Subcategories** count towards their parent category in budgets, in the
   category breakdown and when filtering transactions.
 - **Recurring transactions** with `auto_create` are created by a background job

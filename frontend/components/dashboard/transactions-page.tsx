@@ -22,7 +22,6 @@ import { monthBounds, monthIn } from "../../lib/months";
 import { MOVEMENT_KEYS, describeTransaction, groupByDay } from "../../lib/transactions";
 import { cn, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
-import type { DashboardSummary, MonthlyTrendResponse } from "../../types/analytics";
 import type { Category, Tag } from "../../types/category";
 import type { Transaction, TransactionTotals, TransactionType } from "../../types/transaction";
 import { useAuth } from "../providers/auth-provider";
@@ -110,14 +109,9 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       lastPage.length === PAGE_SIZE ? pages.length * PAGE_SIZE : undefined,
     placeholderData: keepPreviousData,
   });
-  const trendsQuery = useQuery<MonthlyTrendResponse>({
-    queryKey: ["analytics-trends"],
-    queryFn: () => api.get<MonthlyTrendResponse>("/analytics/trends", { params: { months: 12 } }),
-  });
-  const matchesQuery = useQuery<TransactionTotals>({
+  const totalsQuery = useQuery<TransactionTotals>({
     queryKey: ["transactions", "totals", scope, filters],
     queryFn: () => api.get<TransactionTotals>("/transactions/totals", { params: filterParams }),
-    enabled: !!search || isFiltered,
     placeholderData: keepPreviousData,
   });
   const accountsQuery = useQuery(allAccountsQuery);
@@ -165,26 +159,11 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
     return formatSigned(-total, [...currencies][0]);
   };
 
-  const trend = trendsQuery.data?.data.find(
-    (item) => `${item.year}-${String(item.month).padStart(2, "0")}` === month
-  );
-  // Months out of the trend, such as the ones of years ago, have their own totals
-  const summaryQuery = useQuery<DashboardSummary>({
-    queryKey: ["dashboard-summary", { month, timeZone }],
-    queryFn: () =>
-      api.get<DashboardSummary>("/analytics/summary", { params: monthBounds(month, timeZone) }),
-    enabled: trendsQuery.isSuccess && !trend,
-  });
-  // With a search or filters, the totals of what they find
-  const isNarrowed = !!search || isFiltered;
-  const totals = isNarrowed ? matchesQuery.data : (trend ?? summaryQuery.data);
-  const totalsSource = isNarrowed
-    ? matchesQuery.data
-    : trend
-      ? trendsQuery.data
-      : summaryQuery.data;
-  const totalsCurrency = totalsSource?.base_currency ?? "EUR";
-  const missingRates = totalsSource?.unconverted_currencies ?? [];
+  const totals = totalsQuery.data;
+  const totalsCurrency = totals?.base_currency ?? "EUR";
+  const missingRates = totals?.unconverted_currencies ?? [];
+  const upcoming = Number(totals?.upcoming_income) - Number(totals?.upcoming_expense);
+  const hasUpcoming = !!Number(totals?.upcoming_income) || !!Number(totals?.upcoming_expense);
 
   const selectMonth = (value: string) => {
     setPickedMonth(value);
@@ -255,7 +234,7 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
           <div
             className={cn(
               "flex flex-wrap gap-x-9 gap-y-1",
-              isNarrowed && matchesQuery.isPlaceholderData && "opacity-60"
+              totalsQuery.isPlaceholderData && "opacity-60"
             )}
           >
             <p className="text-muted">
@@ -270,6 +249,14 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
                 {formatSigned(-totals.total_expense, totalsCurrency)}
               </span>
             </p>
+            {hasUpcoming && (
+              <p className="text-muted">
+                {t.dashboard.upcoming}{" "}
+                <span className="ml-1 text-lg font-bold tabular-nums text-ink">
+                  {formatSigned(upcoming, totalsCurrency)}
+                </span>
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -393,8 +380,8 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
       <div aria-live="polite">
         {(search || isFiltered) && transactionsQuery.isSuccess && (
           <p className="mt-2 text-muted">
-            {matchesQuery.isSuccess && !matchesQuery.isPlaceholderData
-              ? t.transactions.found(matchesQuery.data.count)
+            {totalsQuery.isSuccess && !totalsQuery.isPlaceholderData
+              ? t.transactions.found(totalsQuery.data.count)
               : hasNextPage
                 ? t.transactions.firstShown(count)
                 : t.transactions.found(count)}{" "}
@@ -440,7 +427,12 @@ export default function TransactionsPage({ startNew = false }: { startNew?: bool
             return (
               <section key={day}>
                 <div className="flex justify-between gap-4 border-b border-line pb-1.5 pt-5 text-[15px] sm:px-3">
-                  <h3 className="font-semibold">{formatDay(day, today)}</h3>
+                  <h3 className="font-semibold">
+                    {formatDay(day, today)}
+                    {day > today && (
+                      <span className="font-normal text-muted"> ({t.strip.upcoming})</span>
+                    )}
+                  </h3>
                   {spent && <span className="tabular-nums text-muted">{spent}</span>}
                 </div>
                 <ul>

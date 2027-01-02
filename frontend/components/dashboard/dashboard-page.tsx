@@ -7,6 +7,7 @@ import { ArrowLeftRight, Wallet } from "lucide-react";
 import { allAccountsQuery } from "../../lib/accounts";
 import { api } from "../../lib/api-client";
 import { allCategoriesQuery } from "../../lib/categories";
+import { dayEnd } from "../../lib/months";
 import { describeTransaction } from "../../lib/transactions";
 import { cn, fitAmount, todayIn } from "../../lib/utils";
 import type { Account } from "../../types/account";
@@ -270,7 +271,7 @@ function SectionHeader({ title, href, link }: { title: string; href: string; lin
   );
 }
 
-/** The latest transactions, grouped by day in the user's time zone. */
+/** The latest transactions up to today, grouped by day in the user's time zone. */
 function RecentTransactions({
   today,
   timeZone,
@@ -280,8 +281,11 @@ function RecentTransactions({
 }) {
   const { t, formatCurrency, formatDay, formatSigned } = useI18n();
   const transactionsQuery = useQuery<Transaction[]>({
-    queryKey: ["recent-transactions"],
-    queryFn: () => api.get<Transaction[]>("/transactions", { params: { limit: 6 } }),
+    queryKey: ["recent-transactions", { today, timeZone }],
+    queryFn: () =>
+      api.get<Transaction[]>("/transactions", {
+        params: { limit: 6, end_date: dayEnd(today, timeZone) },
+      }),
   });
   const { data: accounts, isPending: accountsPending } = useQuery(allAccountsQuery);
   const { data: categories } = useQuery(allCategoriesQuery);

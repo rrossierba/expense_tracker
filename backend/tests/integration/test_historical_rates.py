@@ -20,7 +20,12 @@ from src.modules.exchange_rates.service import (
     store_ecb_rates,
     update_ecb_rates,
 )
-from tests.integration.helpers import AuthHeaders, create_account, create_transaction
+from tests.integration.helpers import (
+    AuthHeaders,
+    create_account,
+    create_transaction,
+    set_now,
+)
 
 USD = "USD"
 
@@ -83,9 +88,13 @@ async def test_the_day_is_in_the_time_zone_of_the_user(
 
 
 async def test_every_view_shows_the_same_total(
-    client: AsyncClient, auth_headers: AuthHeaders, db_session: AsyncSession
+    client: AsyncClient,
+    auth_headers: AuthHeaders,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """With a different rate each day and amounts that do not convert to whole cents."""
+    set_now(monkeypatch, datetime(2026, 6, 15, 12, tzinfo=UTC))
     start = month_bounds(user_zone("UTC"))[0]
     first = start.date()
     await store_ecb_rates(

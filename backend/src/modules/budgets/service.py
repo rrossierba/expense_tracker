@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BadRequestException, NotFoundException
-from src.core.periods import local_day, month_bounds, user_zone, year_bounds
+from src.core.periods import day_end, local_day, month_bounds, user_zone, year_bounds
 from src.modules.accounts.models import Account
 from src.modules.auth.models import User
 from src.modules.budgets.models import Budget, BudgetPeriod, SavingsGoal
@@ -94,7 +94,8 @@ async def _compute_spent(
 ) -> dict[uuid.UUID, Decimal]:
     """Expenses of the current period of each budget, in the base currency.
 
-    Each expense is converted at the rate of its day.
+    Each expense is converted at the rate of its day. Those dated after today do
+    not count yet.
 
     A budget on a category also counts its subcategories; a budget without a
     category counts all expenses. One query per budget period (at most two),
@@ -112,6 +113,7 @@ async def _compute_spent(
         min(start for start, _ in bounds.values()).astimezone(tz).date(),
     )
     day = local_day(Transaction.date, tz)
+    today_end = day_end(tz)
     spent: dict[uuid.UUID, Decimal] = {}
 
     for period, (start, end) in bounds.items():
@@ -129,7 +131,7 @@ async def _compute_spent(
                 Transaction.user_id == user.id,
                 Transaction.type == TransactionType.EXPENSE,
                 Transaction.date >= start,
-                Transaction.date <= end,
+                Transaction.date <= min(end, today_end),
             )
             .group_by(Transaction.category_id, Category.parent_id, day, Account.currency)
         )

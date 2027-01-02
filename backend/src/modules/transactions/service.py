@@ -251,7 +251,7 @@ class TransactionService:
         """Count and totals of all the transactions of `user` that match `filters`.
 
         Income and expenses are converted at the rate of their day, as in the
-        analytics.
+        analytics. Those dated after today have their own totals.
         """
         day = local_day(Transaction.date, user_zone(user.timezone))
         stmt = (
@@ -277,17 +277,30 @@ class TransactionService:
         )
         income = MoneyTotal(book, base)
         expense = MoneyTotal(book, base)
+        upcoming_income = MoneyTotal(book, base)
+        upcoming_expense = MoneyTotal(book, base)
+        today = _local_today(user.timezone)
         for on, tx_type, currency, _, amount in rows:
             if tx_type == TransactionType.INCOME:
-                income.add(Decimal(amount), currency, on)
+                target = upcoming_income if on > today else income
             elif tx_type == TransactionType.EXPENSE:
-                expense.add(Decimal(amount), currency, on)
+                target = upcoming_expense if on > today else expense
+            else:
+                continue
+            target.add(Decimal(amount), currency, on)
         return TransactionTotalsResponse(
             base_currency=base,
-            unconverted_currencies=sorted(income.unconverted | expense.unconverted),
+            unconverted_currencies=sorted(
+                income.unconverted
+                | expense.unconverted
+                | upcoming_income.unconverted
+                | upcoming_expense.unconverted
+            ),
             count=sum(row[3] for row in rows),
             total_income=income.total,
             total_expense=expense.total,
+            upcoming_income=upcoming_income.total,
+            upcoming_expense=upcoming_expense.total,
         )
 
     @staticmethod

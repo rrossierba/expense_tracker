@@ -1515,7 +1515,7 @@ export interface components {
         };
         /**
          * DailyFlow
-         * @description Income and expenses recorded on one local day.
+         * @description Income and expenses recorded on one local day, up to today.
          */
         DailyFlow: {
             /**
@@ -1559,7 +1559,7 @@ export interface components {
             days: components["schemas"]["DailyFlow"][];
             /**
              * Upcoming
-             * @description Occurrences left in the month, by expected date
+             * @description What is left in the month, by expected date
              */
             upcoming: components["schemas"]["UpcomingOccurrence"][];
             /** Total Income */
@@ -1572,7 +1572,7 @@ export interface components {
             upcoming_expense: string;
             /**
              * Projected Net
-             * @description Net of the month once the upcoming occurrences are recorded
+             * @description Net of the month, upcoming amounts included
              */
             projected_net: string;
         };
@@ -2308,7 +2308,8 @@ export interface components {
          * TransactionTotalsResponse
          * @description All the transactions that match some filters, whatever the page shown.
          *
-         *     Transfers are counted, but they are neither income nor expenses.
+         *     Transfers are counted, but they are neither income nor expenses. Income and
+         *     expenses dated after today are only in the upcoming totals.
          */
         TransactionTotalsResponse: {
             /** Base Currency */
@@ -2324,6 +2325,10 @@ export interface components {
             total_income: string;
             /** Total Expense */
             total_expense: string;
+            /** Upcoming Income */
+            upcoming_income: string;
+            /** Upcoming Expense */
+            upcoming_expense: string;
         };
         /**
          * TransactionType
@@ -2415,14 +2420,15 @@ export interface components {
         };
         /**
          * UpcomingOccurrence
-         * @description An occurrence of a recurring transaction not recorded yet.
+         * @description An occurrence of a recurring transaction not recorded yet, or a
+         *     transaction recorded with a date after today.
          */
         UpcomingOccurrence: {
             /**
              * Recurring Id
-             * Format: uuid
+             * @description null for a transaction already recorded
              */
-            recurring_id: string;
+            recurring_id: string | null;
             /**
              * Due Date
              * Format: date

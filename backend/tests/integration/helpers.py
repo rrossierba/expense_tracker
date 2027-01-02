@@ -4,9 +4,29 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 
 AuthHeaders = dict[str, str]
+
+
+def set_now(monkeypatch: pytest.MonkeyPatch, now: datetime) -> None:
+    """Make `now` the current time of periods, totals and balances.
+
+    The session keeps the real time, so it does not expire.
+    """
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    for module in (
+        "src.core.periods",
+        "src.modules.analytics.service",
+        "src.modules.transactions.service",
+    ):
+        monkeypatch.setattr(f"{module}.datetime", FixedDatetime)
 
 
 def now_iso() -> str:

@@ -75,7 +75,7 @@ class MonthlyTrendResponse(ConvertedTotals):
 
 
 class DailyFlow(BaseModel):
-    """Income and expenses recorded on one local day."""
+    """Income and expenses recorded on one local day, up to today."""
 
     date: date
     income: Decimal = Decimal("0.00")
@@ -83,9 +83,12 @@ class DailyFlow(BaseModel):
 
 
 class UpcomingOccurrence(BaseModel):
-    """An occurrence of a recurring transaction not recorded yet."""
+    """An occurrence of a recurring transaction not recorded yet, or a
+    transaction recorded with a date after today."""
 
-    recurring_id: uuid.UUID
+    recurring_id: uuid.UUID | None = Field(
+        description="null for a transaction already recorded"
+    )
     due_date: date
     expected_date: date = Field(
         description="due_date, or today if the occurrence is overdue"
@@ -102,12 +105,12 @@ class DailyFlowResponse(ConvertedTotals):
     today: date = Field(description="Current date in the user's time zone")
     days: list[DailyFlow] = Field(description="Every day of the month, in order")
     upcoming: list[UpcomingOccurrence] = Field(
-        description="Occurrences left in the month, by expected date"
+        description="What is left in the month, by expected date"
     )
     total_income: Decimal
     total_expense: Decimal
     upcoming_income: Decimal
     upcoming_expense: Decimal
     projected_net: Decimal = Field(
-        description="Net of the month once the upcoming occurrences are recorded"
+        description="Net of the month, upcoming amounts included"
     )

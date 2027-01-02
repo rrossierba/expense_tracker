@@ -84,12 +84,15 @@ class TransactionUpdate(PartialUpdate):
 class TransactionTotalsResponse(ConvertedTotals):
     """All the transactions that match some filters, whatever the page shown.
 
-    Transfers are counted, but they are neither income nor expenses.
+    Transfers are counted, but they are neither income nor expenses. Income and
+    expenses dated after today are only in the upcoming totals.
     """
 
     count: int
     total_income: Decimal
     total_expense: Decimal
+    upcoming_income: Decimal
+    upcoming_expense: Decimal
 
 
 class TransactionResponse(TransactionBase):
